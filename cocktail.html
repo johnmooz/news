@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Shaker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bar à cocktails animé, joueur, un peu de comptoir
+   IDEA: le shaker chromé posé sur le comptoir, qu'on remplit puis qu'on secoue
+   PICTURE: grand shaker SVG avec les couches de liquide visibles, qui se mélangent
+   COLOUR and TYPE: vert bouteille profond, chrome, accent citron vert ; Shrikhand + Inter
+   LAYOUT: une colonne mobile : shaker en haut, ingrédients / chrono dessous */
+:root{--bg:#0e2721;--bg2:#143a31;--ink:#f3f1e7;--mute:#a9c2b8;--lime:#c9e25a;--red:#ff5a5f;--card:#17433a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 70% at 50% 0%,#1d5246 0%,var(--bg) 60%) fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:520px;margin:0 auto;padding:16px 16px 32px;min-height:100%;display:flex;flex-direction:column}
+h1{font:400 40px/1.05 Shrikhand,Georgia,serif;margin:4px 0 2px;text-align:center;color:var(--lime);letter-spacing:.5px}
+.sub{text-align:center;color:var(--mute);margin:0 0 8px;font-size:15px}
+.stage{position:relative;height:min(46vh,380px);display:flex;justify-content:center;align-items:flex-end;touch-action:none;user-select:none}
+.stage svg{height:100%;overflow:visible}
+#counter{position:absolute;inset:auto 0 0;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.45),transparent);}
+.screen{display:none}.screen.on{display:block}
+h2{font-size:17px;margin:14px 0 8px;font-weight:800}
+.row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;border-radius:999px;padding:10px 14px;min-height:44px;font:600 15px Inter,sans-serif;background:var(--card);color:var(--ink);cursor:pointer}
+.chip:active{transform:scale(.96)}
+.chip.sel{background:var(--lime);color:#14302a}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ing{border:0;border-radius:14px;padding:10px 6px;min-height:64px;background:var(--card);color:var(--ink);font:600 13px/1.2 Inter,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px}
+.ing i{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
+.ing:active{transform:scale(.95)}
+.recipe{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;min-height:32px}
+.tag{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border-radius:999px;padding:4px 6px 4px 10px;font-size:14px}
+.tag button{border:0;background:rgba(255,255,255,.15);color:var(--ink);border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:14px;line-height:1}
+.empty{color:var(--mute);font-size:14px}
+.big{display:block;width:100%;border:0;border-radius:18px;min-height:58px;margin-top:16px;background:var(--lime);color:#14302a;font:800 19px Inter,sans-serif;cursor:pointer;box-shadow:0 6px 0 #8da23a}
+.big:active{transform:translateY(3px);box-shadow:0 3px 0 #8da23a}
+.big:disabled{opacity:.4}
+.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}
+.ghost:active{box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.time{font:400 clamp(56px,18vw,88px)/1 Shrikhand,Georgia,serif;text-align:center;margin:10px 0 0;font-variant-numeric:tabular-nums}
+.time small{font-size:.4em}
+.msg{text-align:center;font-weight:800;font-size:20px;min-height:30px;margin:4px 0}
+.hint{text-align:center;color:var(--mute);font-size:14px;min-height:21px}
+.bar{height:12px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin:10px 0}
+.bar>div{height:100%;width:0;border-radius:99px;background:var(--lime);transition:width .08s}
+.lbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.verdict{text-align:center;font:400 28px/1.1 Shrikhand,Georgia,serif;color:var(--lime);margin:6px 0}
+.best{text-align:center;color:var(--mute)}
+.new{color:var(--lime);font-weight:800}
+.foot{margin-top:auto;padding-top:18px;text-align:center;color:var(--mute);font-size:13px}
+@media (prefers-reduced-motion:reduce){.chip:active,.ing:active,.big:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Shaker</h1>
+  <p class="sub" id="sub">Compose ton cocktail, puis secoue !</p>
+
+  <div class="stage" id="stage">
+    <div id="counter"></div>
+    <svg id="shaker" viewBox="0 0 200 370" aria-label="Shaker">
+      <defs>
+        <linearGradient id="chrome" x1="0" x2="1">
+          <stop offset="0" stop-color="#7d8b88"/><stop offset=".18" stop-color="#eef3f1"/>
+          <stop offset=".45" stop-color="#b9c5c2"/><stop offset=".75" stop-color="#e7eeec"/><stop offset="1" stop-color="#6d7a77"/>
+        </linearGradient>
+        <linearGradient id="glassShine" x1="0" x2="1">
+          <stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset=".2" stop-color="#fff" stop-opacity=".35"/>
+          <stop offset=".32" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/>
+        </linearGradient>
+        <clipPath id="inside"><path d="M64 96 L136 96 L152 336 Q152 348 140 348 L60 348 Q48 348 48 336 Z"/></clipPath>
+      </defs>
+      <g id="shk">
+        <!-- bouchon -->
+        <rect x="86" y="6" width="28" height="16" rx="6" fill="url(#chrome)"/>
+        <path d="M74 22 H126 L132 52 H68 Z" fill="url(#chrome)"/>
+        <rect x="62" y="52" width="76" height="14" rx="4" fill="url(#chrome)"/>
+        <path d="M66 66 H134 L138 92 H62 Z" fill="url(#chrome)"/>
+        <!-- corps en verre -->
+        <path d="M60 92 L140 92 L156 338 Q156 352 142 352 L58 352 Q44 352 44 338 Z" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.45)" stroke-width="2.5"/>
+        <g clip-path="url(#inside)">
+          <g id="liquid"></g>
+          <g id="ice"></g>
+          <g id="foam"></g>
+        </g>
+        <path d="M60 92 L140 92 L156 338 Q156 352 142 352 L58 352 Q44 352 44 338 Z" fill="url(#glassShine)"/>
+        <rect x="58" y="88" width="84" height="8" rx="3" fill="url(#chrome)"/>
+      </g>
+    </svg>
+  </div>
+
+  <!-- 1. Composition -->
+  <section class="screen on" id="build">
+    <h2>Recettes</h2>
+    <div class="row" id="presets"></div>
+    <h2>Ingrédients <span class="empty" id="units"></span></h2>
+    <div class="grid" id="ings"></div>
+    <div class="recipe" id="recipe"></div>
+    <button class="big" id="go" disabled>Fermer le shaker et secouer</button>
+  </section>
+
+  <!-- 2. Secouage -->
+  <section class="screen" id="shake">
+    <div class="time" id="time">0,0<small> s</small></div>
+    <div class="msg" id="msg">Secoue !</div>
+    <div class="lbl"><span>Mélange</span><span id="mixPct">0 %</span></div>
+    <div class="bar"><div id="mixBar"></div></div>
+    <div class="lbl"><span>Énergie</span><span>ne t'arrête pas !</span></div>
+    <div class="bar"><div id="nrgBar" style="background:#ffb347"></div></div>
+    <p class="hint" id="hint"></p>
+    <button class="big ghost" id="stop">Abandonner</button>
+  </section>
+
+  <!-- 3. Résultat -->
+  <section class="screen" id="result">
+    <div class="time" id="rTime"></div>
+    <div class="verdict" id="rVerdict"></div>
+    <p class="best" id="rBest"></p>
+    <button class="big" id="again">Rejouer ce cocktail</button>
+    <button class="big ghost" id="restart">Nouveau cocktail</button>
+  </section>
+
+  <p class="foot">Plus de 1,2 s sans secouer et c'est terminé.<br>Sans capteur : frotte vite le shaker avec le doigt ou la souris.</p>
+</main>
+
+<script>
+{
+const ING=[
+ {id:'rhum',n:'Rhum blanc',c:'#efe7cf'},{id:'vodka',n:'Vodka',c:'#e3edf2'},{id:'tequila',n:'Tequila',c:'#f0d98c'},
+ {id:'gin',n:'Gin',c:'#dcefe0'},{id:'whisky',n:'Whisky',c:'#c27a2c'},{id:'triple',n:'Triple sec',c:'#f6e1b0'},
+ {id:'citron',n:'Citron vert',c:'#b9d64e'},{id:'sucre',n:'Sirop de sucre',c:'#f5e6a8'},{id:'menthe',n:'Menthe',c:'#3caa55'},
+ {id:'curacao',n:'Curaçao bleu',c:'#1d7fe0'},{id:'grenadine',n:'Grenadine',c:'#c8102e'},{id:'orange',n:"Jus d'orange",c:'#f7971c'},
+ {id:'ananas',n:"Jus d'ananas",c:'#f3cf3d'},{id:'coco',n:'Lait de coco',c:'#f8f4ea'},{id:'cranberry',n:'Cranberry',c:'#a90f3b'},
+ {id:'cafe',n:'Café',c:'#4a2a18'},{id:'fraise',n:'Fraise',c:'#e8384f'},{id:'glace',n:'Glaçons',c:'#cfeeff',ice:1}
+];
+const PRE=[
+ {n:'Mojito',r:['glace','rhum','rhum','citron','sucre','menthe']},
+ {n:'Margarita',r:['glace','tequila','tequila','triple','citron']},
+ {n:'Cosmopolitan',r:['glace','vodka','vodka','triple','cranberry','cranberry','citron']},
+ {n:'Piña Colada',r:['glace','rhum','rhum','ananas','ananas','ananas','coco','coco']},
+ {n:'Blue Lagoon',r:['glace','vodka','vodka','curacao','citron','sucre']},
+ {n:'Tequila Sunrise',r:['glace','tequila','tequila','orange','orange','orange','grenadine']},
+ {n:'Daiquiri fraise',r:['glace','rhum','rhum','fraise','fraise','citron','sucre']},
+ {n:'Espresso Martini',r:['glace','vodka','vodka','cafe','cafe','sucre']}
+];
+const MAXU=10, byId=Object.fromEntries(ING.map(i=>[i.id,i]));
+const $=id=>document.getElementById(id);
+let mix=[], ice=false, preset=null;
+
+/* ---------- Composition ---------- */
+$('presets').innerHTML=PRE.map((p,i)=>`<button class="chip" data-p="${i}">${p.n}</button>`).join('');
+$('ings').innerHTML=ING.map(i=>`<button class="ing" data-i="${i.id}"><i style="background:${i.c}"></i>${i.n}</button>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=PRE[+b.dataset.p];
+  mix=p.r.filter(x=>x!=='glace');ice=p.r.includes('glace');preset=p.n;renderBuild();};
+$('ings').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const id=b.dataset.i;
+  if(id==='glace'){ice=!ice}else{if(mix.length>=MAXU){$('units').textContent='— shaker plein !';return}mix.push(id)}
+  preset=null;renderBuild();};
+$('recipe').onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;const id=b.dataset.rm;
+  if(id==='glace')ice=false;else{const k=mix.lastIndexOf(id);if(k>-1)mix.splice(k,1)}preset=null;renderBuild();};
+
+function counts(){const c={};mix.forEach(x=>c[x]=(c[x]||0)+1);return c}
+function renderBuild(){
+  document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('sel',PRE[+b.dataset.p].n===preset));
+  document.querySelectorAll('.ing').forEach(b=>b.classList.toggle('chip-sel',false));
+  const c=counts();
+  const tags=Object.keys(c).map(id=>`<span class="tag">${byId[id].n} ×${c[id]}<button data-rm="${id}" aria-label="Retirer">−</button></span>`);
+  if(ice)tags.unshift(`<span class="tag">Glaçons<button data-rm="glace" aria-label="Retirer">−</button></span>`);
+  $('recipe').innerHTML=tags.length?tags.join(''):'<span class="empty">Le shaker est vide. Choisis une recette ou ajoute des ingrédients.</span>';
+  $('units').textContent=`— ${mix.length}/${MAXU} doses`;
+  $('go').disabled=mix.length<2;
+  drawShaker(0);
+}
+
+/* ---------- Dessin du shaker ---------- */
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const toHex=a=>'#'+a.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+function avgColor(){if(!mix.length)return[200,200,200];const s=[0,0,0];mix.forEach(id=>hex(byId[id].c).forEach((v,i)=>s[i]+=v));return s.map(v=>v/mix.length)}
+function drawShaker(p,wob=0){
+  const bottom=350,unitH=22,avg=avgColor();let y=bottom,html='';
+  const layers=[];mix.forEach(id=>{const l=layers[layers.length-1];if(l&&l.id===id)l.n++;else layers.push({id,n:1})});
+  layers.forEach((l,k)=>{const h=l.n*unitH;y-=h;const col=toHex(lerp(hex(byId[l.id].c),avg,Math.min(1,p*1.15)));
+    const w=wob*Math.sin(k*1.7+performance.now()/60)*6;
+    html+=`<path d="M30 ${y+w} Q100 ${y-w} 170 ${y+w} V${y+h+8} H30 Z" fill="${col}"/>`;});
+  $('liquid').innerHTML=html;
+  const top=y;
+  let ih='';if(ice){const n=6;for(let i=0;i<n;i++){const t=performance.now()/(200-wob*120);
+    const x=62+(i%3)*26+(wob?Math.sin(t+i*2)*10:0), yy=Math.max(top-6,104)+Math.floor(i/3)*24+(wob?Math.cos(t*1.3+i)*14:0);
+    ih+=`<rect x="${x}" y="${yy}" width="22" height="20" rx="4" fill="#e9f7ff" fill-opacity=".55" stroke="#fff" stroke-opacity=".8" transform="rotate(${(i*23+(wob?t*40:0))%360} ${x+11} ${yy+10})"/>`}}
+  $('ice').innerHTML=ih;
+  $('foam').innerHTML=p>.25&&mix.length?`<rect x="30" y="${top-4}" width="140" height="${6+p*10}" fill="#fff" fill-opacity="${Math.min(.75,p*.8)}"/>`:'';
+}
+
+/* ---------- Secouage ---------- */
+let state='build',started=false,t0=0,last=0,level=0,motionSeen=false,prevA=null,prevP=null,raf=0,milestone=0,startAt=0;
+const GRACE=1200, MIX_FULL=20000;
+const show=id=>{document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));state=id};
+const recipeName=()=>preset||'Création maison';
+
+function feed(d,th){level=Math.max(level*.92,Math.min(1,d/(th*2.5)));
+  if(d>th){const now=performance.now();last=now;if(!started){started=true;t0=now;$('msg').textContent='Continue !'}}}
+function onMotion(e){const a=e.accelerationIncludingGravity||e.acceleration;if(!a||a.x==null)return;motionSeen=true;
+  const v=[a.x,a.y,a.z];if(prevA)feed(Math.hypot(v[0]-prevA[0],v[1]-prevA[1],v[2]-prevA[2]),9);prevA=v}
+function onPointer(e){if(state!=='shake')return;const now=performance.now();
+  if(prevP){const dt=Math.max(8,now-prevP.t),sp=Math.hypot(e.clientX-prevP.x,e.clientY-prevP.y)/dt;feed(sp*10,9)}
+  prevP={x:e.clientX,y:e.clientY,t:now}}
+$('stage').addEventListener('pointermove',onPointer);
+$('stage').addEventListener('pointerdown',e=>{prevP=null;try{$('stage').setPointerCapture(e.pointerId)}catch(_){}});
+
+async function startShake(){
+  try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+    const r=await DeviceMotionEvent.requestPermission();if(r!=='granted')$('hint').textContent='Capteur refusé : frotte le shaker avec le doigt.'}}catch(_){}
+  window.addEventListener('devicemotion',onMotion);
+  started=false;level=0;prevA=null;prevP=null;milestone=0;startAt=performance.now();
+  $('sub').textContent=recipeName()+' — secoue le plus longtemps possible';
+  $('time').innerHTML='0,0<small> s</small>';$('msg').textContent='Secoue !';$('hint').textContent='';
+  show('shake');cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function fmt(ms){return (ms/1000).toFixed(1).replace('.',',')}
+function loop(){
+  const now=performance.now();level*=.97;
+  if(!started&&!motionSeen&&now-startAt>1800&&!$('hint').textContent)$('hint').textContent='Aucun capteur détecté : frotte vite le shaker avec le doigt.';
+  let el=0,p=0;
+  if(started){el=now-t0;p=Math.min(1,el/MIX_FULL);
+    const gap=now-last;
+    $('time').innerHTML=fmt(el)+'<small> s</small>';
+    $('msg').textContent=gap>700?'Plus vite !!':el>MIX_FULL?'Mélange parfait, tiens bon !':'Continue !';
+    $('msg').style.color=gap>700?'var(--red)':'';
+    const m=Math.floor(el/10000);if(m>milestone){milestone=m;try{navigator.vibrate&&navigator.vibrate(80)}catch(_){}}
+    if(gap>GRACE){return finish(el)}}
+  $('mixBar').style.width=(p*100)+'%';$('mixPct').textContent=Math.round(p*100)+' %';
+  $('nrgBar').style.width=(level*100)+'%';
+  const g=$('shk'),w=level;
+  g.setAttribute('transform',`translate(${Math.sin(now/45)*w*14} ${Math.cos(now/38)*w*18}) rotate(${Math.sin(now/52)*w*10} 100 200)`);
+  drawShaker(p,w);
+  raf=requestAnimationFrame(loop);
+}
+const VERD=[[5,'À peine remué…'],[15,'Correctement secoué'],[30,'Bien frappé !'],[60,'Barman pro !'],[120,'Légende du shaker'],[1e9,'Bras en titane !!']];
+function load(){try{return JSON.parse(localStorage.getItem('shaker-best')||'{}')}catch(_){return{}}}
+function finish(el){
+  cancelAnimationFrame(raf);window.removeEventListener('devicemotion',onMotion);
+  $('shk').setAttribute('transform','');drawShaker(Math.min(1,el/MIX_FULL));
+  try{navigator.vibrate&&navigator.vibrate([60,60,160])}catch(_){}
+  const s=el/1000,name=recipeName(),b=load(),old=b[name]||0,rec=s>old;
+  if(rec){b[name]=s;try{localStorage.setItem('shaker-best',JSON.stringify(b))}catch(_){}}
+  const all=Math.max(...Object.values(b),s);
+  $('rTime').innerHTML=fmt(el)+'<small> s</small>';
+  $('rVerdict').textContent=VERD.find(v=>s<v[0])[1];
+  $('rBest').innerHTML=(rec&&old?'<span class="new">Nouveau record !</span><br>':'')+
+    `Record ${name} : ${fmt((rec?s:old)*1000)} s · Record absolu : ${fmt(all*1000)} s`;
+  $('sub').textContent=`${name} — mélangé à ${Math.round(Math.min(1,el/MIX_FULL)*100)} %`;
+  show('result');
+}
+$('go').onclick=startShake;
+$('stop').onclick=()=>finish(started?performance.now()-t0:0);
+$('again').onclick=startShake;
+$('restart').onclick=()=>{$('sub').textContent='Compose ton cocktail, puis secoue !';show('build');renderBuild()};
+
+renderBuild();
+}
+</script>
+</body>
+</html>
