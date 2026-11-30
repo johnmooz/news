@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copie du poste prof</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --ink:#1d2433; --muted:#667085; --accent:#2563eb; --ok:#16a34a; --border:#d6dbe5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { margin:0 0 4px; font-size:1.6rem; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; }
+  label { display:block; font-weight:600; font-size:.9rem; margin-bottom:6px; }
+  input, select { width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:8px; font-size:1rem; font-family:inherit; }
+  input:focus, select:focus { outline:2px solid var(--accent); border-color:transparent; }
+  .full { grid-column:1/-1; }
+  .hint { color:var(--muted); font-size:.8rem; margin-top:4px; }
+  .hint code { background:#eef2f7; padding:1px 4px; border-radius:4px; }
+  .opts { display:flex; flex-wrap:wrap; gap:16px; margin-top:4px; }
+  .opts label { font-weight:400; display:flex; align-items:center; gap:6px; margin:0; }
+  .opts input { width:auto; }
+  textarea { width:100%; min-height:320px; font-family:Consolas,"Courier New",monospace; font-size:.85rem; padding:12px; border:1px solid var(--border); border-radius:8px; background:#0f172a; color:#e2e8f0; resize:vertical; white-space:pre; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; align-items:center; }
+  button { padding:10px 16px; border:0; border-radius:8px; font-size:.95rem; font-weight:600; cursor:pointer; background:var(--accent); color:#fff; }
+  button.sec { background:#e5e9f2; color:var(--ink); }
+  button:hover { filter:brightness(1.07); }
+  #msg { color:var(--ok); font-weight:600; font-size:.9rem; }
+  .preview { font-family:Consolas,monospace; font-size:.85rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>📂 Copie du poste prof</h1>
+  <p class="sub">Génère les commandes DOS pour copier un dossier du poste prof vers les postes élèves.</p>
+
+  <section class="card">
+    <div class="grid">
+      <div>
+        <label for="nb">Nombre de postes élèves</label>
+        <input id="nb" type="number" min="1" max="99" value="15">
+      </div>
+      <div>
+        <label for="salle">Salle</label>
+        <input id="salle" type="number" min="1" max="99" value="7">
+        <div class="hint">Moins de 10 → précédé d'un 0 (7 → 07)</div>
+      </div>
+      <div>
+        <label for="modele">Nom des postes</label>
+        <input id="modele" type="text" value="ens-{S}-{P}">
+        <div class="hint"><code>{S}</code> = salle, <code>{P}</code> = n° du poste (2 chiffres)</div>
+      </div>
+      <div class="full">
+        <label for="src">Emplacement du dossier (sur le poste prof)</label>
+        <input id="src" type="text" value="C:\Partage\Cours">
+      </div>
+      <div class="full">
+        <label for="dst">Dossier de destination sur les postes élèves</label>
+        <input id="dst" type="text" value="C$\Partage\Cours">
+        <div class="hint">Chemin réseau après <code>\\nom-du-poste\</code> — ex. <code>C$\Partage\Cours</code> ou un partage <code>Eleves\Cours</code></div>
+      </div>
+      <div class="full">
+        <label>Options</label>
+        <div class="opts">
+          <label><input type="radio" name="cmd" value="xcopy" checked> xcopy</label>
+          <label><input type="radio" name="cmd" value="robocopy"> robocopy</label>
+          <label><input type="checkbox" id="ping" checked> Ignorer les postes éteints (ping)</label>
+          <label><input type="checkbox" id="pause" checked> Pause à la fin</label>
+        </div>
+      </div>
+    </div>
+    <p class="preview" id="apercu"></p>
+  </section>
+
+  <section class="card">
+    <label for="out">Commandes générées</label>
+    <textarea id="out" spellcheck="false"></textarea>
+    <div class="bar">
+      <button id="copy">📋 Copier</button>
+      <button id="save">💾 Enregistrer le .bat</button>
+      <button id="sel" class="sec">Tout sélectionner</button>
+      <span id="msg"></span>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+
+function nomPoste(salle, p) {
+  return $("modele").value.replaceAll("{S}", pad(salle)).replaceAll("{P}", pad(p));
+}
+
+function generer() {
+  const nb = Math.max(1, Math.min(99, parseInt($("nb").value) || 1));
+  const salle = Math.max(0, parseInt($("salle").value) || 0);
+  const src = $("src").value.trim().replace(/\\+$/, "");
+  const dst = $("dst").value.trim().replace(/^\\+|\\+$/g, "");
+  const cmd = document.querySelector('input[name="cmd"]:checked').value;
+  const ping = $("ping").checked;
+
+  $("apercu").textContent = `Postes : ${nomPoste(salle, 1)} → ${nomPoste(salle, nb)}  (${nb} poste${nb > 1 ? "s" : ""})`;
+
+  const L = [
+    "@echo off",
+    "chcp 65001 >nul",
+    `title Copie salle ${pad(salle)} - ${nb} postes`,
+    `echo Copie de "${src}" vers ${nb} postes de la salle ${pad(salle)}`,
+    "echo."
+  ];
+
+  for (let p = 1; p <= nb; p++) {
+    const h = nomPoste(salle, p);
+    const cible = `\\\\${h}\\${dst}`;
+    const copie = cmd === "robocopy"
+      ? `robocopy "${src}" "${cible}" /E /R:1 /W:1 /NFL /NDL /NP`
+      : `xcopy "${src}" "${cible}\\" /E /I /Y /C /Q`;
+    L.push("");
+    L.push(`echo [${pad(p)}/${pad(nb)}] ${h}`);
+    if (ping) {
+      L.push(`ping -n 1 -w 500 ${h} >nul 2>&1 && ${copie} || echo    ${h} injoignable`);
+    } else {
+      L.push(copie);
+    }
+  }
+
+  L.push("", "echo.", "echo Copie terminee.");
+  if ($("pause").checked) L.push("pause");
+  $("out").value = L.join("\r\n");
+}
+
+document.querySelectorAll("input").forEach(el => el.addEventListener("input", generer));
+document.querySelectorAll("input[type=radio], input[type=checkbox]").forEach(el => el.addEventListener("change", generer));
+
+function flash(t) { $("msg").textContent = t; setTimeout(() => $("msg").textContent = "", 2000); }
+
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("out").value); }
+  catch { $("out").select(); document.execCommand("copy"); }
+  flash("✔ Copié !");
+};
+$("sel").onclick = () => { $("out").focus(); $("out").select(); };
+$("save").onclick = () => {
+  const salle = pad(parseInt($("salle").value) || 0);
+  const blob = new Blob([$("out").value], { type: "application/bat" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `copie_salle_${salle}.bat`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  flash("✔ Fichier enregistré");
+};
+
+generer();
+</script>
+</body>
+</html>
