@@ -74,6 +74,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
           <stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset=".2" stop-color="#fff" stop-opacity=".35"/>
           <stop offset=".32" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/>
         </linearGradient>
+        <filter id="goo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
         <clipPath id="inside"><path d="M64 96 L136 96 L152 336 Q152 348 140 348 L60 348 Q48 348 48 336 Z"/></clipPath>
       </defs>
       <g id="shk">
@@ -86,6 +87,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
         <path d="M60 92 L140 92 L156 338 Q156 352 142 352 L58 352 Q44 352 44 338 Z" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.45)" stroke-width="2.5"/>
         <g clip-path="url(#inside)">
           <g id="liquid"></g>
+          <g id="blobs" filter="url(#goo)"></g>
           <g id="ice"></g>
           <g id="foam"></g>
         </g>
@@ -189,7 +191,8 @@ function drawShaker(p,wob=0){
     const w=wob*Math.sin(k*1.7+performance.now()/60)*6;
     html+=`<path d="M30 ${y+w} Q100 ${y-w} 170 ${y+w} V${y+h+8} H30 Z" fill="${col}"/>`;});
   $('liquid').innerHTML=html;
-  const top=y;
+  const top=y;surface=top;
+  $('blobs').innerHTML=blobs.map(b=>`<circle cx="${b.x.toFixed(1)}" cy="${b.y.toFixed(1)}" r="${b.r}" fill="${toHex(lerp(b.c,avg,p))}"/>`).join('');
   let ih='';if(ice){const n=6;for(let i=0;i<n;i++){const t=performance.now()/(200-wob*120);
     const x=62+(i%3)*26+(wob?Math.sin(t+i*2)*10:0), yy=Math.max(top-6,104)+Math.floor(i/3)*24+(wob?Math.cos(t*1.3+i)*14:0);
     ih+=`<rect x="${x}" y="${yy}" width="22" height="20" rx="4" fill="#e9f7ff" fill-opacity=".55" stroke="#fff" stroke-opacity=".8" transform="rotate(${(i*23+(wob?t*40:0))%360} ${x+11} ${yy+10})"/>`}}
@@ -199,7 +202,17 @@ function drawShaker(p,wob=0){
 
 /* ---------- Secouage ---------- */
 let state='build',started=false,t0=0,last=0,level=0,motionSeen=false,prevA=null,prevP=null,raf=0,milestone=0,startAt=0;
-const GRACE=1200, MIX_FULL=20000;
+let blobs=[],surface=350,mixP=0,prevT=0;
+const GRACE=1200, MIX_RATE=1/9; // ~9 s de secouage énergique pour un mélange parfait
+function makeBlobs(){blobs=[];mix.forEach((id,k)=>{const y0=350-(k+1)*22;
+  for(let j=0;j<5;j++)blobs.push({x:58+Math.random()*84,y:y0+Math.random()*22,vx:0,vy:0,r:10+Math.random()*9,c:hex(byId[id].c),home:y0+11})})}
+function moveBlobs(dt){const k=dt/16;blobs.forEach(b=>{
+  b.vx+=(Math.random()-.5)*level*7*k; b.vy+=(Math.random()-.5)*level*7*k;
+  b.vy+=(b.home-b.y)*.002*(1-level)*k*(1-mixP); // au repos, les couches non mélangées retombent
+  b.vx*=.9;b.vy*=.9;b.x+=b.vx*k;b.y+=b.vy*k;
+  const lo=Math.max(surface+4,100),hi=346;
+  if(b.y<lo){b.y=lo;b.vy=Math.abs(b.vy)}if(b.y>hi){b.y=hi;b.vy=-Math.abs(b.vy)}
+  const half=36+(b.y-96)/250*16;if(b.x<100-half){b.x=100-half;b.vx=Math.abs(b.vx)}if(b.x>100+half){b.x=100+half;b.vx=-Math.abs(b.vx)}})}
 const show=id=>{document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));state=id};
 const recipeName=()=>preset||'Création maison';
 
@@ -217,20 +230,22 @@ async function startShake(){
   try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
     const r=await DeviceMotionEvent.requestPermission();if(r!=='granted')$('hint').textContent='Capteur refusé : frotte le shaker avec le doigt.'}}catch(_){}
   window.addEventListener('devicemotion',onMotion);
-  started=false;level=0;prevA=null;prevP=null;milestone=0;startAt=performance.now();
+  started=false;level=0;prevA=null;prevP=null;milestone=0;startAt=prevT=performance.now();mixP=0;makeBlobs();
   $('sub').textContent=recipeName()+' — secoue le plus longtemps possible';
   $('time').innerHTML='0,0<small> s</small>';$('msg').textContent='Secoue !';$('hint').textContent='';
   show('shake');cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
 }
 function fmt(ms){return (ms/1000).toFixed(1).replace('.',',')}
 function loop(){
-  const now=performance.now();level*=.97;
+  const now=performance.now(),dt=Math.min(50,now-prevT);prevT=now;level*=.97;
   if(!started&&!motionSeen&&now-startAt>1800&&!$('hint').textContent)$('hint').textContent='Aucun capteur détecté : frotte vite le shaker avec le doigt.';
-  let el=0,p=0;
-  if(started){el=now-t0;p=Math.min(1,el/MIX_FULL);
+  let el=0;
+  mixP=Math.min(1,mixP+dt/1000*MIX_RATE*Math.min(1,level*1.6)); // plus tu secoues fort, plus ça mélange vite
+  moveBlobs(dt);const p=mixP;
+  if(started){el=now-t0;
     const gap=now-last;
     $('time').innerHTML=fmt(el)+'<small> s</small>';
-    $('msg').textContent=gap>700?'Plus vite !!':el>MIX_FULL?'Mélange parfait, tiens bon !':'Continue !';
+    $('msg').textContent=gap>700?'Plus vite !!':p>=1?'Mélange parfait, tiens bon !':'Continue !';
     $('msg').style.color=gap>700?'var(--red)':'';
     const m=Math.floor(el/10000);if(m>milestone){milestone=m;try{navigator.vibrate&&navigator.vibrate(80)}catch(_){}}
     if(gap>GRACE){return finish(el)}}
@@ -245,7 +260,7 @@ const VERD=[[5,'À peine remué…'],[15,'Correctement secoué'],[30,'Bien frapp
 function load(){try{return JSON.parse(localStorage.getItem('shaker-best')||'{}')}catch(_){return{}}}
 function finish(el){
   cancelAnimationFrame(raf);window.removeEventListener('devicemotion',onMotion);
-  $('shk').setAttribute('transform','');drawShaker(Math.min(1,el/MIX_FULL));
+  $('shk').setAttribute('transform','');drawShaker(mixP);
   try{navigator.vibrate&&navigator.vibrate([60,60,160])}catch(_){}
   const s=el/1000,name=recipeName(),b=load(),old=b[name]||0,rec=s>old;
   if(rec){b[name]=s;try{localStorage.setItem('shaker-best',JSON.stringify(b))}catch(_){}}
@@ -254,13 +269,13 @@ function finish(el){
   $('rVerdict').textContent=VERD.find(v=>s<v[0])[1];
   $('rBest').innerHTML=(rec&&old?'<span class="new">Nouveau record !</span><br>':'')+
     `Record ${name} : ${fmt((rec?s:old)*1000)} s · Record absolu : ${fmt(all*1000)} s`;
-  $('sub').textContent=`${name} — mélangé à ${Math.round(Math.min(1,el/MIX_FULL)*100)} %`;
+  $('sub').textContent=`${name} — mélangé à ${Math.round(mixP*100)} %`;
   show('result');
 }
 $('go').onclick=startShake;
 $('stop').onclick=()=>finish(started?performance.now()-t0:0);
 $('again').onclick=startShake;
-$('restart').onclick=()=>{$('sub').textContent='Compose ton cocktail, puis secoue !';show('build');renderBuild()};
+$('restart').onclick=()=>{blobs=[];$('sub').textContent='Compose ton cocktail, puis secoue !';show('build');renderBuild()};
 
 renderBuild();
 }
