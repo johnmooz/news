@@ -57,7 +57,7 @@ ol li.w{background:#0c2a14;color:var(--ok)}
 <body>
 <main>
 <h1>Chrono 980 – 1000</h1>
-<p class="sub">Démarre le chrono, puis arrête-le entre <b>980</b> et <b>1000</b>. Le chrono avance de 150 par seconde en moyenne. En mode <b>non linéaire</b>, chaque unité dure un temps différent : il accélère et ralentit sans prévenir.</p>
+<p class="sub">Démarre le chrono, puis arrête-le entre <b>980</b> et <b>1000</b>. Le chrono avance de 150 par seconde en moyenne. En mode <b>non linéaire</b>, chaque unité dure un temps différent : il accélère et ralentit sans prévenir. En mode <b>exponentiel</b>, il part lentement puis va de plus en plus vite.</p>
 
 <section class="case" aria-label="Chronomètre">
   <div class="screen">
@@ -84,6 +84,7 @@ ol li.w{background:#0c2a14;color:var(--ok)}
     <div class="opt">
       <button type="button" id="sLin" aria-pressed="true">Linéaire</button>
       <button type="button" id="sNon" aria-pressed="false">Non linéaire</button>
+      <button type="button" id="sExp" aria-pressed="false">Exponentiel</button>
     </div>
   </div>
   <div class="box">
@@ -108,9 +109,9 @@ const svgs=[...digitsEl.querySelectorAll('svg')];
 const go=document.getElementById('go'),msg=document.getElementById('msg');
 const mVis=document.getElementById('mVis'),mHid=document.getElementById('mHid');
 let hideMode=false,running=false,t0=0,raf=0,shown=-1;
-let irregular=false,cum=null,t1000=1000/0.15;
-const sLin=document.getElementById('sLin'),sNon=document.getElementById('sNon');
-try{if(localStorage.getItem('chrono980speed')==='non')irregular=true}catch(e){}
+let speedMode='lin',cum=null,t1000=1000/0.15;
+const sLin=document.getElementById('sLin'),sNon=document.getElementById('sNon'),sExp=document.getElementById('sExp');
+try{const m=localStorage.getItem('chrono980speed');if(m==='non'||m==='exp')speedMode=m}catch(e){}
 /* Mode non linéaire : on tire au hasard la durée de chaque unité (vagues lentes + secousses) */
 function buildCurve(){
   const N=10000,ph=[Math.random()*6.28,Math.random()*6.28,Math.random()*6.28];
@@ -123,13 +124,22 @@ function buildCurve(){
   t1000=5500+Math.random()*2500;          /* atteint 1000 entre 5,5 et 8 s */
   const k=t1000/cum[1000];for(let i=1;i<=N;i++)cum[i]*=k;
 }
-function setSpeed(non){
-  irregular=non;sLin.setAttribute('aria-pressed',String(!non));sNon.setAttribute('aria-pressed',String(non));
-  try{localStorage.setItem('chrono980speed',non?'non':'lin')}catch(e){}
+/* Mode exponentiel : la vitesse est multipliée par 6 entre 0 et 1000 (≈ 54/s au départ, ≈ 320/s à 1000) */
+function buildExp(){
+  const N=10000,T=1000/0.15,r=6,k=Math.log(r)/T,s0=1000*k/(r-1);
+  cum=new Float64Array(N+1);
+  for(let i=1;i<=N;i++)cum[i]=Math.log(1+i*k/s0)/k;
+  t1000=cum[1000];
 }
-sLin.addEventListener('click',()=>setSpeed(false));
-sNon.addEventListener('click',()=>setSpeed(true));
-setSpeed(irregular);
+function setSpeed(m){
+  speedMode=m;
+  [[sLin,'lin'],[sNon,'non'],[sExp,'exp']].forEach(([b,v])=>b.setAttribute('aria-pressed',String(m===v)));
+  try{localStorage.setItem('chrono980speed',m)}catch(e){}
+}
+sLin.addEventListener('click',()=>setSpeed('lin'));
+sNon.addEventListener('click',()=>setSpeed('non'));
+sExp.addEventListener('click',()=>setSpeed('exp'));
+setSpeed(speedMode);
 let stats={win:0,tries:0,best:null,hist:[]};
 try{const s=JSON.parse(localStorage.getItem('chrono980')||'null');if(s)stats=s;const m=localStorage.getItem('chrono980mode');if(m==='hid')hideMode=true}catch(e){}
 
@@ -219,12 +229,12 @@ function tick(){
   raf=requestAnimationFrame(tick);
 }
 function start(){
-  if(irregular)buildCurve();else{cum=null;t1000=1000/0.15}
+  if(speedMode==='non')buildCurve();else if(speedMode==='exp')buildExp();else{cum=null;t1000=1000/0.15}
   running=true;t0=performance.now();shown=-1;
   digitsEl.classList.remove('hiddenrun');
   msg.className='msg';msg.textContent=hideMode?'Concentre-toi… il disparaît à 500':'C\'est parti !';
   go.textContent='STOP';go.classList.add('stop');
-  mVis.disabled=mHid.disabled=sLin.disabled=sNon.disabled=true;
+  mVis.disabled=mHid.disabled=sLin.disabled=sNon.disabled=sExp.disabled=true;
   raf=requestAnimationFrame(tick);
   musicStart();
 }
@@ -238,18 +248,18 @@ function stop(){
   else if(v<980){msg.className='msg lose';msg.textContent=`Trop tôt : ${v} (il manquait ${980-v})`}
   else{msg.className='msg lose';msg.textContent=`Trop tard : ${v} (${v-1000} de trop)`}
   stats.tries++;if(win){stats.win++;if(stats.best===null||v>stats.best)stats.best=v}
-  stats.hist.unshift({v,w:win,h:hideMode,n:irregular});stats.hist=stats.hist.slice(0,12);
+  stats.hist.unshift({v,w:win,h:hideMode,n:speedMode});stats.hist=stats.hist.slice(0,12);
   try{localStorage.setItem('chrono980',JSON.stringify(stats))}catch(e){}
   renderStats();
   go.textContent='REJOUER';go.classList.remove('stop');
-  mVis.disabled=mHid.disabled=sLin.disabled=sNon.disabled=false;
+  mVis.disabled=mHid.disabled=sLin.disabled=sNon.disabled=sExp.disabled=false;
 }
 function renderStats(){
   document.getElementById('sWin').textContent=stats.win;
   document.getElementById('sTry').textContent=stats.tries;
   document.getElementById('sBest').textContent=stats.best===null?'–':stats.best;
   const h=document.getElementById('hist');
-  h.innerHTML=stats.hist.length?stats.hist.map(x=>`<li class="${x.w?'w':''}" title="${x.h?'caché':'visible'}, ${x.n?'non linéaire':'linéaire'}">${String(Number(x.v)).padStart(4,'0')}${x.h?' ·c':''}${x.n?' ·nl':''}</li>`).join(''):'<li class="empty">Aucun essai pour l\'instant</li>';
+  h.innerHTML=stats.hist.length?stats.hist.map(x=>`<li class="${x.w?'w':''}" title="${x.h?'caché':'visible'}, ${x.n==='exp'?'exponentiel':x.n==='non'||x.n===true?'non linéaire':'linéaire'}">${String(Number(x.v)).padStart(4,'0')}${x.h?' ·c':''}${x.n==='non'||x.n===true?' ·nl':x.n==='exp'?' ·exp':''}</li>`).join(''):'<li class="empty">Aucun essai pour l\'instant</li>';
 }
 function setMode(h){
   hideMode=h;mVis.setAttribute('aria-pressed',String(!h));mHid.setAttribute('aria-pressed',String(h));
