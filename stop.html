@@ -22,11 +22,19 @@ h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0 0 4px;font-weight:70
 .case{background:linear-gradient(#1b1b1b,#0b0b0b);border-radius:22px;padding:clamp(14px,3vw,28px);box-shadow:0 1px 0 #2c2c2c inset,0 20px 50px #000a,0 0 0 1px #000}
 .screen{background:#000;border-radius:12px;padding:clamp(14px,3vw,30px) clamp(10px,3vw,30px);box-shadow:0 0 0 3px #050505 inset,0 6px 18px #000 inset;position:relative}
 .digits{display:flex;justify-content:center;gap:clamp(6px,1.6vw,16px)}
-.digits svg{width:clamp(56px,17vw,140px);height:auto;overflow:visible}
+.digits svg{width:clamp(44px,15vw,130px);height:auto;overflow:visible}
 .digits polygon{fill:var(--off);transition:fill .04s}
 .digits polygon.on{fill:var(--led);filter:drop-shadow(0 0 4px #ff2a1acc) drop-shadow(0 0 12px #ff2a1a66)}
 .hiddenrun polygon.g{animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{fill:var(--off);filter:none}}
+.marq{display:flex;align-items:stretch;gap:clamp(6px,1.6vw,14px)}
+.marq>.screen{flex:1}
+.lights{display:flex;flex-direction:column;justify-content:space-between;padding:4px 0}
+.bulb{width:clamp(10px,2.2vw,20px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4a3a2c,#1a120b 70%);box-shadow:0 0 0 2px #050505,inset 0 -2px 3px #0009}
+.jackpot .bulb{animation:jp .5s steps(1) infinite}
+.jackpot .bulb:nth-child(even),.jackpot .lights.r .bulb:nth-child(odd){animation-delay:-.25s}
+.jackpot .lights.r .bulb:nth-child(even){animation-delay:0s}
+@keyframes jp{0%{background:radial-gradient(circle at 35% 30%,#fff4c8,#ff9a1a 45%,#c45400);box-shadow:0 0 0 2px #050505,0 0 12px #ff9a1a,0 0 26px #ff7a0099}50%{background:radial-gradient(circle at 35% 30%,#4a3a2c,#1a120b 70%);box-shadow:0 0 0 2px #050505,inset 0 -2px 3px #0009}}
 .zone{display:flex;justify-content:space-between;color:#6b1a14;font-size:13px;margin-top:14px;letter-spacing:.02em}
 .msg{min-height:1.6em;text-align:center;font-size:clamp(18px,3.4vw,24px);font-weight:700;margin:18px 0 6px}
 .msg.win{color:var(--ok);text-shadow:0 0 12px #3cff6a66}
@@ -51,7 +59,7 @@ ol li{font-size:14px;padding:3px 9px;border-radius:999px;background:#1a1a1a;colo
 ol li.w{background:#0c2a14;color:var(--ok)}
 .empty{color:#555;font-size:14px}
 @media(max-width:600px){.panel{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.hiddenrun polygon.g{animation:none}.digits polygon{transition:none}}
+@media(prefers-reduced-motion:reduce){.jackpot .bulb{animation:none;background:radial-gradient(circle at 35% 30%,#fff4c8,#ff9a1a 45%,#c45400);box-shadow:0 0 12px #ff9a1a}.hiddenrun polygon.g{animation:none}.digits polygon{transition:none}}
 </style>
 </head>
 <body>
@@ -59,10 +67,14 @@ ol li.w{background:#0c2a14;color:var(--ok)}
 <h1>Chrono 980 – 1000</h1>
 <p class="sub">Démarre le chrono, puis arrête-le entre <b>980</b> et <b>1000</b>. Le chrono avance de 150 par seconde en moyenne. En mode <b>non linéaire</b>, chaque unité dure un temps différent : il accélère et ralentit sans prévenir. En mode <b>exponentiel</b>, il part lentement puis va de plus en plus vite.</p>
 
-<section class="case" aria-label="Chronomètre">
+<section class="case" id="case" aria-label="Chronomètre">
+  <div class="marq">
+  <div class="lights l" aria-hidden="true"></div>
   <div class="screen">
     <div class="digits" id="digits" role="img" aria-label="0000"></div>
     <div class="zone"><span>0000</span><span>cible 0980 – 1000</span></div>
+  </div>
+  <div class="lights r" aria-hidden="true"></div>
   </div>
   <p class="msg" id="msg" aria-live="polite">Prêt ?</p>
   <button class="go" id="go" type="button">DÉMARRER</button>
@@ -79,6 +91,7 @@ ol li.w{background:#0c2a14;color:var(--ok)}
     <h2 style="margin-top:16px">Musique stressante</h2>
     <div class="opt">
       <button type="button" id="mus" aria-pressed="true">Musique activée</button>
+      <button type="button" id="jpTest">Écouter le jackpot</button>
     </div>
     <h2 style="margin-top:16px">Vitesse du chrono</h2>
     <div class="opt">
@@ -106,6 +119,9 @@ const MAP=["abcdef","bc","abged","abgcd","fgbc","afgcd","afgedc","abc","abcdefg"
 const digitsEl=document.getElementById('digits');
 digitsEl.innerHTML=[0,1,2,3].map(()=>`<svg viewBox="0 0 68 112"><g transform="translate(6 0) skewX(-5)">${Object.keys(SEG).map(k=>`<polygon class="${k}" data-s="${k}" points="${SEG[k]}"/>`).join('')}</g></svg>`).join('');
 const svgs=[...digitsEl.querySelectorAll('svg')];
+const caseEl=document.getElementById('case');let jpTimer=0;
+document.querySelectorAll('.lights').forEach(l=>l.innerHTML='<span class="bulb"></span>'.repeat(7));
+function jackpot(on){clearTimeout(jpTimer);caseEl.classList.toggle('jackpot',on);if(on)jpTimer=setTimeout(()=>caseEl.classList.remove('jackpot'),7000)}
 const go=document.getElementById('go'),msg=document.getElementById('msg');
 const mVis=document.getElementById('mVis'),mHid=document.getElementById('mHid');
 let hideMode=false,running=false,t0=0,raf=0,shown=-1;
@@ -167,6 +183,55 @@ function playStep(w,p){
   if(p>.7&&k===3)blip(880*(1+p),.08,'square',.05,w);        /* alarme vers la fin */
   step++;
 }
+/* ---------- Musique « gagne jackpot » (≈ 6 s, synchro avec les lumières) ---------- */
+let noiseBuf=null;
+function note(f,w,d,type,vol,att){
+  const o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,w);
+  g.gain.setValueAtTime(.0001,w);g.gain.exponentialRampToValueAtTime(vol,w+(att||.01));
+  g.gain.setValueAtTime(vol,w+Math.max(d-.04,.012));g.gain.exponentialRampToValueAtTime(.0001,w+d);
+  o.connect(g);g.connect(master);o.start(w);o.stop(w+d+.03);return o;
+}
+function hat(w,vol){
+  if(!noiseBuf){noiseBuf=ac.createBuffer(1,ac.sampleRate*.1,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  const n=ac.createBufferSource(),hp=ac.createBiquadFilter(),g=ac.createGain();
+  n.buffer=noiseBuf;hp.type='highpass';hp.frequency.value=7000;
+  g.gain.setValueAtTime(vol,w);g.gain.exponentialRampToValueAtTime(.0001,w+.05);
+  n.connect(hp);hp.connect(g);g.connect(master);n.start(w);n.stop(w+.06);
+}
+function coin(w){note(988,w,.07,'square',.07);note(1319,w+.07,.22,'square',.07)}
+function jackpotMusic(){
+  if(!audioInit())return;
+  try{ac.resume()}catch(e){}
+  const t=ac.currentTime+.05,E=.15; /* croche = 0,15 s */
+  /* 1. Montée « ding-ding-ding » */
+  [523,659,784,1047,1319,1568,2093].forEach((f,i)=>note(f,t+i*.045,.12,'square',.08));
+  const s0=t+.4;
+  /* 2. Mélodie de fanfare (do majeur), 0 = silence */
+  const M=[784,784,784,1047,0,784,1047,1319, 1175,1047,1175,1319,1568,0,1319,0,
+           1047,1319,1568,2093,1568,1319,1568,0, 1760,1568,1319,1175,1319,1568,2093,0];
+  M.forEach((f,i)=>{if(f){note(f,s0+i*E,E*.9,'square',.09);note(f/2,s0+i*E,E*.9,'triangle',.06)}});
+  /* 3. Basse et accords : do, fa, sol, do */
+  const B=[[131,196],[175,262],[196,294],[131,196]];
+  for(let bar=0;bar<4;bar++)for(let q=0;q<4;q++){
+    const w=s0+(bar*8+q*2)*E;note(B[bar][q%2],w,E*1.8,'triangle',.22);
+    note(160,w,.12,'sine',.5);                        /* grosse caisse */
+    hat(w+E,.12);hat(w,.05);                          /* charleston */
+  }
+  /* 4. Pluie de pièces */
+  for(let i=0;i<14;i++)coin(s0+.2+i*.32+Math.random()*.12);
+  /* 5. Accord final qui tient, avec vibrato */
+  const fin=s0+32*E;
+  [523,659,784,1047].forEach(f=>{
+    const o=note(f,fin,1.4,'sawtooth',.06,.02);
+    const l=ac.createOscillator(),lg=ac.createGain();l.frequency.value=6;lg.gain.value=f*.012;
+    l.connect(lg);lg.connect(o.frequency);l.start(fin);l.stop(fin+1.45);
+  });
+  note(131,fin,1.4,'triangle',.25);
+  [0,.08,.16].forEach(d=>hat(fin+d,.15));
+}
+document.getElementById('jpTest').addEventListener('click',()=>{if(!running){jackpot(true);jackpotMusic()}});
+
 function musicStart(){
   if(!musicOn||!audioInit())return;
   try{ac.resume()}catch(e){}
@@ -190,7 +255,7 @@ function musicStop(result){
   if(droneG){droneG.gain.cancelScheduledValues(now);droneG.gain.setValueAtTime(droneG.gain.value||.1,now);droneG.gain.exponentialRampToValueAtTime(.0001,now+.15)}
   droneNodes.forEach(o=>{try{o.stop(now+.2)}catch(e){}});droneNodes=[];
   if(!musicOn||!result)return;
-  if(result==='win')[523,659,784,1047].forEach((f,i)=>blip(f,.25,'square',.12,now+.05+i*.1));
+  if(result==='win')jackpotMusic();
   else blip(320,.6,'sawtooth',.2,now+.05,70);
 }
 function setMusic(on){
@@ -229,6 +294,7 @@ function tick(){
   raf=requestAnimationFrame(tick);
 }
 function start(){
+  jackpot(false);
   if(speedMode==='non')buildCurve();else if(speedMode==='exp')buildExp();else{cum=null;t1000=1000/0.15}
   running=true;t0=performance.now();shown=-1;
   digitsEl.classList.remove('hiddenrun');
@@ -244,6 +310,7 @@ function stop(){
   digitsEl.classList.remove('hiddenrun');show(v);
   const win=v>=980&&v<=1000;
   musicStop(win?'win':'lose');
+  if(win)jackpot(true);
   if(win){msg.className='msg win';msg.textContent=v===1000?'PARFAIT ! 1000 pile !':`Gagné ! ${v}`}
   else if(v<980){msg.className='msg lose';msg.textContent=`Trop tôt : ${v} (il manquait ${980-v})`}
   else{msg.className='msg lose';msg.textContent=`Trop tard : ${v} (${v-1000} de trop)`}
