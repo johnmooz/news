@@ -136,7 +136,7 @@ button:focus-visible,.btn:focus-visible{outline:3px solid var(--yel);outline-off
 
 <fieldset>
 <legend><b class="n">4</b>Le problème</legend>
-<div class="f"><label for="titre">Objet</label><input type="text" id="titre" placeholder="Rempli avec le type de problème choisi"><small>Repris du type de problème, modifiable.</small></div>
+<div class="f"><label for="titre">Objet</label><input type="text" id="titre" placeholder="Rempli avec le type de problème choisi"><small>Résumé automatique du problème (type et réponses du diagnostic), modifiable.</small></div>
 <div class="f"><label for="desc">Description <i>*</i></label><textarea id="desc" rows="7" placeholder="Que se passe-t-il ? Depuis quand ? Sur quel poste ou matériel ?"></textarea><small>Pré-remplie selon le type : complétez les lignes.</small></div>
 <div class="f"><label for="sol">Solution</label><textarea id="sol" placeholder="Solution apportée ou proposée"></textarea><small>Laissez vide si la demande est encore à traiter.</small></div>
 <p class="err" id="e-desc"></p>
@@ -321,11 +321,11 @@ o.date=now();o.num=num;
 o.qa=walk().qa;
 return o;}
 
-function subject(o){return `[Ticket ${o.num}] ${o.titre||o.type||'Demande'}${o.prio==='Haute'||o.prio==='Urgente'?' ('+o.prio.toUpperCase()+')':''}`;}
+function subject(o){return `${o.titre||o.type||'Demande'}${o.prio==='Haute'||o.prio==='Urgente'?' ('+o.prio.toUpperCase()+')':''}`;}
 
 function plain(o){
 const L=[];
-L.push('DEMANDE DE TICKET – '+o.num,'========================================','');
+L.push('DEMANDE DE TICKET','========================================','');
 L.push('Date        : '+o.date);
 L.push('Type        : '+(o.type||'—'));
 L.push('Priorité    : '+o.prio);
@@ -343,7 +343,7 @@ function html(o){
 const r=(k,v)=>`<tr><td style="padding:4px 14px 4px 0;color:#5b6672;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:4px 0;font-weight:600">${esc(v)}</td></tr>`;
 const b=(t,v)=>`<p style="margin:16px 0 4px;font-size:12px;font-weight:700;color:#5b6672;text-transform:uppercase">${t}</p><div style="white-space:pre-wrap">${esc(v)}</div>`;
 return `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#101418;max-width:640px">
-<p style="margin:0 0 10px;font-size:18px;font-weight:700">Demande de ticket <span style="background:#ffd84a;padding:2px 8px;border-radius:4px">${esc(o.num)}</span></p>
+<p style="margin:0 0 10px;font-size:18px;font-weight:700">Demande de ticket</p>
 <table style="border-collapse:collapse;font-size:14px">${r('Date',o.date)}${r('Type',o.type||'—')}${r('Priorité',o.prio)}${o.titre?r('Objet',o.titre):''}${r('Demandeur',o.who||'—')}${o.service?r('Service',o.service):''}${o.contact?r('Contact',o.contact):''}</table>
 ${b('Description',o.desc||'—')}${o.qa.length?`<p style="margin:16px 0 4px;font-size:12px;font-weight:700;color:#5b6672;text-transform:uppercase">Diagnostic</p><table style="border-collapse:collapse;font-size:14px">${o.qa.map(([q,a])=>`<tr><td style="padding:3px 14px 3px 0;color:#5b6672;vertical-align:top">${esc(q)}</td><td style="padding:3px 0;font-weight:600;vertical-align:top">${esc(a)}</td></tr>`).join('')}</table>`:''}${b('Solution',o.sol||'À traiter')}</div>`;}
 
@@ -355,7 +355,7 @@ const col=(PRIOS.find(p=>p[0]===o.prio)||PRIOS[1])[1];
 const kv=[['Date',o.date],['Type',o.type],['Priorité',o.prio],['Demandeur',o.who],['Service',o.service],['Contact',o.contact]]
 .filter(([k,v])=>v||k==='Type'||k==='Demandeur')
 .map(([k,v])=>`<dt>${k}</dt><dd>${k==='Priorité'?`<span class="dot" style="display:inline-block;background:${col};margin-right:6px"></span>`:''}${v?esc(v):'<span class="empty">à renseigner</span>'}</dd>`).join('');
-$('sheet').innerHTML=`<div class="top"><div class="subj">${esc(o.titre||o.type||'Nouvelle demande')}</div><span class="num">${esc(o.num)}</span></div>
+$('sheet').innerHTML=`<div class="top"><div class="subj">${esc(o.titre||o.type||'Nouvelle demande')}</div></div>
 <dl class="kv">${kv}</dl>
 <div class="blk"><h3>Description</h3><div>${o.desc?esc(o.desc):'<span class="empty">à renseigner</span>'}</div>
 ${o.qa.length?`<h3>Diagnostic</h3><dl class="kv dg">${o.qa.map(([q,a])=>`<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>`:''}
@@ -370,11 +370,21 @@ const o=data();if(!o.typeVal)return;
 const label=o.type;
 const tpl=(o.typeVal==='autre'?'':label+'\n\n')+(TPL[o.typeVal]||'');
 const t=$('titre'),d=$('desc');
-if(!t.value.trim()||t.value===autoTitre){t.value=label;}
-autoTitre=label;
+updateTitle();
 if(!d.value.trim()||d.value===autoDesc){d.value=tpl;}
 autoDesc=tpl;
 t.classList.remove('bad');d.classList.remove('bad');}
+
+/* Objet = résumé : type + réponses parlantes du diagnostic (on ignore oui / non / je ne sais pas) */
+function summary(){
+const o=data();if(!o.type)return '';
+const parts=o.qa.map(x=>x[1].replace(/\s*\([^)]*\)/g,'').replace(/[«»]/g,'').trim())
+.filter(a=>a&&!/^(oui|non)\b|^je ne sais pas|^autre( message)?$/i.test(a)).slice(0,3);
+return o.type+(parts.length?' – '+parts.join(', '):'');}
+function updateTitle(){
+const s=summary(),t=$('titre');
+if(!t.value.trim()||t.value===autoTitre)t.value=s;
+autoTitre=s;}
 
 function save(){try{const o={num,autoTitre,autoDesc,diag};fields.forEach(f=>o[f]=$(f).value);const t=document.querySelector('input[name=type]:checked');o.type=t?t.value:'';const p=document.querySelector('input[name=prio]:checked');o.prio=p?p.id:'';localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
 function load(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return false;fields.forEach(f=>{if(o[f]!=null)$(f).value=o[f]});if(o.type&&$('t-'+o.type))$('t-'+o.type).checked=true;if(o.prio&&$(o.prio))$(o.prio).checked=true;num=o.num||'';autoTitre=o.autoTitre||'';autoDesc=o.autoDesc||'';diag=Array.isArray(o.diag)?o.diag.filter(Number.isInteger):[];return true;}catch(e){return false}}
@@ -415,7 +425,7 @@ document.addEventListener('change',e=>{if(e.target.name==='type'){$('e-type').te
 $('diag').addEventListener('click',e=>{
 const b=e.target.closest('button[data-i]');if(!b)return;
 const i=+b.dataset.i,k=+b.dataset.k;
-diag=diag.slice(0,i);diag[i]=k;render();
+diag=diag.slice(0,i);diag[i]=k;updateTitle();render();
 const qs=$('diag').querySelectorAll('.q');const nx=qs[i+1];
 if(nx){const btn=nx.querySelector('button');btn&&btn.focus({preventScroll:true});nx.scrollIntoView({block:'nearest',behavior:'smooth'});}});
 $('addTips').addEventListener('click',()=>{
