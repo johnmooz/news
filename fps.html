@@ -81,6 +81,9 @@ h2{margin:6px 0 0;font-size:20px}
 .card.sel svg{fill:var(--o)}
 .bigbtn{background:var(--o);color:#160a00;border:0;border-radius:10px;padding:14px 46px;font-size:22px;font-weight:700;box-shadow:0 5px 0 #8a3a00}
 .bigbtn:active{transform:translateY(3px);box-shadow:0 2px 0 #8a3a00}
+.vrb{background:var(--c);box-shadow:0 5px 0 #0b6f85}
+.vrb:active{box-shadow:0 2px 0 #0b6f85}
+.note{margin:0;font-size:13px;opacity:.75;max-width:520px}
 .ghost{background:transparent;border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:10px 24px;min-height:44px}
 .help{display:grid;grid-template-columns:repeat(2,minmax(0,260px));gap:12px;font-size:13px;opacity:.85;text-align:left}
 .help div{background:rgba(255,255,255,.05);border-radius:10px;padding:10px 12px}
@@ -140,10 +143,12 @@ input[type=range]{width:180px;accent-color:var(--o)}
     <button class="card" data-w="1"><svg viewBox="0 0 100 60"><path d="M4 16h70v-4h8v4h14v6H82v12H58v22H47V34H36l-6 16H18l6-16H4z"/></svg><b>Mitraillette</b><span>Rafales · 30 balles<br>+2 chargeurs bonus</span></button>
     <button class="card" data-w="2"><svg viewBox="0 0 100 60"><rect x="4" y="20" width="92" height="16" rx="4"/><rect x="0" y="17" width="8" height="22" rx="2"/><rect x="36" y="36" width="8" height="18"/><rect x="58" y="36" width="8" height="12"/><rect x="42" y="8" width="16" height="12" rx="2"/></svg><b>Bazooka</b><span>Explosif · zone<br>+3 roquettes bonus</span></button>
   </div>
-  <button id="play" class="bigbtn">JOUER</button>
+  <div class="row"><button id="play" class="bigbtn">JOUER</button><button id="playVR" class="bigbtn vrb hidden">JOUER EN VR</button></div>
+  <p id="vrNote" class="note"></p>
   <div class="help">
     <div><b>Clavier &amp; souris</b><br><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> (ou WASD / flèches) se déplacer · souris viser · clic tirer · <kbd>R</kbd> recharger · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / molette armes · <kbd>Maj</kbd> courir · <kbd>M</kbd> carte · <kbd>Échap</kbd> pause</div>
     <div><b>Tactile</b><br>Moitié gauche : joystick pour se déplacer · moitié droite : glisser pour viser · boutons FEU, R (recharger) et ⇄ (changer d'arme). Jouez de préférence en paysage.</div>
+    <div><b>Casque VR (Meta Quest)</b><br>Stick gauche : se déplacer (gâchette arrière gauche : courir) · stick droit : pivoter · gâchette droite : tirer · <kbd>A</kbd> arme suivante · <kbd>B</kbd> recharger · <kbd>X</kbd> arme précédente · <kbd>Y</kbd> musique. Visez avec le laser rouge.</div>
   </div>
 </div>
 
@@ -402,7 +407,7 @@ const WEAP = [
   { name: 'MITRAILLETTE', mag: 30, mags: 3, bonus: 2, dmg: 15, rate: .085, spread: .045, reload: 1.7, snd: 'smg', lbl: 'chargeurs' },
   { name: 'BAZOOKA', mag: 1, mags: 4, bonus: 3, dmg: 170, rate: .9, spread: 0, reload: 1.3, snd: 'bazooka', lbl: 'roquettes', rocket: true }
 ];
-const G = { state: 'menu', level: 1, score: 0, kills: 0, map: null, MW: 0, MH: 0, enemies: [], pickups: [], rockets: [], fx: [], flow: null, flowT: 0, endT: 0, shake: 0, startW: 0, showMap: true, sens: 1 };
+const G = { state: 'menu', level: 1, score: 0, kills: 0, map: null, MW: 0, MH: 0, enemies: [], pickups: [], rockets: [], fx: [], flow: null, flowT: 0, endT: 0, shake: 0, startW: 0, showMap: true, sens: 1, vr: false };
 const P = { x: 1.5, y: 1.5, a: 0, hp: 100, w: 0, ammo: [], kick: 0, flashT: 0, reloadT: 0, reloadTot: 1, cool: 0, switchT: 0, bob: 0, bobAmt: 0, moving: false, hurtT: 0, autoR: 0 };
 
 const isWall = (x, y) => { const ix = x | 0, iy = y | 0; return ix < 0 || iy < 0 || ix >= G.MW || iy >= G.MH || G.map[iy * G.MW + ix] > 0; };
@@ -498,7 +503,7 @@ function resetAmmo(chosen) {
   P.ammo = WEAP.map((w, i) => ({ inMag: w.mag, mags: w.mags + (i === chosen ? w.bonus : 0) }));
   P.w = chosen;
 }
-function msg(t, d = 1.4) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(msg.tm); msg.tm = setTimeout(() => m.style.opacity = 0, d * 1000); }
+function msg(t, d = 1.4) { if (window.vrMsg) window.vrMsg(t, d); const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(msg.tm); msg.tm = setTimeout(() => m.style.opacity = 0, d * 1000); }
 function hitmark(kill) { const h = $('hitm'); h.classList.toggle('kill', !!kill); h.style.opacity = 1; clearTimeout(hitmark.tm); hitmark.tm = setTimeout(() => h.style.opacity = 0, kill ? 250 : 110); }
 
 function startReload() {
@@ -522,9 +527,12 @@ function tryFire() {
   a.inMag--; P.cool = w.rate; P.kick = 1; P.flashT = .06; S[w.snd]();
   if (w.rocket) { G.shake = Math.max(G.shake, .15); }
   for (const e of G.enemies) if (e.alive && !e.alert && G.flow[(e.y | 0) * G.MW + (e.x | 0)] < 12) e.alert = true;
-  const ca = Math.cos(P.a), sa = Math.sin(P.a);
-  if (w.rocket) G.rockets.push({ x: P.x + ca * .3, y: P.y + sa * .3, dx: ca, dy: sa, life: 4, sm: 0 });
-  else hitscan(P.a + (Math.random() - .5) * 2 * w.spread * (P.moving ? 1.7 : 1), w.dmg);
+  if (G.vr) window.vrFire(w);
+  else {
+    const ca = Math.cos(P.a), sa = Math.sin(P.a);
+    if (w.rocket) G.rockets.push({ x: P.x + ca * .3, y: P.y + sa * .3, dx: ca, dy: sa, life: 4, sm: 0 });
+    else hitscan(P.a + (Math.random() - .5) * 2 * w.spread * (P.moving ? 1.7 : 1), w.dmg);
+  }
   if (a.inMag === 0 && a.mags > 0) P.autoR = .3;
 }
 function hitscan(ang, dmg) {
@@ -539,7 +547,7 @@ function hitscan(ang, dmg) {
   if (best) { damageE(best, dmg * (bt > 9 ? .7 : 1)); fx(P.x + dx * (bt - .3), P.y + dy * (bt - .3), SPR.spark, .18, .25, 'c', -.05); }
   else fx(P.x + dx * (bt - .04), P.y + dy * (bt - .04), SPR.puff, .35, .2, 'c', (Math.random() - .5) * .3);
 }
-function fx(x, y, frames, life, sc, z, zo) { G.fx.push({ x, y, frames, life, t: 0, sc, z, zo: zo || 0 }); }
+function fx(x, y, frames, life, sc, z, zo, h) { G.fx.push({ x, y, frames, life, t: 0, sc, z, zo: zo || 0, h }); }
 function dist2P(e) { return Math.hypot(e.x - P.x, e.y - P.y); }
 const vol = d => clamp(1 - d / 22, .12, 1);
 function damageE(e, d) {
@@ -554,6 +562,7 @@ function damageE(e, d) {
 function hurtP(d) {
   if (G.state !== 'play') return;
   P.hp = Math.max(0, P.hp - d); P.hurtT = .5; G.shake = Math.max(G.shake, .12); S.hurt();
+  if (G.vr) { window.vrPulse('left', .6, 120); window.vrPulse('right', .6, 120); }
   if (P.hp <= 0) gameOver();
 }
 function explode(x, y) {
@@ -575,6 +584,8 @@ const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
 let lookId = null, lookX = 0;
 
 function update(dt) {
+  if (G.vr) window.vrMove(dt);
+  else {
   // Rotation clavier
   if (keys.ArrowLeft) P.a -= 2.6 * dt * G.sens;
   if (keys.ArrowRight) P.a += 2.6 * dt * G.sens;
@@ -591,6 +602,7 @@ function update(dt) {
   P.moving = l > .1;
   P.bobAmt += ((P.moving ? 1 : 0) - P.bobAmt) * Math.min(1, dt * 8);
   if (P.moving) P.bob += dt * sp * 2.6;
+  }
 
   P.cool -= dt; P.flashT -= dt; P.kick = Math.max(0, P.kick - dt * 6); P.hurtT -= dt; G.shake = Math.max(0, G.shake - dt);
   if (P.switchT > 0) P.switchT -= dt;
@@ -658,7 +670,7 @@ function update(dt) {
   // Roquettes
   for (let i = G.rockets.length - 1; i >= 0; i--) {
     const r = G.rockets[i]; r.life -= dt; r.sm -= dt;
-    if (r.sm <= 0) { r.sm = .03; fx(r.x, r.y, SPR.smoke, .5, .25, 'c', 0); }
+    if (r.sm <= 0) { r.sm = .03; fx(r.x, r.y, SPR.smoke, .5, .25, 'c', 0, r.h); }
     let hit = r.life <= 0;
     for (let k = 0; k < 4 && !hit; k++) {
       const nx = r.x + r.dx * 10 * dt / 4, ny = r.y + r.dy * 10 * dt / 4;
@@ -842,6 +854,7 @@ function startGame() {
 function beginLevel() {
   genLevel(G.level); G.endT = 0; P.reloadT = 0; P.cool = .3; P.switchT = .35;
   G.state = 'play'; scr(null); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !touchMode);
+  if (G.vr) { window.vrBuildLevel(); return; }
   msg('NIVEAU ' + G.level + ' — détruisez ' + G.enemies.length + ' robots', 2.5);
   lock();
 }
@@ -967,12 +980,368 @@ tBtn('tReload', startReload);
 tBtn('tSwitch', () => switchW((P.w + 1) % 3));
 $('btnPause').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); pause(); }, { passive: false });
 
+/* ---------- Mode VR (WebXR — Meta Quest) ---------- */
+const VR = { ok: false, S: 2, WH: 2.6, texC: new Map(), prev: {}, gp: {}, src: {}, snap: false, last: 0, msgText: '', msgT: 0, msgDirty: true, hudKey: '', ammoKey: '', panelKey: '', pick: [], spr: [] };
+const vrBtn = $('playVR'), vrNote = $('vrNote');
+function loadThree() {
+  return new Promise((res, rej) => {
+    if (window.THREE) return res();
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+    s.onload = res; s.onerror = rej; document.head.appendChild(s);
+  });
+}
+if (navigator.xr && navigator.xr.isSessionSupported) {
+  navigator.xr.isSessionSupported('immersive-vr').then(ok => {
+    if (!ok) { vrNote.textContent = 'Mode VR : ouvrez cette page dans le navigateur de votre casque Meta Quest.'; return; }
+    loadThree().then(() => { VR.ok = true; vrBtn.classList.remove('hidden'); vrNote.textContent = 'Casque VR détecté : lancez « Jouer en VR ».'; })
+      .catch(() => { vrNote.textContent = 'Mode VR : connexion internet nécessaire pour charger la 3D.'; });
+  }).catch(() => { vrNote.textContent = 'Mode VR indisponible ici : ouvrez la page directement dans le navigateur du Quest.'; });
+} else vrNote.textContent = 'Mode VR : ouvrez cette page dans le navigateur de votre casque Meta Quest (connexion https).';
+
+function vtex(c, rep) {
+  let t = VR.texC.get(c);
+  if (!t) { t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; VR.texC.set(c, t); }
+  return t;
+}
+function vrCanvasPlane(cw, ch, w, h) {
+  const c = mk(cw, ch), t = new THREE.CanvasTexture(c);
+  t.minFilter = THREE.LinearFilter;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, fog: false }));
+  m.renderOrder = 999; m.userData = { c, g: c.getContext('2d'), t };
+  return m;
+}
+function vrInitScene() {
+  if (VR.renderer) return;
+  const T = THREE;
+  const r = new T.WebGLRenderer({ antialias: true });
+  r.setPixelRatio(1); r.setSize(innerWidth, innerHeight);
+  r.xr.enabled = true; r.xr.setReferenceSpaceType('local-floor');
+  if (r.xr.setFoveation) r.xr.setFoveation(1);
+  r.domElement.style.display = 'none'; document.body.appendChild(r.domElement);
+  VR.renderer = r;
+  const sc = new T.Scene(); sc.background = new T.Color(0x06070a); sc.fog = new T.Fog(0x06070a, 3, 24); VR.scene = sc;
+  VR.cam = new T.PerspectiveCamera(70, innerWidth / innerHeight, .05, 100);
+  VR.rig = new T.Group(); VR.rig.add(VR.cam); sc.add(VR.rig);
+  sc.add(new T.AmbientLight(0xffffff, .5));
+  VR.light = new T.PointLight(0xfff0dd, 1.3, 16, 1.4); sc.add(VR.light);
+  // Matériaux des murs
+  VR.wallMats = TEX.map(c => { const t = new T.CanvasTexture(c); t.magFilter = T.NearestFilter; return new T.MeshLambertMaterial({ map: t }); });
+  const fl = mk(64, 64), fg = fl.getContext('2d');
+  fg.fillStyle = '#2e2924'; fg.fillRect(0, 0, 64, 64);
+  fg.fillStyle = '#3a332c'; fg.fillRect(1, 1, 30, 30); fg.fillRect(33, 33, 30, 30); fg.fillStyle = '#342e28'; fg.fillRect(33, 1, 30, 30); fg.fillRect(1, 33, 30, 30);
+  for (let i = 0; i < 300; i++) { fg.fillStyle = `rgba(0,0,0,${Math.random() * .2})`; fg.fillRect(ri(64), ri(64), 1, 1); }
+  VR.floorTex = new T.CanvasTexture(fl); VR.floorTex.magFilter = T.NearestFilter; VR.floorTex.wrapS = VR.floorTex.wrapT = T.RepeatWrapping;
+  const cl = mk(64, 64), cg = cl.getContext('2d');
+  cg.fillStyle = '#15181d'; cg.fillRect(0, 0, 64, 64); cg.fillStyle = '#1e232a'; cg.fillRect(2, 2, 60, 60); cg.fillStyle = '#c9d6e0'; cg.fillRect(26, 28, 12, 8);
+  VR.ceilTex = new T.CanvasTexture(cl); VR.ceilTex.magFilter = T.NearestFilter; VR.ceilTex.wrapS = VR.ceilTex.wrapT = T.RepeatWrapping;
+  // Armes 3D
+  const lam = col => new T.MeshLambertMaterial({ color: col });
+  const box = (w, h, d, col, x, y, z, rx) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), lam(col)); m.position.set(x, y, z); if (rx) m.rotation.x = rx; return m; };
+  const cyl = (rad, l, col, x, y, z) => { const m = new T.Mesh(new T.CylinderGeometry(rad, rad, l, 16), lam(col)); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); return m; };
+  const pistol = new T.Group();
+  pistol.add(box(.034, .04, .19, 0x3b3e44, 0, .02, -.07), box(.03, .11, .045, 0x26282b, 0, -.04, .015, .3), box(.006, .01, .01, 0x111111, 0, .045, -.155));
+  const smg = new T.Group();
+  smg.add(box(.045, .06, .28, 0x2b2d31, 0, .01, -.1), cyl(.012, .12, 0x1d1e21, 0, .02, -.3), box(.03, .15, .04, 0x18191b, 0, -.09, -.13), box(.03, .1, .045, 0x222222, 0, -.06, .02, .2), box(.03, .04, .16, 0x333333, 0, 0, .12));
+  const baz = new T.Group();
+  baz.add(cyl(.07, 1, 0x56692f, 0, .07, -.15), cyl(.082, .07, 0x334019, 0, .07, -.64), cyl(.078, .06, 0x334019, 0, .07, .34), box(.04, .06, .09, 0x1d1f20, -.1, .12, -.2), box(.03, .1, .04, 0x222222, 0, -.03, 0, .2));
+  const head = new T.Mesh(new T.ConeGeometry(.045, .12, 12), lam(0x8a929a)); head.rotation.x = -Math.PI / 2; head.position.set(0, .07, -.66); baz.add(head);
+  VR.warhead = head;
+  VR.guns = [pistol, smg, baz];
+  VR.muzzle = [[0, .02, -.18], [0, .02, -.38], [0, .07, -.72]];
+  VR.gun = new T.Group(); VR.guns.forEach(g => VR.gun.add(g));
+  VR.flash = new T.Sprite(new T.SpriteMaterial({ map: vtex(SPR.rocket[0]), blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+  VR.gun.add(VR.flash);
+  VR.ammoP = vrCanvasPlane(128, 64, .08, .04); VR.ammoP.material.depthTest = true; VR.ammoP.renderOrder = 0; VR.ammoP.rotation.x = -.35; VR.gun.add(VR.ammoP);
+  VR.gunHold = new T.Group(); VR.gunHold.add(VR.gun);
+  // Laser de visée
+  const lg = new T.BufferGeometry().setFromPoints([new T.Vector3(0, 0, 0), new T.Vector3(0, 0, -1)]);
+  VR.laser = new T.Line(lg, new T.LineBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: .45, fog: false }));
+  VR.gunHold.add(VR.laser);
+  VR.dot = new T.Sprite(new T.SpriteMaterial({ map: vtex(SPR.spark[2]), color: 0xff3030, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+  VR.dot.scale.set(.08, .08, 1); sc.add(VR.dot);
+  // Manettes
+  for (let i = 0; i < 2; i++) {
+    const c = r.xr.getController(i);
+    c.addEventListener('connected', e => {
+      c.userData.hand = e.data.handedness;
+      if (e.data.handedness === 'right' || !VR.gunCtrl) { VR.gunCtrl = c; c.add(VR.gunHold); }
+    });
+    c.addEventListener('disconnected', () => { if (VR.gunCtrl === c) VR.gunCtrl = null; });
+    VR.rig.add(c);
+  }
+  // HUD lié au regard
+  VR.hud = new T.Group(); sc.add(VR.hud);
+  VR.hudP = vrCanvasPlane(768, 112, .62, .09); VR.hudP.position.set(0, -.3, -1); VR.hudP.rotation.x = .25; VR.hud.add(VR.hudP);
+  VR.msgP = vrCanvasPlane(1024, 256, .9, .225); VR.msgP.position.set(0, .14, -1.2); VR.hud.add(VR.msgP);
+  VR.panel = vrCanvasPlane(1024, 512, 1.1, .55); VR.panel.position.set(0, 0, -1.4); VR.hud.add(VR.panel);
+  VR.hurt = new T.Mesh(new T.SphereGeometry(.2, 16, 12), new T.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0, side: T.BackSide, depthTest: false, fog: false }));
+  VR.hurt.renderOrder = 1000; VR.hud.add(VR.hurt);
+  VR.head = new T.Vector3(); VR.yaw = 0;
+}
+function vrBuildLevel() {
+  const T = THREE, S = VR.S, WH = VR.WH, { MW, MH, map } = G;
+  if (VR.lvl) { VR.scene.remove(VR.lvl); VR.lvl.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.userData.ownMat) o.material.dispose(); }); }
+  const g = new T.Group(), geo = new T.BoxGeometry(S, WH, S), mtx = new T.Matrix4();
+  for (let t = 1; t <= 4; t++) {
+    const cells = [];
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (map[y * MW + x] === t) cells.push([x, y]);
+    if (!cells.length) continue;
+    const im = new T.InstancedMesh(geo, VR.wallMats[t - 1], cells.length);
+    cells.forEach(([x, y], i) => { mtx.makeTranslation((x + .5) * S, WH / 2, (y + .5) * S); im.setMatrixAt(i, mtx); });
+    im.instanceMatrix.needsUpdate = true; g.add(im);
+  }
+  VR.floorTex.repeat.set(MW, MH); VR.ceilTex.repeat.set(MW, MH);
+  const fl = new T.Mesh(new T.PlaneGeometry(MW * S, MH * S), new T.MeshLambertMaterial({ map: VR.floorTex }));
+  fl.rotation.x = -Math.PI / 2; fl.position.set(MW * S / 2, 0, MH * S / 2); g.add(fl);
+  const ce = new T.Mesh(new T.PlaneGeometry(MW * S, MH * S), new T.MeshLambertMaterial({ map: VR.ceilTex }));
+  ce.rotation.x = Math.PI / 2; ce.position.set(MW * S / 2, WH, MH * S / 2); g.add(ce);
+  for (const e of G.enemies) {
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshLambertMaterial({ transparent: true, alphaTest: .5, side: T.DoubleSide, map: vtex(SPR[e.type].idle[0]) }));
+    m.userData.ownMat = true; e.mesh = m; g.add(m);
+  }
+  VR.lvl = g; VR.scene.add(g);
+  // Placer le joueur au départ, regard dans l'axe du couloir
+  VR.rig.rotation.y = Math.atan2(-Math.cos(P.a), -Math.sin(P.a));
+  VR.rig.position.set(P.x * S, 0, P.y * S);
+  vrMsg('NIVEAU ' + G.level + ' — détruisez ' + G.enemies.length + ' robots\nStick gauche : bouger · Stick droit : pivoter\nGâchette : tirer · A : arme · B : recharger', 6);
+}
+function vrMsg(t, d) { VR.msgText = t; VR.msgT = d; VR.msgDirty = true; }
+function vrPulse(hand, v, ms) {
+  const s = VR.src[hand], a = s && s.gamepad && s.gamepad.hapticActuators && s.gamepad.hapticActuators[0];
+  if (a && a.pulse) { try { const p = a.pulse(v, ms); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+}
+function vrAim() {
+  const c = VR.gunCtrl; if (!c) return null;
+  c.updateMatrixWorld(true);
+  const o = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld);
+  const d = new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld);
+  return { o, d };
+}
+// Distance (en mètres) le long du rayon jusqu'au mur / sol / plafond, et premier ennemi touché
+function vrRay(o, d, withEnemies) {
+  const S = VR.S, h = Math.hypot(d.x, d.z);
+  let s = 60, hit = null;
+  if (h > 1e-4) { cast(o.x / S, o.z / S, d.x / h, d.z / h); s = R.t * S / h; }
+  if (d.y < -1e-4) s = Math.min(s, -o.y / d.y); else if (d.y > 1e-4) s = Math.min(s, (VR.WH - o.y) / d.y);
+  if (withEnemies && h > 1e-4) {
+    const gx = o.x / S, gy = o.z / S, dx = d.x / h, dy = d.z / h;
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      const ex = e.x - gx, ey = e.y - gy, al = ex * dx + ey * dy;
+      if (al <= 0) continue;
+      const ss = al * S / h; if (ss >= s) continue;
+      if (Math.abs(ex * dy - ey * dx) >= e.r * 1.1) continue;
+      const y = o.y + d.y * ss; if (y < 0 || y > 1.9 * e.sc + .1) continue;
+      hit = e; s = ss;
+    }
+  }
+  return { s, hit };
+}
+function vrFire(w) {
+  const A = vrAim(); if (!A) return;
+  const S = VR.S, d = A.d, h = Math.hypot(d.x, d.z) || 1;
+  vrPulse(VR.gunCtrl.userData.hand || 'right', w.rocket ? 1 : w === WEAP[1] ? .35 : .6, w.rocket ? 160 : 50);
+  if (w.rocket) {
+    G.rockets.push({ x: A.o.x / S + d.x / h * .2, y: A.o.z / S + d.z / h * .2, dx: d.x / h, dy: d.z / h, life: 4, sm: 0, h: clamp(A.o.y, .3, 2.2) });
+    return;
+  }
+  const sp = w.spread * .8;
+  const dd = new THREE.Vector3(d.x + (Math.random() - .5) * 2 * sp, d.y + (Math.random() - .5) * 2 * sp, d.z + (Math.random() - .5) * 2 * sp).normalize();
+  const { s, hit } = vrRay(A.o, dd, true);
+  const back = hit ? .35 : .05;
+  const px = A.o.x + dd.x * (s - back), py = A.o.y + dd.y * (s - back), pz = A.o.z + dd.z * (s - back);
+  if (hit) { damageE(hit, w.dmg * (s / S > 9 ? .7 : 1)); fx(px / S, pz / S, SPR.spark, .18, .25, 'c', 0, py); }
+  else fx(px / S, pz / S, SPR.puff, .35, .2, 'c', 0, py);
+}
+function vrMove(dt) {
+  const S = VR.S, L = VR.gp.left, Rg = VR.gp.right || VR.gp.none;
+  let ax = 0, ay = 0;
+  if (L && L.axes.length >= 4) { ax = L.axes[2]; ay = L.axes[3]; }
+  if (Math.abs(ax) < .15) ax = 0; if (Math.abs(ay) < .15) ay = 0;
+  let f = -ay, s = ax; const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; }
+  const sp = (L && L.buttons[1] && L.buttons[1].pressed) ? 2.4 : 1.55;
+  const ca = Math.cos(VR.yaw), sa = Math.sin(VR.yaw);
+  const tmp = { x: VR.head.x / S, y: VR.head.z / S };
+  move(tmp, (ca * f - sa * s) * sp * dt, (sa * f + ca * s) * sp * dt, .22);
+  VR.rig.position.x += tmp.x * S - VR.head.x; VR.rig.position.z += tmp.y * S - VR.head.z;
+  VR.head.x = tmp.x * S; VR.head.z = tmp.y * S;
+  P.x = tmp.x; P.y = tmp.y; P.a = VR.yaw; P.moving = l > .1;
+  const rx = Rg && Rg.axes.length >= 4 ? Rg.axes[2] : 0;
+  if (Math.abs(rx) > .7) { if (!VR.snap) { VR.snap = true; vrSnap(rx > 0 ? 1 : -1); } }
+  else if (Math.abs(rx) < .3) VR.snap = false;
+}
+function vrSnap(dir) {
+  const T = THREE, ang = -dir * Math.PI / 6, H = VR.head.clone();
+  const p = VR.rig.position.clone().sub(H); p.applyAxisAngle(new T.Vector3(0, 1, 0), ang);
+  VR.rig.position.copy(H).add(p); VR.rig.rotation.y += ang;
+}
+function vrInput() {
+  VR.gp = {}; VR.src = {};
+  if (VR.session) for (const s of VR.session.inputSources) if (s.gamepad) { VR.gp[s.handedness] = s.gamepad; VR.src[s.handedness] = s; }
+  const Rg = VR.gp.right || VR.gp.none, L = VR.gp.left;
+  const btn = (gp, i) => !!(gp && gp.buttons[i] && gp.buttons[i].pressed);
+  const edge = (gp, i, k) => { const p = btn(gp, i), was = VR.prev[k]; VR.prev[k] = p; return p && !was; };
+  const trigE = edge(Rg, 0, 'rt'), aE = edge(Rg, 4, 'a'), bE = edge(Rg, 5, 'b'), xE = edge(L, 4, 'x'), yE = edge(L, 5, 'y');
+  if (G.state === 'play') {
+    fireHeld = btn(Rg, 0);
+    if (aE) switchW((P.w + 1) % 3);
+    if (xE) switchW((P.w + 2) % 3);
+    if (bE) startReload();
+    if (yE) { setMus(!AU.musOn); vrMsg('Musique : ' + (AU.musOn ? 'oui' : 'non'), 1.2); }
+  } else {
+    fireHeld = false;
+    if (trigE) { if (G.state === 'levelup') $('next').click(); else if (G.state === 'over') startGame(); }
+  }
+}
+function vrText(g, t, x, y, size, col, align) { g.font = `700 ${size}px 'Chakra Petch', system-ui, sans-serif`; g.fillStyle = col; g.textAlign = align || 'left'; g.textBaseline = 'middle'; g.fillText(t, x, y); }
+function vrPanelBg(g, w, h) { g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(10,14,20,.78)'; rr(g, 2, 2, w - 4, h - 4, 18); }
+function vrDrawHud() {
+  const a = P.ammo[P.w], w = WEAP[P.w], alive = G.enemies.filter(e => e.alive).length;
+  const key = [Math.ceil(P.hp), P.w, a.inMag, a.mags, G.score, alive, G.level].join();
+  if (key !== VR.hudKey) {
+    VR.hudKey = key; const u = VR.hudP.userData, g = u.g;
+    vrPanelBg(g, 768, 112);
+    vrText(g, 'VIE', 24, 30, 22, '#9aa7b4');
+    vrText(g, String(Math.ceil(P.hp)), 24, 72, 46, P.hp < 30 ? '#ff5a5a' : '#7dff8a');
+    g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(110, 66, 120, 12);
+    g.fillStyle = P.hp < 30 ? '#ff3b3b' : '#3bd65a'; g.fillRect(110, 66, 120 * P.hp / 100, 12);
+    vrText(g, w.name, 384, 34, 30, '#ff7a1a', 'center');
+    vrText(g, `NIV. ${G.level} · ENNEMIS ${alive} · ${G.score} PTS`, 384, 76, 22, '#e8edf2', 'center');
+    vrText(g, `${a.inMag} / ${w.mag}`, 744, 40, 40, a.inMag ? '#ff7a1a' : '#ff3b3b', 'right');
+    vrText(g, `${a.mags} ${w.lbl}`, 744, 84, 22, '#e8edf2', 'right');
+    u.t.needsUpdate = true;
+  }
+  const akey = P.w + ':' + a.inMag + ':' + a.mags;
+  if (akey !== VR.ammoKey) {
+    VR.ammoKey = akey; const u = VR.ammoP.userData, g = u.g;
+    g.clearRect(0, 0, 128, 64); g.fillStyle = 'rgba(0,0,0,.75)'; rr(g, 0, 0, 128, 64, 10);
+    vrText(g, String(a.inMag), 60, 33, 40, a.inMag ? '#ff7a1a' : '#ff3b3b', 'right');
+    vrText(g, '×' + a.mags, 70, 36, 24, '#e8edf2'); u.t.needsUpdate = true;
+  }
+  VR.ammoP.position.set(...[[0, .075, .02], [0, .075, .04], [0, .17, .08]][P.w]);
+  if (VR.msgDirty) {
+    VR.msgDirty = false; const u = VR.msgP.userData, g = u.g;
+    g.clearRect(0, 0, 1024, 256);
+    const lines = VR.msgText.split('\n');
+    lines.forEach((ln, i) => { g.font = "700 40px 'Chakra Petch',system-ui"; g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.85)'; g.textAlign = 'center'; g.textBaseline = 'middle'; const y = 128 + (i - (lines.length - 1) / 2) * 56; g.strokeText(ln, 512, y); vrText(g, ln, 512, y, 40, i ? '#e8edf2' : '#ffffff', 'center'); });
+    u.t.needsUpdate = true;
+  }
+  VR.msgP.visible = VR.msgT > 0;
+  let pk = G.state;
+  if (pk !== VR.panelKey) {
+    VR.panelKey = pk; const u = VR.panel.userData, g = u.g;
+    let L = null;
+    if (pk === 'levelup') L = ['NIVEAU ' + G.level + ' TERMINÉ', 'Score : ' + G.score, 'Gâchette : niveau suivant'];
+    else if (pk === 'over') L = ['VOUS ÊTES MORT', `Niveau ${G.level} · ${G.kills} robots · ${G.score} pts`, 'Gâchette : rejouer'];
+    VR.panel.visible = !!L;
+    if (L) { vrPanelBg(g, 1024, 512); vrText(g, L[0], 512, 150, 76, pk === 'over' ? '#ff3b3b' : '#ff7a1a', 'center'); vrText(g, L[1], 512, 270, 40, '#e8edf2', 'center'); vrText(g, L[2], 512, 390, 38, '#3fe0ff', 'center'); u.t.needsUpdate = true; }
+  }
+}
+function vrSync(dt) {
+  const T = THREE, S = VR.S, head = VR.head;
+  VR.msgT -= dt;
+  VR.light.position.set(head.x, VR.head.y, head.z);
+  // Ennemis (panneaux orientés vers le joueur)
+  for (const e of G.enemies) {
+    const m = e.mesh; if (!m) continue;
+    let fr;
+    if (!e.alive) fr = 'dead'; else if (e.hurtT > 0) fr = 'hurt'; else if (e.shootT > 0) fr = 'shoot';
+    else if (e.moving) fr = (e.animT * 5 | 0) % 2 ? 'walk1' : 'walk2'; else fr = 'idle';
+    m.material.map = vtex(SPR[e.type][fr][0]);
+    const sz = 1.9 * e.sc; m.scale.set(sz, sz, 1);
+    m.position.set(e.x * S, sz / 2, e.y * S);
+    m.rotation.y = Math.atan2(head.x - m.position.x, head.z - m.position.z);
+  }
+  // Objets à ramasser
+  const tn = performance.now() / 1000; let i = 0;
+  for (const p of G.pickups) {
+    if (!VR.pick[i]) { VR.pick[i] = new T.Mesh(new T.PlaneGeometry(1.1, 1.1), new T.MeshLambertMaterial({ transparent: true, alphaTest: .5, side: T.DoubleSide })); VR.scene.add(VR.pick[i]); }
+    const m = VR.pick[i++]; m.visible = true;
+    const pt = vtex(SPR[p.type][0]); if (m.material.map !== pt) { m.material.map = pt; m.material.needsUpdate = true; }
+    m.position.set(p.x * S, .5 + Math.abs(Math.sin(tn * 3 + p.x)) * .08, p.y * S);
+    m.rotation.y = Math.atan2(head.x - m.position.x, head.z - m.position.z);
+  }
+  for (; i < VR.pick.length; i++) VR.pick[i].visible = false;
+  // Roquettes et effets
+  i = 0;
+  const spr = (img, x, y, z, s, add) => {
+    if (!VR.spr[i]) { VR.spr[i] = new T.Sprite(new T.SpriteMaterial({ map: vtex(SPR.puff[0]), transparent: true, depthWrite: false })); VR.scene.add(VR.spr[i]); }
+    const o = VR.spr[i++]; o.visible = true; o.material.map = vtex(img);
+    const b = add ? T.AdditiveBlending : T.NormalBlending; if (o.material.blending !== b) { o.material.blending = b; o.material.needsUpdate = true; }
+    o.position.set(x, y, z); o.scale.set(s, s, 1);
+  };
+  for (const r of G.rockets) spr(SPR.rocket[0], r.x * S, r.h || 1.3, r.y * S, .45, true);
+  for (const f of G.fx) {
+    const img = f.frames[Math.min(f.frames.length - 1, (f.t / f.life * f.frames.length) | 0)];
+    const add = f.frames === SPR.boom || f.frames === SPR.spark;
+    spr(img, f.x * S, f.h != null ? f.h : (f.frames === SPR.boom ? 1.2 : 1.3), f.y * S, f.sc * S * (f.frames === SPR.boom ? 1 : .6), add);
+  }
+  for (; i < VR.spr.length; i++) VR.spr[i].visible = false;
+  // Arme
+  VR.guns.forEach((g, k) => g.visible = k === P.w);
+  let tilt = P.kick * .25;
+  if (P.reloadT > 0) tilt -= Math.sin((1 - P.reloadT / P.reloadTot) * Math.PI) * .9;
+  if (P.switchT > 0) tilt -= P.switchT / .35 * 1.2;
+  VR.gun.rotation.x = tilt; VR.gun.position.z = P.kick * .04;
+  VR.warhead.visible = P.ammo[2].inMag > 0 && P.reloadT <= 0;
+  const mz = VR.muzzle[P.w]; VR.flash.position.set(mz[0], mz[1], mz[2]);
+  VR.flash.visible = P.flashT > 0; VR.flash.scale.setScalar(P.w === 2 ? .45 : .22);
+  const A = vrAim();
+  if (A && G.state === 'play') {
+    const { s } = vrRay(A.o, A.d, true);
+    VR.laser.visible = VR.dot.visible = true; VR.laser.scale.z = Math.max(.01, s);
+    VR.dot.position.set(A.o.x + A.d.x * (s - .03), A.o.y + A.d.y * (s - .03), A.o.z + A.d.z * (s - .03));
+  } else { VR.laser.visible = false; VR.dot.visible = false; }
+  const hurt = Math.max(0, P.hurtT * 1.2), low = P.hp < 30 && G.state === 'play' ? .18 + Math.sin(tn * 5.5) * .08 : 0;
+  VR.hurt.material.opacity = Math.min(.7, Math.max(hurt, low));
+  vrDrawHud();
+}
+function vrFrame(t) {
+  const dt = Math.min(.05, (t - VR.last) / 1000 || 0); VR.last = t;
+  const xc = VR.renderer.xr.getCamera(VR.cam);
+  VR.head.setFromMatrixPosition(xc.matrixWorld);
+  const dir = new THREE.Vector3(0, 0, -1).transformDirection(xc.matrixWorld);
+  if (Math.hypot(dir.x, dir.z) > .05) VR.yaw = Math.atan2(dir.z, dir.x);
+  VR.hud.position.copy(VR.head); VR.hud.quaternion.setFromRotationMatrix(xc.matrixWorld);
+  vrInput();
+  if (G.state === 'play') update(dt);
+  vrSync(dt);
+  VR.renderer.render(VR.scene, VR.cam);
+}
+function vrEnd() {
+  G.vr = false; VR.session = null; fireHeld = false;
+  if (VR.renderer) VR.renderer.setAnimationLoop(null);
+  if (G.state === 'play') pause();
+  else if (G.state === 'levelup') scr('levelup');
+  else if (G.state === 'over') scr('over');
+}
+vrBtn.addEventListener('click', async () => {
+  auInit();
+  if (!VR.ok) return;
+  try {
+    vrInitScene();
+    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
+    VR.session = session; G.vr = true; fireHeld = false; VR.prev = {}; VR.panelKey = ''; VR.hudKey = ''; VR.ammoKey = '';
+    session.addEventListener('end', vrEnd);
+    await VR.renderer.xr.setSession(session);
+    startGame();
+    VR.last = performance.now();
+    VR.renderer.setAnimationLoop(vrFrame);
+  } catch (e) {
+    G.vr = false;
+    vrNote.textContent = 'Impossible de lancer la VR ici (' + (e && e.message ? e.message : e) + '). Ouvrez la page directement dans le navigateur du Quest.';
+  }
+});
+Object.assign(window, { vrMsg, vrPulse, vrFire, vrMove, vrBuildLevel });
+
 /* ---------- Boucle ---------- */
 genLevel(3); resetAmmo(0);
 let last = 0;
 function loop(t) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
+  if (G.vr) return;
   if (G.state === 'play') { update(dt); updHUD(); }
   else if (G.state === 'menu') P.a += dt * .18;
   render();
