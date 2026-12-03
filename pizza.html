@@ -108,10 +108,36 @@ h1,h2,h3,.f{font-family:Fredoka,Nunito,sans-serif}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-weight:800;max-width:min(92vw,460px);text-align:center;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}#toast.good{background:var(--ok)}#toast.bad{background:var(--red)}
 @media(max-width:600px){.table{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.ticket{flex-basis:122px}.slot{min-height:88px}}
+
+/* choix du mode + VR */
+.mode.n{background:var(--red)}.mode.v{background:var(--ink)}
+.mode.alt{background:#fff;color:var(--ink)}
+body.vrmode{overflow:hidden;background:#2b1a12;height:100vh;color:#fff}
+body.vrmode .wrap{display:none}
+#vrbox canvas{display:block;touch-action:none}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(43,26,18,.85) 40%)}
+#vr,#back{border:0;border-radius:14px;min-height:48px;padding:10px 20px;background:#c8321f;color:#fff;font:700 18px Fredoka,sans-serif;box-shadow:0 4px 0 #8a2010;cursor:pointer}
+#back{background:#fff;color:#2b1a12;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+#vr:disabled{background:#6b5a50;box-shadow:none;cursor:default}
+#help{font-size:14px;max-width:520px;text-align:center;opacity:.9;color:#fff}
+#load{position:fixed;inset:0;display:grid;place-items:center;font:600 22px Fredoka,sans-serif;background:#2b1a12;color:#fff;padding:20px;text-align:center}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head><body>
 <div class="wrap">
-  <section id="menu" class="menu">
+  <section id="chooser" class="menu">
+    <div class="hero" id="hero0"></div>
+    <h1>Pizzaïolo Express</h1>
+    <div class="card">
+      <p style="margin:0 0 12px;font-weight:800">Comment veux-tu jouer ?</p>
+      <div class="modes">
+        <button class="mode n" data-act="choose" data-m="normal"><b>Mode normal</b><small>PC et téléphone</small></button>
+        <button class="mode v" data-act="choose" data-m="vr"><b>Mode VR</b><small>Casque Meta Quest</small></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="menu" class="menu" hidden>
     <div class="hero" id="hero"></div>
     <h1>Pizzaïolo Express</h1>
     <div class="card">
@@ -120,7 +146,7 @@ h1,h2,h3,.f{font-family:Fredoka,Nunito,sans-serif}
         <button class="mode h" data-act="start" data-m="difficile"><b>Difficile</b><small>Juste le nom de la pizza, et des clients pressés</small></button>
       </div>
       <p class="best" id="best"></p>
-      <div class="row"><button class="btn" data-act="book">Carnet de recettes</button></div>
+      <div class="row"><button class="btn" data-act="book">Carnet de recettes</button><button class="btn" data-act="chooser">Changer de mode</button></div>
     </div>
     <div class="card">
       <ol class="how">
@@ -152,6 +178,8 @@ h1,h2,h3,.f{font-family:Fredoka,Nunito,sans-serif}
     </div>
   </main>
 </div>
+<div id="vrbox" hidden><div id="load">Préparation de la pizzeria…</div>
+<div id="bar"><button id="vr" disabled>Vérification de la VR…</button><button id="back">Changer de mode</button><span id="help">Glisse pour regarder autour de toi, touche un objet pour agir.</span></div></div>
 <div class="ov" id="ov" hidden><div class="card" id="ovc"></div></div>
 <div id="toast"></div>
 
@@ -293,6 +321,9 @@ function serve(id){
  renderRail();renderCounter();renderTop();}
 
 function act(a,el){
+ if(a==='choose'){if(el.dataset.m==='normal'){$('chooser').hidden=true;$('menu').hidden=false;showBest();window.scrollTo(0,0);}
+  else{document.body.classList.add('vrmode');$('vrbox').hidden=false;if(window.startVR)window.startVR();else $('load').textContent='Chargement impossible, recharge la page.';}return;}
+ if(a==='chooser'){$('menu').hidden=true;$('chooser').hidden=false;window.scrollTo(0,0);return;}
  if(a==='start')return newGame(el.dataset.m);
  if(a==='book')return openBook();
  if(a==='close'){$('ov').hidden=true;if(S.running)S.paused=false;return;}
@@ -338,8 +369,407 @@ function loop(ts){const dt=Math.min(.1,(ts-last)/1000||0);last=ts;if(S.running&&
 requestAnimationFrame(loop);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.running&&!S.paused)act('pause');});
 
-$('hero').innerHTML=pizzaSVG(makePizza(RECIPES[1],1.15));
+$('hero').innerHTML=pizzaSVG(makePizza(RECIPES[1],1.15));$('hero0').innerHTML=pizzaSVG(makePizza(RECIPES[4],1.15));
 showBest();
 }
 </script>
+<script type="module">window.startVR=async()=>{let THREE;try{THREE=await import('three');}catch(e){document.getElementById('load').textContent='Impossible de charger la 3D : vérifie ta connexion internet.';return;}
+
+
+
+/* ---------- données ---------- */
+const BASES={tomate:{n:'Sauce tomate',c:'#c8321f'},creme:{n:'Crème fraîche',c:'#f4ead3'},barbecue:{n:'Sauce barbecue',c:'#6b2a14'}};
+const ING={
+ mozzarella:{n:'Mozzarella',s:'blob',ch:1,c:8},chevre:{n:'Chèvre',s:'slice',ch:1,c:6},emmental:{n:'Emmental',s:'shred',ch:1,c:13},bleu:{n:'Bleu',s:'speck',ch:1,c:6},
+ jambon:{n:'Jambon',s:'ham',c:6},merguez:{n:'Merguez',s:'merguez',c:7},lardons:{n:'Lardons',s:'lardon',c:11},poulet:{n:'Poulet',s:'chicken',c:7},
+ ananas:{n:'Ananas',s:'pine',c:7},champignons:{n:'Champignons',s:'mush',c:6},poivrons:{n:'Poivrons',s:'pepper',c:7},oignons:{n:'Oignons',s:'onion',c:7},
+ olives:{n:'Olives',s:'olive',c:7},pommes:{n:'Pommes de terre',s:'potato',c:6},oeuf:{n:'Œuf',s:'egg',c:1},basilic:{n:'Basilic',s:'basil',c:6},miel:{n:'Miel',s:'honey',c:5}
+};
+const RECIPES=[
+ {n:'Margherita',b:'tomate',i:['mozzarella','basilic']},
+ {n:'Reine',b:'tomate',i:['mozzarella','jambon','champignons']},
+ {n:'Hawaïenne',b:'tomate',i:['mozzarella','jambon','ananas']},
+ {n:'4 Fromages',b:'tomate',i:['mozzarella','chevre','emmental','bleu']},
+ {n:'Chèvre-Miel',b:'creme',i:['mozzarella','chevre','miel']},
+ {n:'Orientale',b:'tomate',i:['mozzarella','merguez','poivrons','oignons']},
+ {n:'Barbecue',b:'barbecue',i:['mozzarella','poulet','oignons']},
+ {n:'Savoyarde',b:'creme',i:['emmental','lardons','pommes','oignons']},
+ {n:'Végétarienne',b:'tomate',i:['mozzarella','champignons','poivrons','olives','oignons']},
+ {n:'Carbonara',b:'creme',i:['mozzarella','lardons','oeuf']},
+ {n:'Flambée',b:'creme',i:['lardons','oignons']},
+ {n:'Hawaï BBQ',b:'barbecue',i:['mozzarella','poulet','ananas']}
+];
+const CFG={facile:{int:l=>Math.max(13,23-l*1.5),pat:l=>Math.max(75,120-l*5),show:true},
+           difficile:{int:l=>Math.max(8,16-l*1.2),pat:l=>Math.max(50,85-l*4),show:false}};
+const COOK=8;
+const nm=k=>ING[k].n;
+
+function shp(s,x,y,a){const t=`transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a|0})"`;
+ switch(s){
+ case'blob':return`<g ${t}><path d="M-11 -3Q-9 -12 0 -10Q10 -11 11 -1Q12 9 2 10Q-10 12 -11 -3Z" fill="#fbf6ea" stroke="#e6d9bd" stroke-width="1.2"/></g>`;
+ case'slice':return`<g ${t}><circle r="9" fill="#fffdf7" stroke="#d2cab8" stroke-width="2.4"/></g>`;
+ case'shred':return`<g ${t}><rect x="-7" y="-2" width="14" height="4" rx="2" fill="#f2cf5b"/></g>`;
+ case'speck':return`<g ${t}><circle r="7" fill="#eef1f3" stroke="#d6dce2"/><circle cx="-2" cy="-1" r="1.8" fill="#4f74a0"/><circle cx="3" cy="2" r="1.4" fill="#4f74a0"/></g>`;
+ case'ham':return`<g ${t}><rect x="-8" y="-7" width="16" height="14" rx="3" fill="#f29ba1" stroke="#dc7480" stroke-width="1.5"/></g>`;
+ case'merguez':return`<g ${t}><rect x="-9" y="-3.5" width="18" height="7" rx="3.5" fill="#8c2a1b"/><rect x="-6" y="-2" width="8" height="1.6" rx=".8" fill="#b9513b"/></g>`;
+ case'lardon':return`<g ${t}><rect x="-5" y="-3" width="10" height="6" rx="1.5" fill="#f1c6b6" stroke="#c47b66" stroke-width="1.2"/></g>`;
+ case'chicken':return`<g ${t}><ellipse rx="9" ry="6" fill="#d6a364" stroke="#b47f40" stroke-width="1.2"/></g>`;
+ case'pine':return`<g ${t}><path d="M0 -9L9 7L-9 7Z" fill="#f6d046" stroke="#d6a51c" stroke-width="1.4" stroke-linejoin="round"/></g>`;
+ case'mush':return`<g ${t}><rect x="-2.5" y="-1" width="5" height="8" rx="2" fill="#efe2cc"/><path d="M-9 1Q-9 -8 0 -8Q9 -8 9 1Z" fill="#b98c62"/></g>`;
+ case'pepper':return`<g ${t}><path d="M-9 2Q0 -8 9 2" fill="none" stroke="#3c9a3a" stroke-width="4" stroke-linecap="round"/></g>`;
+ case'onion':return`<g ${t}><circle r="7" fill="none" stroke="#a965b3" stroke-width="2.4"/></g>`;
+ case'olive':return`<g ${t}><circle r="4.5" fill="none" stroke="#1f1a18" stroke-width="3.2"/></g>`;
+ case'potato':return`<g ${t}><circle r="8" fill="#efd78c" stroke="#cfae54" stroke-width="1.4"/></g>`;
+ case'egg':return`<g ${t}><path d="M-16 -2Q-15 -15 0 -14Q16 -13 15 1Q14 15 0 14Q-17 13 -16 -2Z" fill="#fff"/><circle r="7" fill="#f4ad16"/></g>`;
+ case'basil':return`<g ${t}><ellipse rx="8" ry="4.5" fill="#2f8a3a"/><path d="M-7 0H7" stroke="#1f6328" stroke-width="1"/></g>`;
+ case'honey':return`<g ${t}><path d="M-14 0q7 -7 14 0t14 0" fill="none" stroke="#e39d14" stroke-width="3.2" stroke-linecap="round" opacity=".9"/></g>`;
+ }return'';}
+
+const STOPS=[[0,'#f3dcb0'],[1,'#e0a352'],[1.5,'#b9733a'],[1.9,'#5a3420'],[2.4,'#24150d']];
+const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+function crust(c){for(let i=1;i<STOPS.length;i++){const[a,ca]=STOPS[i-1],[b,cb]=STOPS[i];if(c<=b||i===STOPS.length-1){const t=Math.max(0,Math.min(1,(c-a)/(b-a)));const A=hex(ca),B=hex(cb);return`rgb(${A.map((v,j)=>Math.round(v+(B[j]-v)*t)).join(',')})`;}}}
+const burnOp=c=>Math.max(0,Math.min(.8,(c-1.35)*.9));
+const stage=c=>c<.9?0:c<=1.5?1:c<=1.9?2:3;
+const STXT=['Pas cuite','Parfaite !','Trop cuite','Brûlée !'];
+const SCOL=['#bdbdbd','#4fd860','#ffb340','#ff5a40'];
+
+function genPos(k){const n=ING[k].c,out=[];
+ if(k==='oeuf')return[[(Math.random()-.5)*16,(Math.random()-.5)*16,Math.random()*360]];
+ for(let i=0;i<n;i++){const r=(k==='miel'?55:70)*Math.sqrt(Math.random()),a=Math.random()*Math.PI*2;out.push([Math.cos(a)*r,Math.sin(a)*r,Math.random()*360]);}
+ return out;}
+
+/* ---------- textures ---------- */
+const svgURL=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
+function svgTex(svg){const img=new Image(),t=new THREE.Texture(img);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;img.onload=()=>{t.needsUpdate=true;};img.src=svgURL(svg);return t;}
+function topSVG(p){let h=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="256" height="256"><circle r="100" fill="#f3dcb0"/><circle r="94" fill="none" stroke="#d6b07c" stroke-width="6"/>`;
+ if(p.base)h+=`<circle r="85" fill="${BASES[p.base].c}"/>`;
+ const order=[...p.ings].sort((a,b)=>(ING[b].ch?1:0)-(ING[a].ch?1:0));
+ for(const k of order)for(const q of p.pos[k])h+=shp(ING[k].s,q[0],q[1],q[2]);
+ return h+'</svg>';}
+function traySVG(k){const g=ING[k],pts=k==='oeuf'?[[45,48],[115,48]]:[[30,30],[80,26],[130,32],[45,72],[95,76],[135,70]];
+ const fs=g.n.length>11?17:22;
+ return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 140" width="256" height="224"><rect width="160" height="140" rx="10" fill="${g.ch?'#fff1c4':'#f3ede2'}"/>`+
+  pts.map(([x,y],i)=>`<g transform="translate(${x} ${y}) scale(${k==='oeuf'?1.3:1.6})">${shp(g.s,0,0,i*57)}</g>`).join('')+
+  `<rect y="104" width="160" height="36" fill="#2b1a12"/><text x="80" y="${128+(22-fs)/3}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${fs}" fill="#fff">${g.n}</text></svg>`;}
+function canvasTex(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+function rr(g,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function wrap(g,text,x,y,maxW,lh){const words=text.split(' ');let line='';for(const w of words){const t=line?line+' '+w:w;if(g.measureText(t).width>maxW&&line){g.fillText(line,x,y);y+=lh;line=w;}else line=t;}if(line){g.fillText(line,x,y);y+=lh;}return y;}
+function panel(w,h,px){const c=document.createElement('canvas');c.width=px;c.height=Math.round(px*h/w);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true}));m.userData.c=c;m.userData.t=t;return m;}
+function draw(m,fn){const c=m.userData.c,g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.textAlign='center';g.textBaseline='alphabetic';fn(g,c.width,c.height);m.userData.t.needsUpdate=true;}
+const F=(w,s,f)=>`${w} ${s}px ${f==='n'?'Nunito':'Fredoka'}, sans-serif`;
+
+/* ---------- scène ---------- */
+await Promise.race([Promise.all([document.fonts.load(F(600,40)),document.fonts.load(F(700,30,'n'))]).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
+document.getElementById('vrbox').prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#2b1a12');
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.02,30);
+camera.rotation.order='YXZ';let yaw=0,pitch=-.42;
+function resetCam(){camera.position.set(0,1.55,.3);camera.rotation.set(pitch,yaw,0);}
+resetCam();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+scene.add(new THREE.HemisphereLight(0xfff3e0,0x5a3a2a,1.6));
+const sun=new THREE.DirectionalLight(0xfff0dd,1.6);sun.position.set(.5,3,1.5);scene.add(sun);
+const world=new THREE.Group();scene.add(world);
+let worldY=0;try{worldY=+localStorage.getItem('pizzavr-h')||0}catch(e){}
+world.position.y=worldY;
+
+const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8},o||{}));
+function box(w,h,d,mat,x,y,z,par){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);(par||world).add(m);return m;}
+function flat(m,x,y,z,par){m.rotation.x=-Math.PI/2;m.position.set(x,y,z);(par||world).add(m);return m;}
+
+// pièce
+const floorTex=canvasTex(256,256,(g,W)=>{g.fillStyle='#7a3a22';g.fillRect(0,0,W,W);const s=W/2;for(let i=0;i<2;i++)for(let j=0;j<2;j++){g.fillStyle=(i+j)%2?'#b5583a':'#a94e32';g.fillRect(i*s+3,j*s+3,s-6,s-6);}});
+floorTex.wrapS=floorTex.wrapT=THREE.RepeatWrapping;floorTex.repeat.set(10,10);
+flat(new THREE.Mesh(new THREE.PlaneGeometry(10,10),M('#fff',{map:floorTex})),0,0,0);
+const wallTex=canvasTex(512,512,(g,W,H)=>{g.fillStyle='#b8321f';g.fillRect(0,0,W,H*.45);g.fillStyle='#f6f1e7';g.fillRect(0,H*.45,W,H*.55);g.strokeStyle='#d9d0c0';g.lineWidth=3;
+ for(let x=0;x<=W;x+=64){g.beginPath();g.moveTo(x,H*.45);g.lineTo(x,H);g.stroke();}for(let y=H*.45;y<=H;y+=48){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();}
+ g.fillStyle='#2f7d3a';g.fillRect(0,H*.43,W,H*.03);});
+wallTex.wrapS=THREE.RepeatWrapping;
+function wall(w,x,z,ry){const t=wallTex.clone();t.repeat.set(w/1.4,1);t.needsUpdate=true;const m=new THREE.Mesh(new THREE.PlaneGeometry(w,3),M('#fff',{map:t}));m.position.set(x,1.5,z);m.rotation.y=ry;world.add(m);}
+wall(4.4,0,-1.3,0);wall(3.6,-2.2,.5,Math.PI/2);wall(3.6,2.2,.5,-Math.PI/2);wall(4.4,0,2.3,Math.PI);
+const ceil=new THREE.Mesh(new THREE.PlaneGeometry(4.4,3.6),M('#3a2418'));ceil.rotation.x=Math.PI/2;ceil.position.set(0,3,.5);world.add(ceil);
+
+// comptoir
+const wood=canvasTex(512,128,(g,W,H)=>{g.fillStyle='#b4733f';g.fillRect(0,0,W,H);for(let i=0;i<40;i++){g.strokeStyle=`rgba(90,45,15,${.08+Math.random()*.12})`;g.lineWidth=1+Math.random()*3;const y=Math.random()*H;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(W*.3,y+8,W*.6,y-8,W,y+3);g.stroke();}});
+box(2.0,.88,.8,M('#9e2a18'),0,.44,-.6);
+box(2.06,.04,.84,M('#fff',{map:wood}),0,.9,-.6);
+box(1.9,.07,.18,M('#9aa0a6',{metalness:.4,roughness:.5}),0,.955,-.91);
+const TOP=.92;
+
+/* ---------- objets cliquables ---------- */
+const hits=[];
+function hit(w,h,d,x,y,z,ud,par){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));
+ m.position.set(x,y,z);m.userData=ud;(par||world).add(m);hits.push(m);return m;}
+function label(text,w,h,px,opt){const m=panel(w,h,px||256);opt=opt||{};draw(m,(g,W,H)=>{if(opt.bg){g.fillStyle=opt.bg;rr(g,0,0,W,H,H*.25);g.fill();}g.fillStyle=opt.col||'#fff';g.font=F(opt.w||700,opt.s||Math.round(H*.6),opt.f);g.fillText(text,W/2,H*.68,W*.92);});return m;}
+
+// bacs d'ingrédients
+const trays={};
+Object.keys(ING).forEach((k,idx)=>{const back=idx<9,i=back?idx:idx-9;
+ const x=back?-.76+i*.19:-.665+i*.19,y=back?.99:TOP,z=back?-.91:-.74;
+ const mat=M('#b9bfc4',{metalness:.5,roughness:.4});box(.17,.025,.15,mat,x,y+.0125,z);
+ flat(new THREE.Mesh(new THREE.PlaneGeometry(.16,.14),new THREE.MeshBasicMaterial({map:svgTex(traySVG(k))})),x,y+.026,z);
+ trays[k]=mat;hit(.18,.08,.16,x,y+.04,z,{act:'ing',k});});
+
+// sauces
+Object.entries(BASES).forEach(([k,b],i)=>{const z=-.3-i*.14;
+ const bowl=new THREE.Mesh(new THREE.CylinderGeometry(.065,.05,.06,32),M('#fbfaf6',{roughness:.3}));bowl.position.set(-.42,TOP+.03,z);world.add(bowl);
+ const s=new THREE.Mesh(new THREE.CylinderGeometry(.056,.056,.004,32),M(b.c,{roughness:.4}));s.position.set(-.42,TOP+.055,z);world.add(s);
+ flat(label(b.n,.17,.04,320,{bg:'#fffaf0',col:'#2b1a12',f:'n',s:28}),-.6,TOP+.002,z);
+ hit(.32,.1,.13,-.51,TOP+.05,z,{act:'base',k});});
+const baseRing=new THREE.Mesh(new THREE.TorusGeometry(.072,.007,8,40),M('#2f8a3a',{emissive:'#2f8a3a',emissiveIntensity:.8}));baseRing.rotation.x=-Math.PI/2;world.add(baseRing);
+
+// pâtes
+[[0,0],[.06,.05],[-.05,.06],[.01,-.06]].forEach(([dx,dz],i)=>{const b=new THREE.Mesh(new THREE.SphereGeometry(.05,20,14),M('#f3dcb0',{roughness:.95}));b.scale.y=.72;b.position.set(.45+dx,TOP+.036+(i===3?0:0),-.42+dz);world.add(b);});
+flat(label('Pâtes',.14,.04,256,{bg:'#fffaf0',col:'#2b1a12',s:28}),.45,TOP+.002,-.3);
+hit(.24,.14,.26,.45,TOP+.06,-.4,{act:'dough'});
+
+// boutons
+function button(x,z,col,shadow,act){const mat=M(col,{roughness:.5});box(.2,.035,.12,mat,x,TOP+.0175,z);const l=panel(.19,.11,256);flat(l,x,TOP+.036,z);hit(.22,.08,.14,x,TOP+.04,z,{act});return{mat,l,col};}
+const bBake=button(.78,-.36,'#ff8a2a',0,'bake'),bTrash=button(.78,-.56,'#6b6b6b',0,'trashWork');
+function drawBtn(b,text,on){b.mat.color.set(on?b.col:'#7d6e66');draw(b.l,(g,W,H)=>{g.fillStyle=on?'#fff':'rgba(255,255,255,.55)';g.font=F(700,38);wrap(g,text,W/2,H*.45,W*.9,40);});}
+
+// zone de travail
+const workHint=panel(.56,.055,700);flat(workHint,0,TOP+.002,-.215);
+hit(.38,.12,.38,0,TOP+.05,-.42,{act:'work'});
+
+// four
+const ovenG=new THREE.Group();ovenG.position.set(1.5,0,-.3);ovenG.rotation.y=-Math.PI/2;world.add(ovenG);
+const brick=canvasTex(256,256,(g,W)=>{g.fillStyle='#5a2a1a';g.fillRect(0,0,W,W);for(let r=0;r<8;r++)for(let c=0;c<5;c++){g.fillStyle=`hsl(${12+Math.random()*8},${50+Math.random()*10}%,${32+Math.random()*8}%)`;g.fillRect(c*52+(r%2?-26:0)+2,r*32+2,48,28);}});
+brick.wrapS=brick.wrapT=THREE.RepeatWrapping;
+const brickM=M('#fff',{map:brick});
+box(1.2,.95,.8,M('#5b5148'),0,.475,0,ovenG);
+box(1.2,.55,.06,brickM,0,1.225,-.37,ovenG);box(.06,.55,.8,brickM,-.6,1.225,0,ovenG);box(.06,.55,.8,brickM,.6,1.225,0,ovenG);
+box(1.32,.07,.86,brickM,0,1.535,0,ovenG);box(1.32,.18,.08,brickM,0,1.41,.38,ovenG);
+const glow=new THREE.Mesh(new THREE.PlaneGeometry(1.1,.5),new THREE.MeshBasicMaterial({map:canvasTex(64,64,(g,W,H)=>{const gr=g.createRadialGradient(W/2,H,2,W/2,H,W*.8);gr.addColorStop(0,'#ffd27a');gr.addColorStop(.4,'#ff7a1e');gr.addColorStop(1,'#3a1208');g.fillStyle=gr;g.fillRect(0,0,W,H);})}));
+glow.position.set(0,1.2,-.335);ovenG.add(glow);
+const flames=[-.4,-.2,.25,.42].map(x=>{const f=new THREE.Mesh(new THREE.ConeGeometry(.05,.18,10),new THREE.MeshBasicMaterial({color:'#ffae3a'}));f.position.set(x,1.04,-.28);ovenG.add(f);return f;});
+const ovenLight=new THREE.PointLight(0xff7a2a,3,3,1);ovenLight.position.set(0,1.25,0);ovenG.add(ovenLight);
+const ovenSign=label('Four à bois',.5,.1,400,{col:'#ffd27a',s:56});ovenSign.position.set(0,1.41,.425);ovenG.add(ovenSign);
+const SLX=[-.38,0,.38];
+const ovenLbl=SLX.map((x,i)=>{const l=panel(.32,.09,320);l.position.set(x,.84,.405);ovenG.add(l);hit(.36,.2,.5,x,1.04,.05,{act:'oven',i},ovenG);return l;});
+
+// passe (pizzas prêtes)
+const passG=new THREE.Group();passG.position.set(-1.5,0,-.3);passG.rotation.y=Math.PI/2;world.add(passG);
+box(1.2,.95,.6,M('#9aa0a6',{metalness:.5,roughness:.45}),0,.475,0,passG);
+box(1.2,.03,.03,M('#ff3a1a',{emissive:'#ff3a1a',emissiveIntensity:1.2}),0,1.55,.05,passG);
+box(.03,.6,.03,M('#777'),-.58,1.25,-.25,passG);box(.03,.6,.03,M('#777'),.58,1.25,-.25,passG);
+const passSign=label('Pizzas prêtes',.5,.1,400,{col:'#2b1a12',bg:'#fffaf0',s:56});passSign.position.set(0,1.38,-.27);passG.add(passSign);
+const passLbl=SLX.map((x,i)=>{const l=panel(.32,.09,320);l.position.set(x,.84,.305);passG.add(l);hit(.36,.2,.4,x,1.04,.02,{act:'pick',i},passG);return l;});
+const selRing=new THREE.Mesh(new THREE.TorusGeometry(.18,.01,8,48),M('#3fbf50',{emissive:'#3fbf50',emissiveIntensity:1}));selRing.rotation.x=-Math.PI/2;passG.add(selRing);
+
+// fiches
+const railM=M('#9aa0a6',{metalness:.6,roughness:.3});
+const rail=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,1.5,12),railM);rail.rotation.z=Math.PI/2;rail.position.set(-.1,1.8,-1.08);world.add(rail);
+const TX=[-.6,-.27,.06,.39];
+const tickets=TX.map((x,i)=>{const p=panel(.26,.32,256);p.position.set(x,1.62,-1.07);p.rotation.z=i%2?.03:-.03;world.add(p);const h=hit(.28,.34,.04,x,1.62,-1.06,{act:'serve',slot:i});return{p,h};});
+const ctl=[['Pause','pause'],['Plus haut','up'],['Plus bas','down']].map(([t,a],i)=>{const l=label(t,.22,.075,256,{bg:'#2b1a12',s:30,f:'n'});l.position.set(.78,1.74-i*.095,-1.07);world.add(l);hit(.23,.08,.03,.78,1.74-i*.095,-1.06,{act:a});return l;});
+
+// tableau des scores
+const hud=panel(1.4,.19,1024);hud.position.set(-.1,2.0,-1.12);hud.rotation.x=.15;world.add(hud);
+
+// carte des pizzas
+const board=panel(.8,1.05,600);board.position.set(-1.35,1.55,-1.0);board.rotation.y=.62;world.add(board);
+draw(board,(g,W,H)=>{g.fillStyle='#1f1612';rr(g,0,0,W,H,24);g.fill();g.strokeStyle='#b4733f';g.lineWidth=14;rr(g,7,7,W-14,H-14,20);g.stroke();
+ g.fillStyle='#ffd27a';g.font=F(700,52);g.fillText('La carte',W/2,74);
+ RECIPES.forEach((r,i)=>{const y=128+i*55;g.textAlign='left';g.fillStyle='#fff';g.font=F(600,27);g.fillText(r.n,36,y);g.fillStyle='#d6c6b4';g.font=F(700,17,'n');g.fillText(BASES[r.b].n+' · '+r.i.map(nm).join(', '),36,y+22,W-70);});});
+
+// menu flottant
+const menuG=new THREE.Group();menuG.position.set(0,1.38,-.7);menuG.rotation.x=-.18;world.add(menuG);
+const menuP=panel(1.0,.64,1024);menuG.add(menuP);
+const MW=1024,MH=Math.round(1024*.64);
+let menuBtns=[];
+hit(1.0,.64,.01,0,0,-.006,{act:'none'},menuG);
+
+/* ---------- pizzas 3D ---------- */
+const geoDisk=new THREE.CylinderGeometry(1,1,1,48),geoBall=new THREE.SphereGeometry(1,24,16);
+function buildPizza(p){p.side=M(crust(0),{roughness:.9});p.topM=M('#fff',{roughness:.75});
+ p.ball=new THREE.Mesh(geoBall,p.side);p.disk=new THREE.Mesh(geoDisk,[p.side,p.topM,p.side]);p.obj=new THREE.Group();p.obj.add(p.ball,p.disk);refreshPizza(p);}
+function refreshPizza(p){const f=Math.min(p.flat,5);
+ if(f<5){p.ball.visible=true;p.disk.visible=false;const r=.065+f*.017;p.ball.scale.set(r,.048-f*.005,r);p.ball.position.y=p.ball.scale.y*.85;}
+ else{p.ball.visible=false;p.disk.visible=true;p.disk.scale.set(.16,.022,.16);p.disk.position.y=.011;if(p.topM.map)p.topM.map.dispose();p.topM.map=svgTex(topSVG(p));p.topM.needsUpdate=true;}
+ tint(p);}
+function tint(p){p.side.color.setStyle(crust(p.cook));const k=Math.min(1,p.cook)*.2,b=1-burnOp(p.cook);p.topM.color.setRGB((1-k*.2)*b,(1-k*.6)*b,(1-k)*b);}
+function place(p,par,x,y,z){if(!p.obj)buildPizza(p);if(p.obj.parent!==par)par.add(p.obj);p.obj.position.set(x,y,z);}
+function drop(p){if(p&&p.obj){p.obj.parent&&p.obj.parent.remove(p.obj);p.topM.map&&p.topM.map.dispose();}}
+
+/* ---------- état ---------- */
+const S={running:false,paused:false,mode:'facile',score:0,hearts:3,served:0,level:1,tickets:[],ovens:[null,null,null],counter:[null,null,null],work:null,sel:-1,spawn:1,id:0,view:'menu'};
+let best={};try{best=JSON.parse(localStorage.getItem('pizzaiolo-best')||'{}')}catch(e){}
+const saveBest=()=>{try{localStorage.setItem('pizzaiolo-best',JSON.stringify(best))}catch(e){}};
+let toastM=null;
+function toast(m,c){toastM={m,c:c||'#2b1a12',until:performance.now()+2600};drawHud();}
+
+let ac;function beep(f,d,type){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}}
+
+function newGame(mode){[S.work,...S.ovens,...S.counter].forEach(drop);
+ Object.assign(S,{mode,running:true,paused:false,score:0,hearts:3,served:0,level:1,tickets:[],ovens:[null,null,null],counter:[null,null,null],work:null,sel:-1,spawn:1,id:0,lastR:null,view:null});
+ toast(mode==='facile'?'Mode facile : les ingrédients sont sur les fiches':'Mode difficile : à toi de connaître les recettes !');sync();}
+function addTicket(){let r;do{r=RECIPES[Math.random()*RECIPES.length|0]}while(r===S.lastR);S.lastR=r;
+ const max=CFG[S.mode].pat(S.level);S.tickets.push({id:++S.id,r,t:max,max});beep(988,.12);sync();}
+
+function serve(slot){const t=S.tickets[slot];if(!t)return;
+ if(S.sel<0){toast("Prends d'abord une pizza prête sur la passe",'#c8321f');return;}
+ const p=S.counter[S.sel],r=t.r,have=new Set(p.ings),need=new Set(r.i);
+ const miss=r.i.filter(k=>!have.has(k)),extra=p.ings.filter(k=>!need.has(k)),s=stage(p.cook);
+ drop(p);S.counter[S.sel]=null;S.sel=-1;
+ let msg='';
+ if(p.base!==r.b)msg=`il fallait de la ${BASES[r.b].n.toLowerCase()}`;
+ else if(miss.length)msg='il manque '+miss.map(nm).join(', ').toLowerCase();
+ else if(extra.length)msg='en trop : '+extra.map(nm).join(', ').toLowerCase();
+ else if(s===0)msg='pas assez cuite';else if(s===3)msg='elle est brûlée';
+ if(msg){toast(`${r.n} refusée : ${msg}`,'#c8321f');beep(150,.3,'square');}
+ else{const pts=(s===1?20:10)+Math.ceil(10*t.t/t.max);S.score+=pts;S.served++;S.level=1+Math.floor(S.served/3);S.tickets.splice(slot,1);
+  toast(`${r.n} servie ! +${pts}${s===2?' (un peu trop cuite)':''}`,'#2f8a3a');beep(1046,.14);setTimeout(()=>beep(1318,.2),110);}
+ sync();}
+
+function act(ud){const a=ud.act;if(a==='none')return;
+ if(a==='start')return newGame(ud.m);
+ if(a==='up'||a==='down'){worldY=Math.max(-.5,Math.min(.5,worldY+(a==='up'?.05:-.05)));world.position.y=worldY;try{localStorage.setItem('pizzavr-h',worldY)}catch(e){}beep(600,.05);return;}
+ if(a==='resume'){S.paused=false;S.view=null;sync();return;}
+ if(a==='menu'){[S.work,...S.ovens,...S.counter].forEach(drop);S.running=false;S.paused=false;S.tickets=[];S.work=null;S.ovens=[null,null,null];S.counter=[null,null,null];S.sel=-1;S.view='menu';sync();return;}
+ if(a==='pause'){if(S.running&&!S.paused){S.paused=true;S.view='pause';sync();}return;}
+ if(!S.running||S.paused)return;
+ const p=S.work;
+ if(a==='dough'){if(p)return toast('Tu as déjà une pâte sur le plan de travail');S.work={flat:0,base:null,ings:[],pos:{},cook:0};beep(330,.08);sync();return;}
+ if(a==='work'){if(!p)return act({act:'dough'});if(p.flat<5){p.flat++;refreshPizza(p);beep(220+p.flat*40,.07,'triangle');sync();}return;}
+ if(a==='base'){if(!p)return toast("Prends d'abord une pâte (à droite)");if(p.flat<5)return toast("Étale d'abord la pâte : touche-la");p.base=ud.k;refreshPizza(p);beep(500,.06);sync();return;}
+ if(a==='ing'){if(!p)return toast("Prends d'abord une pâte (à droite)");if(p.flat<5)return toast("Étale d'abord la pâte : touche-la");if(!p.base)return toast("Mets d'abord une sauce (à gauche)");
+  const k=ud.k,i=p.ings.indexOf(k);if(i>=0){p.ings.splice(i,1);delete p.pos[k];}else{p.ings.push(k);p.pos[k]=genPos(k);}refreshPizza(p);beep(640,.05);sync();return;}
+ if(a==='bake'){if(!p||p.flat<5||!p.base)return toast('Étale la pâte et mets une sauce avant d\'enfourner');const i=S.ovens.indexOf(null);if(i<0)return toast('Le four est plein (3 pizzas max)','#c8321f');
+  S.ovens[i]=p;S.work=null;beep(260,.2,'sawtooth');toast('Au four ! Regarde à droite');sync();return;}
+ if(a==='trashWork'){if(p){drop(p);S.work=null;sync();}return;}
+ if(a==='oven'){const o=S.ovens[ud.i];if(!o)return;const j=S.counter.indexOf(null);if(j<0)return toast('La passe est pleine : sers ou jette une pizza','#c8321f');
+  S.ovens[ud.i]=null;S.counter[j]=o;S.sel=j;beep(720,.1);toast('Pizza sur la passe (à gauche) : touche la fiche du client');sync();return;}
+ if(a==='pick'){if(!S.counter[ud.i])return;S.sel=S.sel===ud.i?-1:ud.i;sync();return;}
+ if(a==='serve')serve(ud.slot);}
+
+/* ---------- dessin ---------- */
+function drawHud(){draw(hud,(g,W,H)=>{g.fillStyle='#c8321f';rr(g,0,0,W,H,26);g.fill();
+ if(S.running){for(let i=0;i<3;i++){g.fillStyle=i<S.hearts?'#fff':'rgba(255,255,255,.3)';g.font=F(700,52);g.fillText('♥',44+i*56,62);}
+  g.fillStyle='#fff';g.font=F(700,26,'n');g.textAlign='left';g.fillText(`${S.mode==='facile'?'Facile':'Difficile'} · niveau ${S.level} · ${S.served} servie${S.served>1?'s':''}`,210,56);
+  g.textAlign='right';g.font=F(700,50);g.fillText(S.score+' pts',W-28,62);}
+ else{g.fillStyle='#fff';g.font=F(700,52);g.fillText('Pizzaïolo VR',W/2,62);}
+ g.textAlign='center';
+ if(toastM&&performance.now()<toastM.until){g.fillStyle=toastM.c;rr(g,18,82,W-36,52,16);g.fill();g.fillStyle='#fff';g.font=F(700,28,'n');g.fillText(toastM.m,W/2,117,W-60);}
+ else if(S.running){g.fillStyle='rgba(255,255,255,.85)';g.font=F(700,24,'n');g.fillText(S.sel>=0?'Touche la fiche du bon client pour servir':'Pâtes à droite · sauces à gauche · four à ta droite · passe à ta gauche',W/2,115,W-60);}});}
+function drawTicket(i){const t=S.tickets[i],T=tickets[i];T.p.visible=T.h.visible=!!t;if(!t)return;const can=S.sel>=0;
+ draw(T.p,(g,W,H)=>{g.fillStyle='#fffaf0';rr(g,6,6,W-12,H-12,14);g.fill();
+  if(can){g.lineWidth=8;g.strokeStyle='#2f8a3a';rr(g,10,10,W-20,H-20,12);g.stroke();}
+  g.fillStyle='#c8321f';g.beginPath();g.arc(W/2,26,10,0,7);g.fill();
+  g.fillStyle='#8a7464';g.font=F(700,19,'n');g.fillText('Commande n°'+t.id,W/2,62);
+  g.fillStyle='#2b1a12';g.font=F(600,34);g.fillText(t.r.n,W/2,100,W-28);
+  if(CFG[S.mode].show){g.fillStyle='#5a463a';g.font=F(700,20,'n');let y=wrap(g,BASES[t.r.b].n,W/2,138,W-30,24);wrap(g,t.r.i.map(nm).join(', '),W/2,y+4,W-30,24);}
+  else{g.fillStyle='#d8c8b6';g.font=F(700,90);g.fillText('?',W/2,215);}
+  const r=Math.max(0,t.t/t.max);g.fillStyle='#eadfcf';rr(g,24,H-40,W-48,14,7);g.fill();g.fillStyle=r<.25?'#d8341f':r<.5?'#f0a020':'#3b9a46';if(r>0){rr(g,24,H-40,(W-48)*r,14,7);g.fill();}});}
+function drawSlotLabel(l,p,oven){draw(l,(g,W,H)=>{g.fillStyle='rgba(20,10,6,.85)';rr(g,0,0,W,H,16);g.fill();
+ if(!p){g.fillStyle='rgba(255,255,255,.6)';g.font=F(700,30,'n');g.fillText(oven?'Libre':'Vide',W/2,H*.64);return;}
+ const s=stage(p.cook);
+ if(oven){const x0=14,w=W-28;[[0,.41,'#8d8d8d'],[.41,.68,'#3fbf50'],[.68,.86,'#f0a020'],[.86,1,'#e2361f']].forEach(([a,b,c])=>{g.fillStyle=c;g.fillRect(x0+a*w,12,(b-a)*w,16);});
+  g.fillStyle='#fff';g.fillRect(x0+Math.min(1,p.cook/2.2)*w-3,6,6,28);}
+ g.fillStyle=SCOL[s];g.font=F(700,30,'n');g.fillText(oven&&s===0?'Cuisson…':STXT[s],W/2,oven?H*.86:H*.64);});}
+function drawMenu(){menuG.visible=!!S.view;menuBtns.forEach(h=>{h.parent.remove(h);hits.splice(hits.indexOf(h),1);});menuBtns=[];if(!S.view)return;
+ let btns=[];
+ draw(menuP,(g,W,H)=>{g.fillStyle='#fffaf0';rr(g,0,0,W,H,36);g.fill();g.strokeStyle='#c8321f';g.lineWidth=14;rr(g,7,7,W-14,H-14,30);g.stroke();
+  g.fillStyle='#c8321f';g.font=F(700,78);
+  if(S.view==='menu'){g.fillText('Pizzaïolo VR',W/2,118);g.fillStyle='#5a463a';g.font=F(700,30,'n');g.fillText('Prépare les pizzas des fiches avant que les clients partent !',W/2,172,W-80);
+   btns=[{x:90,y:220,w:400,h:150,t:'Facile',s:'Ingrédients sur les fiches',c:'#2f8a3a',a:'start',m:'facile'},{x:534,y:220,w:400,h:150,t:'Difficile',s:'Juste le nom de la pizza',c:'#c8321f',a:'start',m:'difficile'}];
+   g.fillStyle='#5a463a';g.font=F(700,28,'n');g.fillText(`Meilleurs scores : facile ${best.facile||0} · difficile ${best.difficile||0}`,W/2,430);
+   g.font=F(600,24,'n');['Vise avec la manette et appuie sur la gâchette (ou pince avec les doigts).','Touche la pâte 5 fois, choisis une sauce, garnis, enfourne.','Sors la pizza dans le vert, puis touche la fiche du client.'].forEach((s,i)=>g.fillText(s,W/2,490+i*38,W-80));}
+  else if(S.view==='pause'){g.fillText('Pause',W/2,150);g.fillStyle='#5a463a';g.font=F(700,30,'n');g.fillText('Les fours et les clients t\'attendent…',W/2,210);
+   btns=[{x:90,y:290,w:400,h:150,t:'Reprendre',c:'#2f8a3a',a:'resume'},{x:534,y:290,w:400,h:150,t:'Quitter',c:'#6b6b6b',a:'menu'}];}
+  else{g.fillText('Service terminé !',W/2,120);g.fillStyle='#2b1a12';g.font=F(700,90);g.fillText(S.score+' pts',W/2,230);
+   g.fillStyle='#5a463a';g.font=F(700,30,'n');g.fillText(`${S.served} pizza${S.served>1?'s':''} servie${S.served>1?'s':''} · niveau ${S.level}${S.record?' · Nouveau record !':''}`,W/2,285);
+   btns=[{x:90,y:340,w:400,h:150,t:'Rejouer',c:'#2f8a3a',a:'start',m:S.mode},{x:534,y:340,w:400,h:150,t:'Menu',c:'#6b6b6b',a:'menu'}];}
+  for(const b of btns){g.fillStyle='rgba(0,0,0,.25)';rr(g,b.x,b.y+10,b.w,b.h,28);g.fill();g.fillStyle=b.c;rr(g,b.x,b.y,b.w,b.h,28);g.fill();g.fillStyle='#fff';g.font=F(700,58);g.fillText(b.t,b.x+b.w/2,b.y+(b.s?82:96));if(b.s){g.font=F(700,24,'n');g.fillText(b.s,b.x+b.w/2,b.y+122,b.w-30);}}});
+ for(const b of btns){const w=b.w/MW,h=b.h/MH*.64;menuBtns.push(hit(w,h,.02,(b.x+b.w/2)/MW-.5,.32-(b.y+b.h/2)/MH*.64,.012,{act:b.a,m:b.m},menuG));}}
+function sync(){
+ if(S.work)place(S.work,world,0,TOP,-.42);
+ S.ovens.forEach((p,i)=>{if(p)place(p,ovenG,SLX[i],.95,.02);});
+ S.counter.forEach((p,i)=>{if(p)place(p,passG,SLX[i],.95,.02);});
+ selRing.visible=S.sel>=0;if(S.sel>=0)selRing.position.set(SLX[S.sel],.96,.02);
+ const p=S.work,ready=p&&p.flat>=5&&p.base;
+ baseRing.visible=!!(p&&p.base);if(p&&p.base){const i=Object.keys(BASES).indexOf(p.base);baseRing.position.set(-.42,TOP+.06,-.3-i*.14);}
+ for(const k in trays){const on=p&&p.ings.includes(k);trays[k].color.set(on?'#3fbf50':'#b9bfc4');trays[k].emissive.set(on?'#1f6a28':'#000');}
+ drawBtn(bBake,'Enfourner',!!ready);drawBtn(bTrash,'Jeter la pizza',!!p);
+ draw(workHint,(g,W,H)=>{g.fillStyle='rgba(43,26,18,.88)';rr(g,0,0,W,H,H/2);g.fill();g.fillStyle='#fff';g.font=F(700,34,'n');
+  const t=!S.running?'Choisis un mode sur le panneau':!p?'Touche les pâtes à droite pour commencer':p.flat<5?`Touche la pâte pour l'étaler (${p.flat}/5)`:!p.base?'Choisis une sauce à gauche':'Garnis avec les bacs, puis enfourne';g.fillText(t,W/2,H*.68,W-30);});
+ for(let i=0;i<4;i++)drawTicket(i);
+ S.ovens.forEach((o,i)=>drawSlotLabel(ovenLbl[i],o,true));S.counter.forEach((c,i)=>drawSlotLabel(passLbl[i],c,false));
+ board.visible=!S.running||S.mode==='facile';
+ drawHud();drawMenu();}
+
+function gameOver(){S.running=false;S.record=S.score>(best[S.mode]||0);if(S.record){best[S.mode]=S.score;saveBest();}beep(200,.5,'square');S.view='over';sync();}
+
+/* ---------- boucle ---------- */
+let acc=0;
+function step(dt){
+ S.spawn-=dt;if(S.spawn<=0){S.spawn=CFG[S.mode].int(S.level);if(S.tickets.length<4)addTicket();}
+ if(!S.tickets.length&&S.spawn>2)S.spawn=2;
+ for(const t of S.tickets)t.t-=dt;
+ const gone=S.tickets.filter(t=>t.t<=0);
+ if(gone.length){S.tickets=S.tickets.filter(t=>t.t>0);S.hearts-=gone.length;toast(`Le client de la ${gone[0].r.n} est parti fâché !`,'#c8321f');beep(180,.35,'square');if(S.hearts<=0){gameOver();return;}sync();}
+ for(const o of S.ovens)if(o){o.cook+=dt/COOK;tint(o);}
+ acc+=dt;if(acc>.2){acc=0;for(let i=0;i<4;i++)drawTicket(i);S.ovens.forEach((o,i)=>{if(o)drawSlotLabel(ovenLbl[i],o,true);});}}
+
+const ray=new THREE.Raycaster(),tmpM=new THREE.Matrix4();
+const activeHits=()=>hits.filter(h=>h.visible&&h.parent.visible);
+let hovered=new Set(),deskHover=null;
+const ctrls=[];
+for(let i=0;i<2;i++){const c=renderer.xr.getController(i);
+ const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.75}));line.scale.z=3;c.add(line);
+ const tip=new THREE.Mesh(new THREE.SphereGeometry(.008,10,8),new THREE.MeshBasicMaterial({color:0xffd27a}));tip.visible=false;scene.add(tip);
+ c.userData={line,tip,hover:null,src:null};
+ c.addEventListener('connected',e=>{c.userData.src=e.data;line.visible=e.data.targetRayMode==='tracked-pointer'||!!e.data.hand;});
+ c.addEventListener('disconnected',()=>{c.userData.src=null;tip.visible=false;});
+ c.addEventListener('selectstart',()=>{const h=c.userData.hover;if(h){act(h.userData);try{c.userData.src.gamepad.hapticActuators[0].pulse(.4,40);}catch(e){}}});
+ scene.add(c);ctrls.push(c);}
+
+function updatePointers(){const now=new Set();
+ if(renderer.xr.isPresenting){for(const c of ctrls){c.userData.hover=null;c.userData.tip.visible=false;if(!c.userData.src)continue;
+  tmpM.identity().extractRotation(c.matrixWorld);ray.ray.origin.setFromMatrixPosition(c.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatrix4(tmpM);
+  const r=ray.intersectObjects(activeHits(),false)[0];
+  if(r){c.userData.hover=r.object;now.add(r.object);c.userData.line.scale.z=r.distance;c.userData.tip.position.copy(r.point);c.userData.tip.visible=true;}else c.userData.line.scale.z=3;}}
+ else if(deskHover)now.add(deskHover);
+ for(const h of hovered)if(!now.has(h))h.material.opacity=0;
+ for(const h of now)h.material.opacity=h.userData.act==='none'?0:.22;
+ hovered=now;}
+
+let last=performance.now();
+renderer.setAnimationLoop(t=>{const n=performance.now(),dt=Math.min(.1,(n-last)/1000);last=n;
+ if(S.running&&!S.paused)step(dt);
+ if(toastM&&n>toastM.until){toastM=null;drawHud();}
+ ovenLight.intensity=2.6+Math.sin(n*.013)*.5+Math.random()*.4;flames.forEach((f,i)=>{f.scale.y=.8+Math.sin(n*.01+i*2)*.25+Math.random()*.1;});
+ updatePointers();renderer.render(scene,camera);});
+
+/* ---------- écran (souris / doigt) ---------- */
+const cv=renderer.domElement,ndc=new THREE.Vector2();let drag=null;
+function pick(e){ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ndc,camera);return ray.intersectObjects(activeHits(),false)[0];}
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>8)drag.moved=true;if(drag.moved){yaw=drag.yaw+dx*.005;pitch=Math.max(-1.2,Math.min(.6,drag.pitch+dy*.004));camera.rotation.set(pitch,yaw,0);}}
+ else if(e.pointerType==='mouse'){const h=pick(e);deskHover=h?h.object:null;cv.style.cursor=h&&h.object.userData.act!=='none'?'pointer':'grab';}});
+cv.addEventListener('pointerup',e=>{if(drag&&!drag.moved){const h=pick(e);if(h)act(h.object.userData);}drag=null;});
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){yaw+=.15;camera.rotation.set(pitch,yaw,0);}if(e.key==='ArrowRight'){yaw-=.15;camera.rotation.set(pitch,yaw,0);}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)act({act:'pause'});});
+
+/* ---------- bouton VR ---------- */
+const vrBtn=document.getElementById('vr'),help=document.getElementById('help');let session=null;
+async function setupVR(){let ok=false;try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr');}catch(e){}
+ if(!ok){vrBtn.textContent='VR non disponible ici';help.textContent='Ouvre cette page dans le navigateur du casque Quest (en https) pour jouer en VR. Ici : glisse pour regarder, touche pour agir.';return;}
+ vrBtn.disabled=false;vrBtn.textContent='Entrer en VR';
+ vrBtn.onclick=async()=>{beep(440,.05);if(session){session.end();return;}
+  try{session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});await renderer.xr.setSession(session);vrBtn.textContent='Quitter la VR';
+   session.addEventListener('end',()=>{session=null;vrBtn.textContent='Entrer en VR';resetCam();});}
+  catch(e){session=null;help.textContent='Impossible de lancer la VR : '+e.message;}};}
+setupVR();
+sync();
+document.getElementById('load').remove();
+
+document.getElementById('back').onclick=()=>location.reload();
+
+};</script>
 </body></html>
