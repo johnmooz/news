@@ -58,6 +58,7 @@ ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 ol li{font-size:14px;padding:3px 9px;border-radius:999px;background:#1a1a1a;color:var(--mute);font-variant-numeric:tabular-nums}
 ol li.w{background:#0c2a14;color:var(--ok)}
 .empty{color:#555;font-size:14px}
+.vrbox{grid-column:1/-1}.vrnote{color:var(--mute);font-size:14px;margin:10px 0 0}
 @media(max-width:600px){.panel{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.jackpot .bulb{animation:none;background:radial-gradient(circle at 35% 30%,#fff4c8,#ff9a1a 45%,#c45400);box-shadow:0 0 12px #ff9a1a}.hiddenrun polygon.g{animation:none}.digits polygon{transition:none}}
 </style>
@@ -109,9 +110,15 @@ ol li.w{background:#0c2a14;color:var(--ok)}
     </div>
     <ol id="hist"><li class="empty">Aucun essai pour l'instant</li></ol>
   </div>
+  <div class="box vrbox">
+    <h2>Jouer en VR (casque Meta Quest)</h2>
+    <div class="opt"><button type="button" id="vrBtn" disabled>Entrer en VR</button></div>
+    <p class="vrnote" id="vrNote">Vérification de la VR…</p>
+  </div>
 </section>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
 const SEG={a:"14,4 54,4 58,8 54,12 14,12 10,8",b:"58,10 62,14 62,50 58,54 54,50 54,14",c:"58,58 62,62 62,98 58,102 54,98 54,62",d:"14,100 54,100 58,104 54,108 14,108 10,104",e:"10,58 14,62 14,98 10,102 6,98 6,62",f:"10,10 14,14 14,50 10,54 6,50 6,14",g:"14,52 54,52 58,56 54,60 14,60 10,56"};
@@ -125,7 +132,7 @@ function jackpot(on){clearTimeout(jpTimer);caseEl.classList.toggle('jackpot',on)
 const go=document.getElementById('go'),msg=document.getElementById('msg');
 const mVis=document.getElementById('mVis'),mHid=document.getElementById('mHid');
 let hideMode=false,running=false,t0=0,raf=0,shown=-1;
-let speedMode='lin',cum=null,t1000=1000/0.15;
+let lastV=0,speedMode='lin',cum=null,t1000=1000/0.15;
 const sLin=document.getElementById('sLin'),sNon=document.getElementById('sNon'),sExp=document.getElementById('sExp');
 try{const m=localStorage.getItem('chrono980speed');if(m==='non'||m==='exp')speedMode=m}catch(e){}
 /* Mode non linéaire : on tire au hasard la durée de chaque unité (vagues lentes + secousses) */
@@ -296,7 +303,7 @@ function tick(){
 function start(){
   jackpot(false);
   if(speedMode==='non')buildCurve();else if(speedMode==='exp')buildExp();else{cum=null;t1000=1000/0.15}
-  running=true;t0=performance.now();shown=-1;
+  running=true;t0=performance.now();shown=-1;lastV=0;
   digitsEl.classList.remove('hiddenrun');
   msg.className='msg';msg.textContent=hideMode?'Concentre-toi… il disparaît à 500':'C\'est parti !';
   go.textContent='STOP';go.classList.add('stop');
@@ -305,7 +312,7 @@ function start(){
   musicStart();
 }
 function stop(){
-  const v=Math.min(value(),9999);
+  const v=Math.min(value(),9999);lastV=v;
   running=false;cancelAnimationFrame(raf);
   digitsEl.classList.remove('hiddenrun');show(v);
   const win=v>=980&&v<=1000;
@@ -337,6 +344,114 @@ mVis.addEventListener('click',()=>setMode(false));
 mHid.addEventListener('click',()=>setMode(true));
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();running?stop():start()}});
 setMode(hideMode);show(0);renderStats();
+
+/* =================== MODE VR (WebXR, casque Meta Quest) =================== */
+const vrBtn=document.getElementById('vrBtn'),vrNote=document.getElementById('vrNote');
+let R=null,scene,cam,dTex,dCtx,mTex,mCtx,iTex,iCtx,bulbs=[],btn,press=0,prevT=0,kD='',kM='',kI='';
+const SKEW=Math.tan(-5*Math.PI/180);
+const PATHS=Object.fromEntries(Object.entries(SEG).map(([k,v])=>[k,new Path2D('M'+v.split(' ').join(' L')+' Z')]));
+function vrCheck(){
+  if(!window.THREE||!navigator.xr){vrNote.textContent="Pour jouer en VR, ouvre cette page dans le navigateur du casque Quest, depuis une adresse https (par exemple GitHub Pages). Dans l'aperçu Claude, la VR est bloquée.";return}
+  navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+    vrBtn.disabled=!ok;
+    vrNote.textContent=ok?"Mets le casque puis clique sur « Entrer en VR ». Gâchette : démarrer / arrêter. Poignée : chrono visible ou caché.":"La VR n'est pas disponible ici. Ouvre cette page dans le navigateur du casque Quest, depuis une adresse https.";
+  }).catch(()=>{vrNote.textContent="La VR est bloquée sur cette page. Ouvre-la directement dans le navigateur du Quest (adresse https)."});
+}
+function canvasPlane(w,h,pw,ph){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const t=new THREE.CanvasTexture(c);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:t,transparent:true}));
+  return [m,c.getContext('2d'),t];
+}
+function buildScene(){
+  R=new THREE.WebGLRenderer({antialias:true});R.xr.enabled=true;R.setPixelRatio(1);R.setSize(innerWidth,innerHeight);
+  R.domElement.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  document.body.appendChild(R.domElement);
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x050505);scene.fog=new THREE.Fog(0x050505,4,14);
+  cam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,100);
+  scene.add(new THREE.AmbientLight(0xffffff,.45));
+  const red=new THREE.PointLight(0xff2a1a,1.2,5);red.position.set(0,1.6,-1.8);scene.add(red);
+  const top=new THREE.DirectionalLight(0xffffff,.5);top.position.set(1,4,2);scene.add(top);
+  scene.add(new THREE.GridHelper(30,60,0x551410,0x1c0705));
+  /* boîtier */
+  const box=new THREE.Mesh(new THREE.BoxGeometry(2.7,1.25,.16),new THREE.MeshStandardMaterial({color:0x161616,roughness:.55,metalness:.35}));
+  box.position.set(0,1.6,-2.6);scene.add(box);
+  let m;
+  [m,dCtx,dTex]=canvasPlane(1024,300,2.0,.586);m.position.set(0,1.72,-2.515);scene.add(m);
+  [m,mCtx,mTex]=canvasPlane(1024,110,2.2,.236);m.position.set(0,1.18,-2.515);scene.add(m);
+  [m,iCtx,iTex]=canvasPlane(1024,160,2.4,.375);m.position.set(0,2.55,-2.6);scene.add(m);
+  /* ampoules jackpot */
+  const g=new THREE.SphereGeometry(.045,20,14);
+  [-1.2,1.2].forEach((x,side)=>{for(let i=0;i<7;i++){
+    const mat=new THREE.MeshStandardMaterial({color:0x2a1a0c,emissive:0x000000,emissiveIntensity:2,roughness:.3});
+    const b=new THREE.Mesh(g,mat);b.position.set(x,1.6+(i-3)*.16,-2.5);scene.add(b);bulbs.push({mat,i,side});
+  }});
+  /* gros bouton rouge sur pied */
+  const ped=new THREE.Mesh(new THREE.CylinderGeometry(.13,.17,.9,32),new THREE.MeshStandardMaterial({color:0x222222,metalness:.5,roughness:.4}));
+  ped.position.set(0,.45,-.75);scene.add(ped);
+  btn=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,.06,32),new THREE.MeshStandardMaterial({color:0xff2a1a,emissive:0x550800,roughness:.35}));
+  btn.position.set(0,.93,-.75);scene.add(btn);
+  /* manettes */
+  for(let i=0;i<2;i++){
+    const c=R.xr.getController(i);
+    c.addEventListener('selectstart',()=>{running?stop():start();press=.18});
+    c.addEventListener('squeezestart',()=>{if(!running)setMode(!hideMode)});
+    const ray=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-.6)]),new THREE.LineBasicMaterial({color:0xff2a1a}));
+    c.add(ray);scene.add(c);
+    const gr=R.xr.getControllerGrip(i);
+    gr.add(new THREE.Mesh(new THREE.BoxGeometry(.04,.04,.12),new THREE.MeshStandardMaterial({color:0x333333})));scene.add(gr);
+  }
+}
+function drawDisplay(str,hidden,blink){
+  const c=dCtx,s=260/112,w=68*s,gap=40,ox0=(1024-(4*w+3*gap))/2;
+  c.setTransform(1,0,0,1,0,0);c.fillStyle='#000';c.fillRect(0,0,1024,300);
+  for(let d=0;d<4;d++){
+    const on=hidden?(blink?'':'g'):MAP[+str[d]];
+    c.setTransform(s,0,s*SKEW,s,ox0+d*(w+gap)+12*s,20);
+    for(const k in PATHS){
+      const lit=on.includes(k);
+      c.fillStyle=lit?'#ff2a1a':'#2a0806';c.shadowColor='#ff2a1a';c.shadowBlur=lit?10:0;
+      c.fill(PATHS[k]);
+    }
+  }
+  c.shadowBlur=0;dTex.needsUpdate=true;
+}
+function drawText(ctx,tex,lines,h){
+  ctx.clearRect(0,0,1024,h);ctx.textAlign='center';ctx.textBaseline='middle';
+  lines.forEach(([t,font,col,y])=>{ctx.font=font;ctx.fillStyle=col;ctx.fillText(t,512,y)});
+  tex.needsUpdate=true;
+}
+function vrFrame(t){
+  const dt=prevT?(t-prevT)/1000:0;prevT=t;
+  let v=lastV,hidden=false;
+  if(running){v=value();if(v>=9999){stop();v=lastV}else hidden=hideMode&&v>=500}
+  const str=String(Math.min(v,9999)).padStart(4,'0'),blink=hidden?Math.floor(t/500)%2:0;
+  const k1=str+hidden+blink;if(k1!==kD){kD=k1;drawDisplay(str,hidden,blink)}
+  const k2=msg.textContent+msg.className;
+  if(k2!==kM){kM=k2;drawText(mCtx,mTex,[[msg.textContent,'bold 58px "Chakra Petch",sans-serif',msg.classList.contains('win')?'#3cff6a':msg.classList.contains('lose')?'#ff2a1a':'#e9e2df',55]],110)}
+  const k3=hideMode+speedMode;
+  if(k3!==kI){kI=k3;drawText(iCtx,iTex,[
+    ['Arrête le chrono entre 980 et 1000','bold 54px "Chakra Petch",sans-serif','#e9e2df',45],
+    ['Gâchette : démarrer / arrêter  ·  Poignée : '+(hideMode?'caché à 500':'toujours visible'),'34px "Chakra Petch",sans-serif','#8a7f7c',105],
+    ['Vitesse : '+({lin:'linéaire',non:'non linéaire',exp:'exponentielle'})[speedMode],'30px "Chakra Petch",sans-serif','#8a7f7c',145]],160)}
+  const jp=caseEl.classList.contains('jackpot'),ph=Math.floor(t/250);
+  bulbs.forEach(b=>{const on=jp&&(ph+b.i+b.side)%2===0;b.mat.emissive.setHex(on?0xff8a10:0x000000);b.mat.color.setHex(on?0xffc070:0x2a1a0c)});
+  press=Math.max(0,press-dt);btn.position.y=press>0?.91:.93;
+  R.render(scene,cam);
+}
+vrBtn.addEventListener('click',()=>{
+  if(!navigator.xr)return;
+  if(musicOn&&audioInit()){try{ac.resume()}catch(e){}}
+  navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']}).then(sess=>{
+    if(!R)buildScene();
+    kD=kM=kI='';prevT=0;
+    R.xr.setReferenceSpaceType('local-floor');
+    R.xr.setSession(sess);
+    R.setAnimationLoop(vrFrame);
+    sess.addEventListener('end',()=>{R.setAnimationLoop(null);show(lastV)});
+  }).catch(e=>{vrNote.textContent="Impossible d'entrer en VR : "+(e&&e.message?e.message:e)});
+});
+vrCheck();
 }
 </script>
 </body>
