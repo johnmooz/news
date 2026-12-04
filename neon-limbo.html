@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Néon Limbo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Exo+2:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade néon, nerveux et joyeux
+   IDEA: une borne d'arcade synthwave — un couloir de lumière qui fonce vers toi
+   PICTURE: le jeu 3D lui-même, plein écran, avec soleil rayé et grille
+   COLOUR and TYPE: nuit violette #0a0618, magenta #ff2bd6, cyan #22f0ff, jaune #ffe14d ; Orbitron + Exo 2
+   LAYOUT: jeu plein écran, HUD fin en haut, panneaux centrés, boutons tactiles en bas */
+:root{color-scheme:dark;--bg:#0a0618;--ink:#f4ecff;--mag:#ff2bd6;--cy:#22f0ff;--yel:#ffe14d;--panel:rgba(16,8,38,.86)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "Exo 2",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:0}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="c"></canvas>
+
+<style>
+#hud{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:calc(env(safe-area-inset-top) + 12px) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));pointer-events:none;font-family:Orbitron,sans-serif}
+#hud .big{font-size:clamp(22px,5vw,34px);font-weight:800;color:var(--yel);text-shadow:0 0 12px rgba(255,225,77,.6);line-height:1}
+#hud .sm{font-size:13px;opacity:.85;letter-spacing:.04em}
+#lives{font-size:24px;color:var(--mag);text-shadow:0 0 10px var(--mag);letter-spacing:4px}
+#hud .r{text-align:right}
+#hudBtns{position:fixed;z-index:4;top:calc(env(safe-area-inset-top) + 64px);right:max(12px,env(safe-area-inset-right));display:flex;gap:8px}
+.ico{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(10,6,24,.55);color:var(--ink);font-size:18px;cursor:pointer}
+#flash{position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(circle,transparent 30%,rgba(255,30,60,.75));opacity:0;transition:opacity .35s}
+#msg{position:fixed;z-index:3;left:0;right:0;top:38%;text-align:center;pointer-events:none;font:800 clamp(34px,9vw,80px)/1 Orbitron,sans-serif;color:var(--cy);text-shadow:0 0 18px var(--cy),0 0 40px rgba(34,240,255,.5)}
+#msg small{display:block;font-size:.3em;margin-top:12px;color:var(--ink);text-shadow:none}
+</style>
+<div id="hud" class="hidden">
+  <div><div class="big" id="score">0</div><div class="sm" id="combo">Niveau 1</div></div>
+  <div class="r"><div id="lives">♥♥♥</div><div class="sm" id="best">Record 0</div></div>
+</div>
+<div id="hudBtns" class="hidden"><button class="ico" id="bPause" aria-label="Pause">❚❚</button><button class="ico" id="bMute2" aria-label="Son">♪</button></div>
+<div id="flash"></div>
+<div id="msg"></div>
+
+<style>
+#touch{position:fixed;z-index:3;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:0 max(16px,env(safe-area-inset-left)) calc(env(safe-area-inset-bottom) + 18px)}
+#touch button{width:min(38vw,170px);height:96px;border-radius:22px;font:800 30px/1 Orbitron,sans-serif;color:#fff;background:rgba(10,6,24,.45);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;touch-action:none}
+#touch button span{font:600 13px "Exo 2",sans-serif;letter-spacing:.03em}
+#bJump{border:2px solid var(--cy);box-shadow:0 0 16px rgba(34,240,255,.45) inset}
+#bDuck{border:2px solid var(--mag);box-shadow:0 0 16px rgba(255,43,214,.45) inset}
+#touch button.on{background:rgba(255,255,255,.18)}
+</style>
+<div id="touch" class="hidden">
+  <button id="bJump">▲<span>Sauter</span></button>
+  <button id="bDuck">▼<span>Se baisser (maintenir)</span></button>
+</div>
+
+<style>
+.panel{position:fixed;z-index:5;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);overflow:auto}
+.card{width:min(560px,100%);background:var(--panel);border:1px solid rgba(255,43,214,.45);border-radius:22px;padding:clamp(20px,4vw,34px);box-shadow:0 0 60px rgba(255,43,214,.25),0 0 0 1px rgba(34,240,255,.15) inset;backdrop-filter:blur(6px);margin:auto}
+h1{margin:0;font:800 clamp(36px,9vw,52px)/1.05 Orbitron,sans-serif;text-wrap:balance;background:linear-gradient(180deg,#fff 10%,var(--mag) 60%,#7a2bff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px rgba(255,43,214,.55))}
+.sub{margin:8px 0 20px;opacity:.88}
+.lbl{font:600 13px Orbitron,sans-serif;opacity:.75;margin:16px 0 8px}
+.seg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.seg button,.btn{min-height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:var(--ink);font:600 16px "Exo 2",sans-serif;cursor:pointer;padding:8px 12px}
+.seg button.sel{border-color:var(--cy);background:rgba(34,240,255,.16);box-shadow:0 0 14px rgba(34,240,255,.35)}
+.btn.main{background:linear-gradient(90deg,var(--mag),#8a3bff);border:0;font:800 17px Orbitron,sans-serif;color:#fff;box-shadow:0 0 22px rgba(255,43,214,.5)}
+.btn.vr{border-color:var(--cy);font-family:Orbitron,sans-serif;font-weight:800}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:focus-visible,.seg button:focus-visible,.ico:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+.go{display:grid;gap:10px;margin-top:22px}
+.opts{display:flex;flex-wrap:wrap;gap:8px 18px}
+.opts label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+.opts input{width:20px;height:20px;accent-color:var(--mag)}
+.note{font-size:13px;opacity:.7;margin-top:8px}
+.how{margin-top:18px;font-size:14px;display:grid;gap:6px;opacity:.9}
+.how b{color:var(--cy);font-weight:600}
+.k{display:inline-block;border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:0 6px;font-size:13px}
+.res{font:800 clamp(44px,12vw,72px)/1 Orbitron,sans-serif;color:var(--yel);text-shadow:0 0 18px rgba(255,225,77,.6);margin:10px 0}
+</style>
+<div id="menu" class="panel">
+  <div class="card">
+    <h1>Néon Limbo</h1>
+    <p class="sub">Des barres de lumière foncent sur toi. <b style="color:var(--mag)">Baisse-toi</b> sous les barres hautes, <b style="color:var(--cy)">saute</b> par-dessus les barres basses.</p>
+    <div class="lbl">Vue</div>
+    <div class="seg" id="viewSeg">
+      <button data-v="classic" class="sel">Classique</button>
+      <button data-v="ar">Réalité augmentée</button>
+    </div>
+    <div class="lbl">Options</div>
+    <div class="opts">
+      <label><input type="checkbox" id="optLow" checked> Barres basses (sauter)</label>
+      <label><input type="checkbox" id="optMusic" checked> Musique</label>
+      <label><input type="checkbox" id="optSfx" checked> Sons</label>
+    </div>
+    <div class="go">
+      <button class="btn main" id="bPlay">▶ Jouer sur cet écran</button>
+      <button class="btn vr" id="bXR" disabled>Casque VR : recherche…</button>
+    </div>
+    <div class="note" id="xrNote"></div>
+    <div class="how">
+      <div><b>PC</b> : <span class="k">↑</span> / <span class="k">Espace</span> sauter · <span class="k">↓</span> / <span class="k">S</span> se baisser (maintenir) · <span class="k">P</span> pause</div>
+      <div><b>Téléphone</b> : boutons en bas, ou glisser vers le haut / maintenir vers le bas</div>
+      <div><b>Casque</b> : baisse-toi et saute pour de vrai ! Reste debout pendant le compte à rebours pour calibrer ta taille.</div>
+    </div>
+    <div class="note" id="bestMenu"></div>
+  </div>
+</div>
+
+<div id="over" class="panel hidden">
+  <div class="card" style="text-align:center">
+    <h1>Partie terminée</h1>
+    <div class="res" id="finalScore">0</div>
+    <div id="finalInfo" class="sub"></div>
+    <div class="go">
+      <button class="btn main" id="bAgain">↻ Rejouer</button>
+      <button class="btn" id="bMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="panel hidden">
+  <div class="card" style="text-align:center">
+    <h1>Pause</h1>
+    <div class="go">
+      <button class="btn main" id="bResume">▶ Reprendre</button>
+      <button class="btn" id="bQuit">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const $ = id => document.getElementById(id);
+
+/* ================= AUDIO (synthétisé) ================= */
+const Audio = {
+  ctx:null, master:null, mus:null, sfx:null, musicOn:true, sfxOn:true, playing:false,
+  step:0, nextT:0, timer:null, intensity:0,
+  init(){
+    if(this.ctx) { if(this.ctx.state==='suspended') this.ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext; if(!C) return;
+    this.ctx = new C();
+    this.master = this.ctx.createGain(); this.master.gain.value = .8;
+    const comp = this.ctx.createDynamicsCompressor(); this.master.connect(comp); comp.connect(this.ctx.destination);
+    this.mus = this.ctx.createGain(); this.mus.gain.value = this.musicOn ? .55 : 0; this.mus.connect(this.master);
+    this.sfx = this.ctx.createGain(); this.sfx.gain.value = this.sfxOn ? .9 : 0; this.sfx.connect(this.master);
+    // réverbe simple pour l'ambiance
+    this.verb = this.ctx.createConvolver(); const len = this.ctx.sampleRate*2.2, b = this.ctx.createBuffer(2,len,this.ctx.sampleRate);
+    for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);}
+    this.verb.buffer=b; const vg=this.ctx.createGain(); vg.gain.value=.35; this.verb.connect(vg); vg.connect(this.mus);
+    this.noise = this.ctx.createBuffer(1,this.ctx.sampleRate,this.ctx.sampleRate);
+    const nd=this.noise.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i]=Math.random()*2-1;
+  },
+  setMusic(on){ this.musicOn=on; if(this.mus) this.mus.gain.setTargetAtTime(on?.55:0,this.ctx.currentTime,.1); },
+  setSfx(on){ this.sfxOn=on; if(this.sfx) this.sfx.gain.setTargetAtTime(on?.9:0,this.ctx.currentTime,.05); },
+  tone(f,t,d,type='sine',v=.3,dest=this.sfx,f2=null){
+    const c=this.ctx,o=c.createOscillator(),g=c.createGain(); o.type=type; o.frequency.setValueAtTime(f,t);
+    if(f2) o.frequency.exponentialRampToValueAtTime(f2,t+d);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+.008); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t+d+.05); return g;
+  },
+  noiseHit(t,d,v,ftype,f1,f2,dest=this.sfx,q=1){
+    const c=this.ctx,s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
+    s.buffer=this.noise; f.type=ftype; f.Q.value=q; f.frequency.setValueAtTime(f1,t); if(f2) f.frequency.exponentialRampToValueAtTime(f2,t+d);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+d*.3); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t+d+.05);
+  },
+  play(name){
+    if(!this.ctx) return; const t=this.ctx.currentTime;
+    switch(name){
+      case 'whoosh': this.noiseHit(t,.35,.5,'bandpass',600,3500,this.sfx,2); break;
+      case 'point': this.tone(1320,t,.12,'square',.08); this.tone(1980,t+.05,.15,'sine',.12); break;
+      case 'hit': this.tone(180,t,.5,'sawtooth',.35,this.sfx,40); this.noiseHit(t,.4,.6,'lowpass',2000,200); break;
+      case 'jump': this.tone(300,t,.18,'triangle',.18,this.sfx,700); break;
+      case 'duck': this.tone(500,t,.15,'triangle',.14,this.sfx,180); break;
+      case 'beep': this.tone(660,t,.18,'square',.12); break;
+      case 'go': this.tone(990,t,.4,'square',.14); this.tone(1320,t,.4,'sine',.12); break;
+      case 'level': [523,659,784,1047].forEach((f,i)=>this.tone(f,t+i*.08,.25,'square',.09)); break;
+      case 'over': [440,370,311,220].forEach((f,i)=>this.tone(f,t+i*.18,.4,'sawtooth',.14)); break;
+    }
+  },
+  // musique : progression synthwave Am F C G, 108 bpm
+  startMusic(){ if(!this.ctx||this.playing) return; this.playing=true; this.step=0; this.nextT=this.ctx.currentTime+.1;
+    this.timer=setInterval(()=>this.schedule(),25); },
+  stopMusic(){ this.playing=false; clearInterval(this.timer); },
+  schedule(){
+    const spb=60/108/4; // durée d'une double-croche
+    const chords=[[57,60,64],[53,57,60],[48,52,55],[55,59,62]];
+    const mtof=m=>440*Math.pow(2,(m-69)/12);
+    while(this.nextT < this.ctx.currentTime+.12){
+      const s=this.step, t=this.nextT, bar=Math.floor(s/16)%4, ch=chords[bar], i=s%16;
+      if(i===0){ // nappe
+        ch.forEach(n=>{[-6,6].forEach(det=>{const c=this.ctx,o=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain();
+          o.type='sawtooth'; o.frequency.value=mtof(n); o.detune.value=det; f.type='lowpass'; f.frequency.value=900+this.intensity*600;
+          g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.035,t+.6); g.gain.linearRampToValueAtTime(0,t+spb*16);
+          o.connect(f); f.connect(g); g.connect(this.mus); g.connect(this.verb); o.start(t); o.stop(t+spb*16+.1);});});
+      }
+      if(i%2===0) this.tone(mtof(ch[0]-24),t,spb*1.6,'sawtooth',i%4===0?.16:.1,this.mus); // basse
+      if(i%4===0) this.tone(150,t,.3,'sine',.55,this.mus,45); // grosse caisse
+      if(this.intensity>0 && i%4===2) this.noiseHit(t,.06,.12,'highpass',7000,null,this.mus); // charleston
+      if(this.intensity>0 && (i===4||i===12)) this.noiseHit(t,.18,.18,'bandpass',1800,null,this.mus,.8); // caisse claire
+      if(this.intensity>1){ const arp=[0,1,2,1,0,2,1,2]; const n=ch[arp[i%8]]+12+(i>=8?12:0);
+        const g=this.tone(mtof(n),t,spb*.9,'triangle',.06,this.mus); g.connect(this.verb); }
+      this.nextT+=spb; this.step++;
+    }
+  }
+};
+
+/* ================= RENDU 3D ================= */
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;
+const scene=new THREE.Scene();
+const BG=new THREE.Color(0x0a0618);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.05,400);
+camera.position.set(0,1.6,0);
+scene.add(camera);
+addEventListener('resize',()=>{ if(renderer.xr.isPresenting) return; camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+
+const world=new THREE.Group(); scene.add(world);
+const decor=new THREE.Group(); world.add(decor);   // éléments de la vue classique
+const barsG=new THREE.Group(); world.add(barsG);
+
+// --- décor synthwave ---
+function makeSun(){
+  const cv=document.createElement('canvas'); cv.width=cv.height=512; const g=cv.getContext('2d');
+  const gr=g.createLinearGradient(0,0,0,512); gr.addColorStop(0,'#ffe14d'); gr.addColorStop(.5,'#ff6a3d'); gr.addColorStop(1,'#ff2bd6');
+  g.fillStyle=gr; g.beginPath(); g.arc(256,256,250,0,Math.PI*2); g.fill();
+  g.globalCompositeOperation='destination-out';
+  for(let i=0;i<9;i++){ const y=290+i*24, h=4+i*2.2; g.fillRect(0,y,512,h); }
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,fog:false,depthWrite:false}));
+  m.position.set(0,22,-260); return m;
+}
+decor.add(makeSun());
+const grid=new THREE.GridHelper(400,100,0xff2bd6,0xff2bd6);
+grid.material.transparent=true; grid.material.opacity=.55; decor.add(grid);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshBasicMaterial({color:0x12062a}));
+floor.rotation.x=-Math.PI/2; floor.position.y=-.01; decor.add(floor);
+// montagnes filaires
+for(const side of [-1,1]){
+  const geo=new THREE.ConeGeometry(30,26,4,1,true);
+  for(let i=0;i<4;i++){ const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x7a2bff,wireframe:true,transparent:true,opacity:.35}));
+    m.position.set(side*(60+i*28),10,-200-i*15); m.rotation.y=i; decor.add(m); }
+}
+// étoiles
+{const n=600,p=new Float32Array(n*3); for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*500;p[i*3+1]=20+Math.random()*150;p[i*3+2]=-60-Math.random()*250;}
+ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3));
+ decor.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:.7,fog:false})));}
+// piliers néon qui défilent
+const pillars=[]; const pilGeo=new THREE.BoxGeometry(.15,3,.15);
+for(let i=0;i<14;i++) for(const side of [-1,1]){
+  const m=new THREE.Mesh(pilGeo,new THREE.MeshBasicMaterial({color:i%2?0x22f0ff:0xff2bd6}));
+  m.position.set(side*4.2,1.5,-i*8); decor.add(m); pillars.push(m);
+}
+
+// --- barres ---
+const arrowTex=(up,color)=>{const cv=document.createElement('canvas');cv.width=cv.height=128;const g=cv.getContext('2d');
+  g.fillStyle=color; g.shadowColor=color; g.shadowBlur=16; g.beginPath();
+  if(up){g.moveTo(64,14);g.lineTo(114,84);g.lineTo(82,84);g.lineTo(82,116);g.lineTo(46,116);g.lineTo(46,84);g.lineTo(14,84);}
+  else{g.moveTo(64,114);g.lineTo(114,44);g.lineTo(82,44);g.lineTo(82,12);g.lineTo(46,12);g.lineTo(46,44);g.lineTo(14,44);}
+  g.fill(); return new THREE.CanvasTexture(cv);};
+const texUp=arrowTex(true,'#22f0ff'), texDown=arrowTex(false,'#ff2bd6');
+const COL_HIGH=0xff2bd6, COL_LOW=0x22f0ff;
+let barWidth=7;
+function makeBar(type){
+  const g=new THREE.Group(); const col=type==='high'?COL_HIGH:COL_LOW;
+  const core=new THREE.Mesh(new THREE.BoxGeometry(barWidth,.12,.12),new THREE.MeshBasicMaterial({color:0xffffff}));
+  const glow=new THREE.Mesh(new THREE.BoxGeometry(barWidth+.1,.34,.34),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false}));
+  g.add(core,glow);
+  for(const s of [-1,1]){ const post=new THREE.Mesh(new THREE.BoxGeometry(.08,1,.08),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.6}));
+    post.position.x=s*barWidth/2; g.add(post); g.userData['post'+s]=post; }
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:type==='high'?texDown:texUp,transparent:true,depthWrite:false}));
+  spr.scale.set(.5,.5,1); spr.position.y=type==='high'?-.42:.42; g.add(spr);
+  g.userData={...g.userData,type,core,glow,done:false,hit:false,fade:0};
+  return g;
+}
+
+// --- HUD 3D pour le casque ---
+const hudCv=document.createElement('canvas'); hudCv.width=1024; hudCv.height=512; const hudCtx=hudCv.getContext('2d');
+const hudTex=new THREE.CanvasTexture(hudCv);
+const hud3d=new THREE.Mesh(new THREE.PlaneGeometry(2,1),new THREE.MeshBasicMaterial({map:hudTex,transparent:true,depthWrite:false}));
+hud3d.visible=false; world.add(hud3d);
+function drawHud3d(big,small){
+  const g=hudCtx; g.clearRect(0,0,1024,512);
+  g.textAlign='center'; g.font='800 64px Orbitron, sans-serif'; g.fillStyle='#ffe14d'; g.shadowColor='#ffe14d'; g.shadowBlur=20;
+  g.fillText(`${score}`,512,80);
+  g.font='600 40px Orbitron, sans-serif'; g.fillStyle='#ff2bd6'; g.shadowColor='#ff2bd6';
+  g.fillText('♥'.repeat(Math.max(0,lives))+'♡'.repeat(Math.max(0,3-lives)),512,140);
+  if(big){ g.font='800 120px Orbitron, sans-serif'; g.fillStyle='#22f0ff'; g.shadowColor='#22f0ff'; g.fillText(big,512,320); }
+  if(small){ g.font='600 40px "Exo 2", sans-serif'; g.fillStyle='#ffffff'; g.shadowBlur=0;
+    small.split('\n').forEach((l,i)=>g.fillText(l,512,400+i*50)); }
+  hudTex.needsUpdate=true;
+}
+const flashSphere=new THREE.Mesh(new THREE.SphereGeometry(.4,16,12),new THREE.MeshBasicMaterial({color:0xff1e3c,transparent:true,opacity:0,side:THREE.BackSide,depthTest:false}));
+flashSphere.renderOrder=999; scene.add(flashSphere);
+
+/* ================= ÉTAT DU JEU ================= */
+let view='classic';           // 'classic' | 'ar'
+let mode='screen';            // 'screen' | 'xr'
+let state='menu';             // menu | countdown | playing | paused | over
+let score=0,lives=3,combo=0,level=1,passed=0,best=0,elapsed=0,speed=9,spawnT=0,countT=0,lastCount=0,flashT=0,shake=0;
+let standH=1.6, calib=[];
+let floorOffset=0;
+let jumpY=0,jumpV=0,duck=0,duckHeld=false;
+let msgTimer=0;
+let xrSession=null, xrRefSpace=null;
+const headLocal=new THREE.Vector3(0,1.6,0);
+try{best=+localStorage.getItem('neonLimboBest')||0;}catch(e){}
+$('bestMenu').textContent=best?`Record : ${best}`:'';
+
+const HIGH_CLEAR=.18;  // il faut descendre la tête de 18 cm sous la hauteur debout
+const LOW_CLEAR=.10;   // il faut monter la tête de 10 cm (saut)
+
+function showMsg(html,dur=1.2){ const m=$('msg'); m.innerHTML=html; msgTimer=dur; m.style.opacity=1;
+  if(mode==='xr'){ const [a,b]=html.split('<small>'); drawHud3d(a.replace(/<[^>]+>/g,''),b?b.replace(/<[^>]+>/g,''):''); } }
+function updateHud(){
+  $('score').textContent=score;
+  $('combo').textContent=`Niveau ${level}`+(combo>=5?` · Combo ×${1+Math.floor(combo/5)}`:'');
+  $('lives').textContent='♥'.repeat(Math.max(0,lives))+'♡'.repeat(Math.max(0,3-lives));
+  $('best').textContent=`Record ${Math.max(best,score)}`;
+  if(mode==='xr' && msgTimer<=0) drawHud3d('','');
+}
+
+function applyView(){
+  const ar=view==='ar';
+  decor.visible=!ar;
+  scene.background = ar ? null : BG;
+  scene.fog = ar ? null : new THREE.Fog(0x0a0618,30,150);
+  barWidth = ar ? 2.6 : 7;
+}
+
+function resetGame(){
+  for(const b of [...barsG.children]) barsG.remove(b);
+  score=0;lives=3;combo=0;level=1;passed=0;elapsed=0;speed=9;spawnT=1.2;jumpY=0;jumpV=0;duck=0;
+  Audio.intensity=0; calib=[]; updateHud();
+}
+function startCountdown(){ resetGame(); state='countdown'; countT=3.2; lastCount=4; }
+
+/* ================= DÉMARRAGE ================= */
+async function startScreen(){
+  Audio.init(); Audio.setMusic($('optMusic').checked); Audio.setSfx($('optSfx').checked);
+  mode='screen'; applyView();
+  world.position.set(0,0,0); world.rotation.set(0,0,0); floorOffset=0; standH=1.6;
+  $('cam').style.display='none';
+  if(view==='ar'){
+    let ok=false;
+    try{
+      const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+      $('cam').srcObject=st; $('cam').style.display='block'; ok=true;
+    }catch(e){}
+    if(!ok){ scene.background=new THREE.Color(0x05030c); $('xrNote').textContent=''; setTimeout(()=>showMsg('Caméra refusée<small>Hologramme sur fond sombre — ouvre la page dans ton navigateur pour la caméra</small>',3),3600); }
+  }
+  hideAll(); $('hud').classList.remove('hidden'); $('hudBtns').classList.remove('hidden');
+  $('touch').classList.toggle('hidden',!('ontouchstart' in window || navigator.maxTouchPoints>0));
+  hud3d.visible=false;
+  Audio.startMusic(); startCountdown();
+}
+
+async function startXR(){
+  Audio.init(); Audio.setMusic($('optMusic').checked); Audio.setSfx($('optSfx').checked);
+  const sessType = view==='ar' ? 'immersive-ar' : 'immersive-vr';
+  try{
+    const s=await navigator.xr.requestSession(sessType,{optionalFeatures:['local-floor','bounded-floor']});
+    xrSession=s; mode='xr'; applyView();
+    let type='local-floor';
+    try{ await s.requestReferenceSpace('local-floor'); floorOffset=0; }catch(e){ type='local'; floorOffset=-1.4; }
+    renderer.xr.setReferenceSpaceType(type);
+    await renderer.xr.setSession(s);
+    try{ renderer.xr.setFoveation(1); }catch(e){}
+    s.addEventListener('select',onXRSelect);
+    s.addEventListener('end',()=>{ xrSession=null; mode='screen'; hud3d.visible=false; Audio.stopMusic(); state='menu'; hideAll(); $('menu').classList.remove('hidden');
+      camera.position.set(0,1.6,0); camera.rotation.set(0,0,0); applyView(); });
+    hideAll(); hud3d.visible=true;
+    Audio.startMusic(); startCountdown();
+  }catch(e){ $('xrNote').textContent='Impossible de lancer le casque : '+(e.message||e); }
+}
+function onXRSelect(){ if(state==='over') startCountdown(); }
+
+function hideAll(){ for(const id of ['menu','over','pause','hud','hudBtns','touch']) $(id).classList.add('hidden'); }
+
+async function checkXR(){
+  const btn=$('bXR'); const note=$('xrNote');
+  const want = view==='ar' ? 'immersive-ar' : 'immersive-vr';
+  const label = view==='ar' ? 'Casque / téléphone AR' : 'Casque VR';
+  let ok=false;
+  try{ ok = !!navigator.xr && await navigator.xr.isSessionSupported(want); }catch(e){ ok=false; }
+  btn.disabled=!ok;
+  btn.textContent = ok ? `🥽 Jouer avec ${label}` : `${label} : non disponible ici`;
+  note.textContent = ok ? '' : (navigator.xr ? 'Le mode immersif est bloqué ou absent ici. Ouvre la page directement dans le navigateur du casque (Meta Quest Browser).' : 'WebXR non détecté : ouvre la page dans le navigateur du casque (Meta Quest) ou dans Chrome Android pour l’AR.');
+}
+
+/* ================= COMMANDES ================= */
+function doJump(){ if(state!=='playing'&&state!=='countdown') return; if(jumpY<=0.001&&duck<.3){ jumpV=5.6; Audio.play('jump'); } }
+function setDuck(v){ if(v&&!duckHeld) Audio.play('duck'); duckHeld=v; $('bDuck').classList.toggle('on',v); }
+addEventListener('keydown',e=>{
+  if(e.repeat) return;
+  if(['ArrowUp','Space','KeyW','KeyZ'].includes(e.code)){ e.preventDefault(); doJump(); }
+  if(['ArrowDown','KeyS','ControlLeft','ShiftLeft'].includes(e.code)){ e.preventDefault(); setDuck(true); }
+  if(e.code==='KeyP'||e.code==='Escape') togglePause();
+  if(e.code==='Enter' && state==='over' && mode==='screen') $('bAgain').click();
+});
+addEventListener('keyup',e=>{ if(['ArrowDown','KeyS','ControlLeft','ShiftLeft'].includes(e.code)) setDuck(false); });
+const bJ=$('bJump'), bD=$('bDuck');
+bJ.addEventListener('pointerdown',e=>{e.preventDefault();bJ.classList.add('on');doJump();});
+bJ.addEventListener('pointerup',()=>bJ.classList.remove('on'));
+bD.addEventListener('pointerdown',e=>{e.preventDefault();bD.setPointerCapture(e.pointerId);setDuck(true);});
+for(const ev of ['pointerup','pointercancel']) bD.addEventListener(ev,()=>setDuck(false));
+// glisser sur l'écran
+let sw=null;
+canvas.addEventListener('pointerdown',e=>{ sw={y:e.clientY,id:e.pointerId,ducked:false}; });
+canvas.addEventListener('pointermove',e=>{ if(!sw||sw.id!==e.pointerId) return; const dy=e.clientY-sw.y;
+  if(dy<-40){ doJump(); sw.y=e.clientY; } if(dy>40&&!sw.ducked){ sw.ducked=true; setDuck(true);} });
+for(const ev of ['pointerup','pointercancel']) canvas.addEventListener(ev,()=>{ if(sw&&sw.ducked) setDuck(false); sw=null; });
+
+function togglePause(){
+  if(mode!=='screen') return;
+  if(state==='playing'||state==='countdown'){ state='paused'; $('pause').classList.remove('hidden'); Audio.ctx&&Audio.ctx.suspend(); }
+  else if(state==='paused'){ resume(); }
+}
+function resume(){ $('pause').classList.add('hidden'); state = countT>0 ? 'countdown':'playing'; Audio.ctx&&Audio.ctx.resume(); clock.getDelta(); }
+let pausedFrom='playing';
+document.addEventListener('visibilitychange',()=>{ if(document.hidden && mode==='screen' && (state==='playing'||state==='countdown')) togglePause(); });
+
+$('viewSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return;
+  view=b.dataset.v; for(const x of $('viewSeg').children) x.classList.toggle('sel',x===b); checkXR(); });
+$('bPlay').addEventListener('click',startScreen);
+$('bXR').addEventListener('click',startXR);
+$('bAgain').addEventListener('click',()=>{ hideAll(); $('hud').classList.remove('hidden'); $('hudBtns').classList.remove('hidden');
+  $('touch').classList.toggle('hidden',!('ontouchstart' in window || navigator.maxTouchPoints>0)); Audio.startMusic(); startCountdown(); });
+function toMenu(){ hideAll(); state='menu'; Audio.stopMusic(); if(Audio.ctx) Audio.ctx.resume();
+  const st=$('cam').srcObject; if(st){ st.getTracks().forEach(t=>t.stop()); $('cam').srcObject=null; } $('cam').style.display='none';
+  view==='ar'? (scene.background=null):null; applyView(); for(const b of [...barsG.children]) barsG.remove(b);
+  $('bestMenu').textContent=best?`Record : ${best}`:''; $('menu').classList.remove('hidden'); }
+$('bMenu').addEventListener('click',toMenu); $('bQuit').addEventListener('click',()=>{ $('pause').classList.add('hidden'); toMenu(); });
+$('bResume').addEventListener('click',resume); $('bPause').addEventListener('click',togglePause);
+$('bMute2').addEventListener('click',()=>{ const on=!(Audio.musicOn||Audio.sfxOn); Audio.setMusic(on); Audio.setSfx(on);
+  $('optMusic').checked=on; $('optSfx').checked=on; $('bMute2').style.opacity=on?1:.4; });
+$('optMusic').addEventListener('change',e=>Audio.setMusic(e.target.checked));
+$('optSfx').addEventListener('change',e=>Audio.setSfx(e.target.checked));
+
+/* ================= BOUCLE ================= */
+const clock=new THREE.Clock();
+const tmpV=new THREE.Vector3(), tmpQ=new THREE.Quaternion();
+
+function spawnPattern(){
+  const allowLow=$('optLow').checked;
+  const pick=()=> (!allowLow||Math.random()<.55)?'high':'low';
+  const types=[pick()];
+  if(level>=3 && Math.random()<.3) types.push(allowLow ? (types[0]==='high'?'low':'high') : 'high'); // enchaînement
+  types.forEach((ty,i)=>{
+    const b=makeBar(ty);
+    const z0 = view==='ar' ? -22 : -70;
+    b.position.z = z0 - i*Math.max(5.5,speed*.6);
+    placeBarY(b);
+    barsG.add(b);
+  });
+}
+function placeBarY(b){
+  const ty=b.userData.type;
+  b.position.y = ty==='high' ? standH-.04 : .14;    // barre haute : juste au niveau des yeux / barre basse : aux chevilles
+  // poteaux jusqu'au sol
+  for(const s of [-1,1]){ const p=b.userData['post'+s]; const h=b.position.y; p.scale.y=Math.max(h,.01); p.position.y=-h/2; }
+}
+
+function tick(t,frame){
+  let dt=Math.min(clock.getDelta(),.05);
+  if(state==='paused') dt=0;
+
+  // ---- position de la tête ----
+  if(mode==='xr' && frame){
+    const ref=renderer.xr.getReferenceSpace(); const pose=frame.getViewerPose(ref);
+    if(pose){ const p=pose.transform.position, o=pose.transform.orientation;
+      tmpV.set(p.x,p.y,p.z); tmpQ.set(o.x,o.y,o.z,o.w);
+      if(state==='countdown'){ // aligne le couloir sur la direction du regard et calibre la taille
+        const f=new THREE.Vector3(0,0,-1).applyQuaternion(tmpQ);
+        world.rotation.set(0,Math.atan2(-f.x,-f.z),0); world.position.set(p.x,floorOffset,p.z);
+        world.updateMatrixWorld(true);
+      }
+      headLocal.copy(world.worldToLocal(tmpV.clone()));
+      flashSphere.position.copy(tmpV);
+    }
+  } else {
+    // physique saut/accroupi à l'écran
+    if(jumpY>0||jumpV>0){ jumpV-=18*dt; jumpY+=jumpV*dt; if(jumpY<=0){jumpY=0;jumpV=0;} }
+    duck += ((duckHeld&&jumpY<=0?1:0)-duck)*Math.min(1,dt*18);
+    const eye=standH+jumpY-duck*.62;
+    headLocal.set(0,eye,0);
+    camera.position.set((Math.random()-.5)*shake,eye+(Math.random()-.5)*shake,0);
+    camera.rotation.set(-.06,0,0);
+    shake*=Math.pow(.02,dt);
+    flashSphere.position.copy(camera.position);
+  }
+
+  // ---- compte à rebours ----
+  if(state==='countdown'){
+    countT-=dt;
+    if(mode==='xr'){ calib.push(headLocal.y); if(calib.length>90) calib.shift();
+      if(countT<1.2&&calib.length>10){ const s=[...calib].sort((a,b)=>a-b); standH=s[Math.floor(s.length/2)]; } }
+    const n=Math.ceil(countT);
+    if(n!==lastCount && n>0){ lastCount=n; Audio.play('beep'); showMsg(`${n}<small>${mode==='xr'?'Tiens-toi bien droit':'Prépare-toi'}</small>`,1); }
+    if(countT<=0){ state='playing'; Audio.play('go'); showMsg('GO !',.7);
+      if(mode==='xr'){ hud3d.position.set(0,standH+.75,-3.2); } }
+    if(mode==='xr') hud3d.position.set(0,(standH||1.6)+.4,-2.6);
+  }
+
+  // ---- jeu ----
+  if(state==='playing'){
+    elapsed+=dt;
+    speed=Math.min(24,9+elapsed*.18);
+    Audio.intensity = level>=5?2:(level>=2?1:0);
+    spawnT-=dt;
+    if(spawnT<=0){ spawnPattern(); spawnT=Math.max(.75,1.9-elapsed*.012)+Math.random()*.5; }
+  }
+  const move = (state==='playing'||state==='over') ? speed*dt*(state==='over'?.25:1) : 0;
+  for(const b of [...barsG.children]){
+    const prevZ=b.position.z; b.position.z+=move; const u=b.userData;
+    if(state==='playing' && !u.done && prevZ<headLocal.z && b.position.z>=headLocal.z){
+      u.done=true;
+      const rise=headLocal.y-standH;
+      const ok = u.type==='high' ? rise < -HIGH_CLEAR : rise > LOW_CLEAR;
+      if(ok){ combo++; passed++; score+=10*(1+Math.floor(combo/5)); Audio.play('whoosh'); if(combo%5===0) Audio.play('point');
+        if(passed%10===0){ level++; Audio.play('level'); showMsg(`Niveau ${level}`,1.2); } }
+      else { lives--; combo=0; u.hit=true; u.core.material.color.set(0xff1e3c); u.glow.material.color.set(0xff1e3c);
+        Audio.play('hit'); flashT=.45; shake=.25; if(navigator.vibrate) try{navigator.vibrate(200);}catch(e){}
+        if(xrSession) for(const src of xrSession.inputSources){ const h=src.gamepad&&src.gamepad.hapticActuators&&src.gamepad.hapticActuators[0]; if(h&&h.pulse) h.pulse(1,250); }
+        showMsg(u.type==='high'?'Baisse-toi !':'Saute !',.8);
+        if(lives<=0) gameOver(); }
+      updateHud();
+    }
+    if(u.done){ u.fade+=dt*2; u.glow.material.opacity=Math.max(0,.45-u.fade*.3); }
+    if(b.position.z>4) barsG.remove(b);
+  }
+  // défilement du décor
+  if(decor.visible){ const m=move||(state==='menu'?6*dt:0);
+    grid.position.z=(grid.position.z+m)%4;
+    for(const p of pillars){ p.position.z+=m; if(p.position.z>4) p.position.z-=14*8; } }
+
+  // flash rouge
+  if(flashT>0){ flashT-=dt; }
+  $('flash').style.opacity = mode==='screen' && flashT>0 ? 1 : 0;
+  flashSphere.material.opacity = mode==='xr' && flashT>0 ? flashT : 0;
+
+  if(msgTimer>0){ msgTimer-=dt; if(msgTimer<=0){ $('msg').style.opacity=0; if(mode==='xr'&&state!=='over') drawHud3d('',''); } }
+
+  if(state==='menu'){ camera.position.set(0,1.6,0); camera.rotation.set(-.06,Math.sin(t/4000)*.08,0); }
+  renderer.render(scene,camera);
+}
+
+function gameOver(){
+  state='over'; Audio.play('over');
+  const rec=score>best; if(rec){ best=score; try{localStorage.setItem('neonLimboBest',best);}catch(e){} }
+  setTimeout(()=>Audio.stopMusic(),600);
+  if(mode==='xr'){ setTimeout(()=>{ msgTimer=0; drawHud3d(rec?'RECORD !':'FIN',`Score ${score} · Niveau ${level}\nGâchette pour rejouer`); },400); return; }
+  setTimeout(()=>{ hideAll(); $('finalScore').textContent=score;
+    $('finalInfo').textContent = (rec?'Nouveau record ! ':`Record : ${best} · `)+`Niveau ${level} · ${passed} barres esquivées`;
+    $('over').classList.remove('hidden'); },900);
+}
+
+applyView(); checkXR(); updateHud();
+renderer.setAnimationLoop(tick);
+}
+</script>
+</body>
+</html>
