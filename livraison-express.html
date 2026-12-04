@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Plan 3D – Le restaurant du train</title>
+<title>Restaurant</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#14161c;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#f3efe8;-webkit-user-select:none;user-select:none}
 #c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
@@ -51,6 +51,9 @@ body.game #ind{display:block}
 #ov button.mode{background:#ffffff14;border:1px solid #ffffff22}
 #ov button.mode.cur{background:#e9b872;color:#1b1a17}
 #ov button.hide{display:none}
+body.vr #hud,body.vr #ind,body.vr #toast,body.vr #play,body.vr .joy{display:none!important}
+#ov button.half{flex:1 1 45%;padding:10px 6px;font-size:14px}
+#ov button.off{opacity:.35}
 #ov p.lbl{margin:14px 0 -8px;font-weight:700;font-size:13px;opacity:.75}
 #ov .card{max-height:92vh;overflow:auto}
 .pill.money.duo{background:#14161cd9;color:#fff}
@@ -72,8 +75,8 @@ body.duo #kitchen{bottom:auto;top:calc(env(safe-area-inset-top) + 56px)}
 <body>
 <canvas id="c"></canvas>
 <header>
-  <h1>Plan 3D — le restaurant du train</h1>
-  <p>Reconstitué d'après tes 4 photos · proportions approximatives</p>
+  <h1>Restaurant</h1>
+  <p>Plan 3D et jeu du serveur · sur écran ou en casque VR</p>
 </header>
 <button id="play">▶&nbsp; JOUER · Mode serveur 🍽️</button>
 <div id="hint">Glisse pour tourner · pince pour zoomer · 2 doigts pour déplacer</div>
@@ -102,6 +105,7 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.05;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.xr.enabled=true;
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x14161c);
 scene.fog=new THREE.Fog(0x14161c,45,90);
@@ -381,7 +385,7 @@ function goTo(name,instant){current=name;const v=getView(name);
   if(v.mode==='look')ctl.mode='look';}
 document.querySelectorAll('nav button[data-v]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('nav button[data-v]').forEach(x=>x.classList.toggle('on',x===b));goTo(b.dataset.v);}));
 
-function resize(){const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+function resize(){if(renderer.xr.isPresenting)return;const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
 window.addEventListener('resize',()=>{resize();if(!ctl.anim&&current==='plan')goTo('plan',true);});
 resize();goTo('3d',true);
 
@@ -457,7 +461,7 @@ function drawRing(r){const {g,t}=r.ring.userData;g.clearRect(0,0,128,128);const 
   g.fillStyle='#fff';g.font='bold 38px -apple-system,Roboto,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(r.num,64,67);t.needsUpdate=true;}
 const floats=[];
 function floatText(txt,x,y,z,bg,fg){const s=mkSprite(420,96,.42);bubble(s,txt,bg,fg);s.position.set(x,y,z);floats.push({s,t:0});}
-let toastT=0;function toast(m){const e=$('toast');e.textContent=m;e.style.opacity=1;toastT=2.2;}
+let toastT=0;function toast(m){GAME.toastMsg=m;const e=$('toast');e.textContent=m;e.style.opacity=1;toastT=2.2;}
 
 
 /* --- initialisation des tables --- */
@@ -611,8 +615,10 @@ function best(lv){try{return +localStorage.getItem('restoTrainBest_'+(lv||GAME.l
 function setBest(v){try{localStorage.setItem('restoTrainBest_'+GAME.level+'_'+GAME.size,v);}catch(_){}}
 function overlay(html,btns){$('ovCard').innerHTML=html+'<div class="row">'+btns.map((b,i)=>(b.br?'</div><div class="row">':'')+`<button data-i="${i}" class="${b.main?'main':''} ${b.cls||''}">${b.t}</button>`).join('')+'</div>';
   $('ovCard').querySelectorAll('button').forEach(el=>el.addEventListener('click',()=>btns[+el.dataset.i].f()));$('ov').classList.add('show');}
-const levelBtns=()=>Object.keys(DIFF).map((k,i)=>({br:i===0,t:`${DIFF[k].n}<small>${DIFF[k].d}${GAME.mode==='solo'?`<br>record : ${best(k)} €`:''}</small>`,cls:'lvl third'+(k===GAME.level?' cur':''),f:()=>beginService(k)}));
-const modeBtns=()=>Object.keys(MODES).map(k=>({t:MODES[k],cls:'mode third'+(k===GAME.mode?' cur':''),f:()=>{GAME.mode=k;openGame();}}));
+const levelBtns=()=>Object.keys(DIFF).map((k,i)=>({br:i===0,t:`${DIFF[k].n}<small>${DIFF[k].d}${GAME.mode==='solo'?`<br>record : ${best(k)} €`:''}</small>`,cls:'lvl third'+(k===GAME.level?' cur':''),f:()=>startGame(k)}));
+const modeBtns=()=>Object.keys(MODES).map(k=>({t:MODES[k],cls:'mode third'+(k===GAME.mode?' cur':''),f:()=>{GAME.mode=k;if(k==='duo')GAME.display='ecran';openGame();}}));
+const displayBtns=()=>[{t:'📱 Écran<small>téléphone, tablette, PC</small>',cls:'mode half'+(GAME.display==='ecran'?' cur':''),f:()=>{GAME.display='ecran';openGame();}},
+  {t:`🥽 Casque VR<small>${GAME.mode==='duo'?'pas en mode 2 joueurs':GAME.vrOK?'Meta Quest détecté ✓':'dans le navigateur du Quest'}</small>`,cls:'mode half'+(GAME.display==='vr'?' cur':'')+(GAME.mode==='duo'?' off':''),f:()=>{if(GAME.mode==='duo')return;GAME.display='vr';openGame();}}];
 function setupWaiters(){const m=GAME.mode;WAITERS[0].active=true;WAITERS[1].active=m!=='solo';WAITERS[1].ai=m==='ordi';WAITERS[1].setCol(m==='ordi'?2:1);WAITERS[0].setCol(0);
   WAITERS[0].pos.set(-3,0,1.9);WAITERS[1].pos.set(2,0,1.9);WAITERS[0].ang=WAITERS[1].ang=Math.PI;
   for(const w of WAITERS){w.g.visible=w.active;w.path=[];w.carry=[];w.money=w.tips=w.served=0;w.tk='';w.think=0;w.spr.visible=false;w.tag.visible=false;
@@ -638,48 +644,112 @@ const nPlay=k=>{const Z=ZONES[k];return TABLES.filter(r=>r.x>Z.a&&r.x<Z.b).lengt
 const sizeBtns=()=>Object.keys(ZONES).map(k=>({t:`${ZONES[k].n}<small>${ZONES[k].d} · ${nPlay(k)} tables</small>`,cls:'mode third'+(k===GAME.size?' cur':''),f:()=>{GAME.size=k;openGame();}}));
 function btnRow(btns){const row=document.createElement('div');row.className='row';btns.forEach(b=>{const el=document.createElement('button');el.className=b.cls||'';el.innerHTML=b.t;el.addEventListener('click',b.f);row.appendChild(el);});return row;}
 function openGame(){initGame();audioInit();GAME.on=true;GAME.running=false;document.body.classList.add('game');resetService();setupWaiters();applyZone();GAME.camInit=true;hud();
-  const how=GAME.mode==='duo'?`<li><b style="color:#e9b872">🟡 J1</b> : joystick gauche (ou ZQSD) · <b style="color:#38bdf8">🔵 J2</b> : joystick droit (ou flèches). Téléphone à l'horizontale.</li>`
+  const how=GAME.display==='vr'&&GAME.mode!=='duo'?`<li>🥽 <b>Stick gauche</b> : avancer · <b>stick droit</b> : tourner. Ta tablette de commandes est dans ta <b>main gauche</b>, ton plateau dans la droite. Tu peux aussi marcher pour de vrai.</li>`:GAME.mode==='duo'?`<li><b style="color:#e9b872">🟡 J1</b> : joystick gauche (ou ZQSD) · <b style="color:#38bdf8">🔵 J2</b> : joystick droit (ou flèches). Téléphone à l'horizontale.</li>`
     :`<li><b>Touche le sol</b> pour déplacer le serveur (ou flèches / ZQSD).</li>`;
   const goal=GAME.mode==='solo'?'<li>But : gagner le plus d\'argent possible en 3 minutes.</li>':`<li>Chacun garde son argent : <b>celui qui a le plus d'argent à la fin gagne</b>. Celui qui dépose la commande encaisse.</li>`;
   const card=$('ovCard');card.innerHTML=`<h2>🍽️ Mode serveur</h2><p class="lbl">1. Mode de jeu</p>`;card.appendChild(btnRow(modeBtns()));
   card.insertAdjacentHTML('beforeend','<p class="lbl">2. Taille de la salle</p>');card.appendChild(btnRow(sizeBtns()));
+  card.insertAdjacentHTML('beforeend','<p class="lbl">3. Affichage</p>');card.appendChild(btnRow(displayBtns()));
   card.insertAdjacentHTML('beforeend',`<ul>${how}<li>Une <b style="color:#4ade80">table verte</b> veut commander : va la voir. Elle passe en <b style="color:#a78bfa">violet</b> tant qu'elle attend d'être servie.</li>
    <li>La commande arrive <b>au bar</b> : va la chercher (2 max), puis dépose-la à la table entourée de ta couleur.</li>
    <li>Le chrono au-dessus de la table montre le temps restant. Sers vite pour les <b>pourboires</b> !</li>${goal}</ul>
-   <div class="menu">${MENU.map(m=>`<span>${m.e} ${m.p} €</span>`).join('')}</div><p class="lbl">3. Niveau — touche pour commencer</p>`);
+   <div class="menu">${MENU.map(m=>`<span>${m.e} ${m.p} €</span>`).join('')}</div><p class="lbl">4. Niveau — touche pour commencer</p>`);
   card.appendChild(btnRow(levelBtns()));card.appendChild(btnRow([{t:'Retour',cls:'full',f:quitGame}]));$('ov').classList.add('show');}
 function resetService(){for(const r of TABLES){if(r.cust.length)clearTable(r);r.cool=0;r.state='free';r.hl.visible=false;r.ring.visible=false;r.top.material.color.setHex(BEIGE);r.top.material.emissive.setHex(0);}
   for(const o of GAME.orders)removeTray(o);GAME.orders=[];for(const w of WAITERS){w.carry=[];w.path=[];w.money=w.tips=w.served=0;drawCarry(w);}floats.splice(0).forEach(f=>killSprite(f.s));
   Object.assign(GAME,{tips:0,served:0,lost:0,time:GAME.dur,spawnT:1.2,lastSec:99});}
-function beginService(lv){if(lv)GAME.level=lv;$('ov').classList.remove('show');resetService();setupWaiters();GAME.running=true;spawn();if(GAME.mode!=='solo')spawn();
+function beginService(lv){if(lv)GAME.level=lv;$('ov').classList.remove('show');resetService();setupWaiters();GAME.finished=false;if(GAME.xr){waiter.g.visible=false;GAME.vrPlace=3;endPanel.visible=false;}GAME.running=true;spawn();if(GAME.mode!=='solo')spawn();
   audioInit();musicStart();play('start');toast(`${MODES[GAME.mode]} · ${ZONES[GAME.size].n} · ${LV().n} — c'est parti !`);}
-function endGame(){GAME.running=false;for(const w of WAITERS)w.path=[];musicStop();play('end');
+function endGame(){GAME.running=false;GAME.finished=true;for(const w of WAITERS)w.path=[];musicStop();play('end');
+  if(GAME.mode==='solo'){const b=best();GAME.rec=waiter.money>b;GAME.prevBest=b;if(GAME.rec)setBest(waiter.money);}
+  showResults();}
+function showResults(){const lostTxt=`✅ ${GAME.served} tables servies · 😠 ${GAME.lost} parties sans payer`;
   const again=[{t:'Rejouer',main:true,cls:'full',f:()=>beginService()},{t:'Changer de mode',f:openGame},{t:'Quitter',f:quitGame}];
-  const lostTxt=`✅ ${GAME.served} tables servies · 😠 ${GAME.lost} parties sans payer`;
-  if(GAME.mode==='solo'){const w=waiter,b=best(),rec=w.money>b;if(rec)setBest(w.money);
+  const tag=`${MODES[GAME.mode]} · ${ZONES[GAME.size].n} · ${LV().n}`;
+  if(GAME.mode==='solo'){const w=waiter;
+    if(GAME.xr){showVRResults('Service terminé !',[`${w.money} €`,`dont ${w.tips} € de pourboires`,`✅ ${GAME.served} servies · 😠 ${GAME.lost} parties`,GAME.rec?'🏆 Nouveau record !':`Record : ${Math.max(GAME.prevBest,w.money)} €`]);return;}
     overlay(`<h2>Service terminé ! <small style="opacity:.6;font-size:14px">${ZONES[GAME.size].n} · ${LV().n}</small></h2><div class="big">${w.money} €</div><p>dont <b>${w.tips} €</b> de pourboires<br>${lostTxt}</p>
-     <p>${rec?'🏆 <b>Nouveau record !</b>':`Meilleur score : <b>${Math.max(b,w.money)} €</b>`}</p>`,again);return;}
+     <p>${GAME.rec?'🏆 <b>Nouveau record !</b>':`Meilleur score : <b>${Math.max(GAME.prevBest,w.money)} €</b>`}</p>`,again);return;}
   const [a,b]=WAITERS;const win=a.money===b.money?null:(a.money>b.money?a:b);
   const title=!win?'🤝 Égalité !':(win.ai?'🤖 L\'ordi a gagné !':`🏆 ${win.col.ic} ${win.col.n} a gagné !`);
+  if(GAME.xr){showVRResults(title,[tag,`${a.col.ic} ${a.col.n} : ${a.money} €`,`${b.col.ic} ${b.col.n} : ${b.money} €`,`✅ ${GAME.served} servies · 😠 ${GAME.lost} parties`]);return;}
   const line=w=>`<p style="font-size:18px;margin:6px 0"><b style="color:${w.col.css}">${w.col.ic} ${w.col.n}</b> : <b>${w.money} €</b> <small style="opacity:.7">(${w.served} tables, ${w.tips} € de pourboires)</small></p>`;
-  overlay(`<h2>${title}</h2><p style="opacity:.6;font-size:13px;margin:0 0 8px">${MODES[GAME.mode]} · ${ZONES[GAME.size].n} · ${LV().n}</p>${line(a)}${line(b)}<p>${lostTxt}</p>`,again);}
-function quitGame(){$('ov').classList.remove('show');resetService();musicStop();clearZone();for(const r of TABLES){r.top.material.color.setHex(r.base);}
+  overlay(`<h2>${title}</h2><p style="opacity:.6;font-size:13px;margin:0 0 8px">${tag}</p>${line(a)}${line(b)}<p>${lostTxt}</p>`,again);}
+function quitGame(){if(GAME.xr){GAME.on=false;const s=renderer.xr.getSession();if(s)s.end();}$('ov').classList.remove('show');resetService();musicStop();clearZone();for(const r of TABLES){r.top.material.color.setHex(r.base);}
   GAME.on=false;GAME.running=false;for(const w of WAITERS){w.g.visible=false;w.spr.visible=false;w.tag.visible=false;}marker.material.opacity=0;indicators([]);document.body.classList.remove('game','duo');
   ctl.mode='orbit';ctl.target.copy(waiter.pos);document.querySelectorAll('nav button[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v==='3d'));goTo('3d');}
 
 $('play').addEventListener('click',openGame);
 $('quit').addEventListener('click',()=>{if(GAME.running){GAME.running=false;overlay('<h2>Quitter le service ?</h2><p>La partie en cours sera perdue.</p>',[{t:'Continuer',main:true,f:()=>{$('ov').classList.remove('show');GAME.running=true;}},{t:'Quitter',f:quitGame}]);}else quitGame();});
 
+/* --- Réalité virtuelle (WebXR · Meta Quest) --- */
+GAME.display='ecran';GAME.vrOK=false;GAME.xr=false;GAME.vrPlace=0;GAME.turnLatch=false;GAME.finished=false;
+if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-vr').then(v=>{GAME.vrOK=!!v;}).catch(()=>{});
+const rig=new THREE.Group();scene.add(rig);
+const headW=new THREE.Vector3(),gripW=new THREE.Vector3();
+const headPos=()=>headW.setFromMatrixPosition(camera.matrixWorld);
+const F2='-apple-system,"Segoe UI",Roboto,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+// tablette de commandes (main gauche)
+const tabCv=document.createElement('canvas');tabCv.width=512;tabCv.height=400;const tabG=tabCv.getContext('2d');const tabTex=new THREE.CanvasTexture(tabCv);tabTex.encoding=THREE.sRGBEncoding;
+const tablet=new THREE.Group();
+{const back=new THREE.Mesh(new THREE.BoxGeometry(.27,.21,.012),mat(0x111215));tablet.add(back);const scr=new THREE.Mesh(new THREE.PlaneGeometry(.256,.2),new THREE.MeshBasicMaterial({map:tabTex}));scr.position.z=.007;tablet.add(scr);}
+tablet.position.set(0,.1,-.05);tablet.rotation.x=-Math.PI/4;
+// plateau (main droite)
+const trayR=new THREE.Group();{const t=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.015,24),M.steel);t.position.set(0,.03,-.06);trayR.add(t);const h=new THREE.Mesh(new THREE.BoxGeometry(.04,.04,.12),mat(0x222222));trayR.add(h);}
+let rightGrip=null;
+[0,1].forEach(i=>{const c=renderer.xr.getController(i),g=renderer.xr.getControllerGrip(i);rig.add(c);rig.add(g);
+  c.addEventListener('connected',e=>{const h=e.data&&e.data.handedness;if(h==='left'){g.add(tablet);}else if(h==='right'){g.add(trayR);rightGrip=g;}});
+  c.addEventListener('selectstart',()=>{if(GAME.xr&&GAME.on&&!GAME.running&&GAME.finished)beginService();});
+  c.addEventListener('squeezestart',()=>{if(GAME.xr&&!GAME.running){const s=renderer.xr.getSession();if(s)s.end();}});});
+function drawTablet(){const g=tabG,W=512,Hh=400;g.fillStyle='#14161c';g.fillRect(0,0,W,Hh);g.textBaseline='top';g.textAlign='left';
+  const t=Math.ceil(GAME.time);g.font=`bold 50px ${F2}`;g.fillStyle='#e9b872';
+  g.fillText(multi()?ACT().map(w=>`${w.col.ic}${w.money}€`).join('  '):`${waiter.money} €`,18,14);
+  g.textAlign='right';g.fillStyle=t<=20?'#f87171':'#fff';g.font=`bold 38px ${F2}`;g.fillText(`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`,W-18,20);g.textAlign='left';
+  g.font=`26px ${F2}`;g.fillStyle='#bbb';g.fillText(`✅ ${GAME.served}   😠 ${GAME.lost}   ${ZONES[GAME.size].n}`,18,76);
+  let y=118;g.font=`bold 28px ${F2}`;
+  if(waiter.carry.length){g.fillStyle='#e9b872';g.fillText('Plateau : '+waiter.carry.map(o=>`T${o.rec.num} ${icons(o.items)}`).join('  '),18,y);y+=42;}
+  g.font=`26px ${F2}`;
+  for(const o of GAME.orders.slice(0,5)){g.fillStyle=o.state==='ready'?'#fb923c':o.state==='carried'?'#e9b872':'#9ca3af';
+    g.fillText(`T${o.rec.num} ${icons(o.items)}  ${o.state==='cooking'?'⏳ '+Math.round(o.t/o.prep*100)+' %':o.state==='ready'?'✅ au bar':'🛎️ plateau'}`,18,y);y+=36;}
+  if(!GAME.orders.length&&!waiter.carry.length){g.fillStyle='#777';g.fillText('Stick gauche : avancer · Stick droit : tourner',18,y);}
+  if(toastT>0){g.fillStyle='#fde68a';g.font=`bold 24px ${F2}`;g.fillText(GAME.toastMsg||'',18,Hh-38);}
+  tabTex.needsUpdate=true;}
+// panneau de fin de partie
+const endCv=document.createElement('canvas');endCv.width=1024;endCv.height=640;const endTex=new THREE.CanvasTexture(endCv);endTex.encoding=THREE.sRGBEncoding;
+const endPanel=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1),new THREE.MeshBasicMaterial({map:endTex,transparent:true,depthTest:false}));endPanel.renderOrder=30;endPanel.visible=false;scene.add(endPanel);
+function showVRResults(title,lines){const g=endCv.getContext('2d');g.clearRect(0,0,1024,640);rr(g,8,8,1008,624,40);g.fillStyle='rgba(20,22,28,.94)';g.fill();g.strokeStyle='#e9b872';g.lineWidth=6;g.stroke();
+  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.font=`bold 70px ${F2}`;g.fillText(title,512,100);
+  g.font=`44px ${F2}`;lines.forEach((l,i)=>{g.fillStyle=i===0?'#e9b872':'#ddd';g.fillText(l,512,210+i*70);});
+  g.font=`bold 36px ${F2}`;g.fillStyle='#86efac';g.fillText('🎯 Gâchette : rejouer      ✋ Grip : quitter la VR',512,575);endTex.needsUpdate=true;
+  const H=headPos(),e=camera.matrixWorld.elements;let fx=-e[8],fz=-e[10];const l=Math.hypot(fx,fz)||1;fx/=l;fz/=l;
+  endPanel.position.set(H.x+fx*1.7,H.y,H.z+fz*1.7);endPanel.lookAt(H.x,H.y,H.z);endPanel.visible=true;}
+function vrInput(){const s=renderer.xr.getSession(),o={lx:0,ly:0,rx:0};if(!s)return o;
+  for(const src of s.inputSources){const gp=src.gamepad;if(!gp||!gp.axes)continue;const ax=gp.axes.length>=4?[gp.axes[2],gp.axes[3]]:[gp.axes[0]||0,gp.axes[1]||0];
+    if(src.handedness==='left'){o.lx=ax[0];o.ly=ax[1];}else if(src.handedness==='right'){o.rx=ax[0];}}return o;}
+function snapTurn(dir){const H1=headPos().clone();rig.rotation.y+=dir*Math.PI/6;rig.updateMatrixWorld(true);const H2=headPos();rig.position.x+=H1.x-H2.x;rig.position.z+=H1.z-H2.z;rig.updateMatrixWorld(true);}
+function startGame(lv){GAME.level=lv||GAME.level;if(GAME.display==='vr'&&GAME.mode!=='duo')enterVR();else beginService(lv);}
+function enterVR(){if(!navigator.xr||!navigator.xr.requestSession){vrHelp();return;}
+  navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']}).then(async s=>{renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);vrStarted(s);}).catch(e=>vrHelp(e));}
+function vrHelp(e){overlay(`<h2>🥽 La VR n'a pas pu démarrer</h2><p>Le mode casque fonctionne dans le <b>navigateur du Meta Quest</b>, sur la page ouverte directement (par exemple depuis ton GitHub Pages, en https).</p><p>Dans l'aperçu de Claude ou sur un téléphone, le casque n'est pas accessible.</p>${e&&e.message?`<p style="opacity:.5;font-size:12px">${e.message}</p>`:''}`,
+  [{t:'Jouer sur écran',main:true,f:()=>{GAME.display='ecran';beginService();}},{t:'Retour',f:openGame}]);}
+function vrStarted(s){GAME.xr=true;document.body.classList.add('vr');$('ov').classList.remove('show');
+  rig.position.set(0,0,0);rig.rotation.set(0,0,0);rig.add(camera);camera.position.set(0,0,0);camera.quaternion.set(0,0,0,1);
+  sun.castShadow=false;try{renderer.xr.setFoveation&&renderer.xr.setFoveation(1);}catch(_){}
+  waiter.spr.scale.set(.3*360/220,.3,1);s.addEventListener('end',vrEnded);beginService();}
+function vrEnded(){GAME.xr=false;document.body.classList.remove('vr');rig.remove(camera);camera.position.set(0,12,12);camera.quaternion.set(0,0,0,1);sun.castShadow=true;endPanel.visible=false;
+  waiter.spr.scale.set(.75*360/220,.75,1);GAME.camInit=true;
+  if(GAME.on){if(GAME.running)endGame();else if(GAME.finished)showResults();waiter.g.visible=true;}}
+
 /* --- boucle de jeu --- */
 const AI_SPD={facile:2.3,moyen:2.8,difficile:3.2};
-function moveWaiter(w,dt,kx,kz){let mx=0,mz=0;const sp=(w.ai?AI_SPD[GAME.level]:3.3)*dt;const kl=Math.hypot(kx,kz);
+function moveWaiter(w,dt,kx,kz){let mx=0,mz=0;const sp=(w.ai?AI_SPD[GAME.level]:(GAME.xr&&w===waiter?2.4:3.3))*dt;const kl=Math.hypot(kx,kz);
   if(kl>.15){w.path=[];const s=Math.min(1,kl);mx=kx/kl*s;mz=kz/kl*s;const nx=w.pos.x+mx*sp,nz=w.pos.z+mz*sp;if(freeAt(nx,w.pos.z))w.pos.x=nx;if(freeAt(w.pos.x,nz))w.pos.z=nz;}
   else{let rem=sp;while(rem>0&&w.path.length){const p=w.path[0];const dx=p.x-w.pos.x,dz=p.z-w.pos.z,d=Math.hypot(dx,dz);if(d<=rem){w.pos.x=p.x;w.pos.z=p.z;w.path.shift();rem-=d;mx=dx;mz=dz;}else{w.pos.x+=dx/d*rem;w.pos.z+=dz/d*rem;mx=dx;mz=dz;rem=0;}}}
   return mx||mz?[mx,mz]:null;}
 function animWaiter(w,dt,mv){if(mv){const ta=Math.atan2(mv[0],mv[1]);let da=ta-w.ang;da=Math.atan2(Math.sin(da),Math.cos(da));w.ang+=da*Math.min(1,dt*14);w.walk+=dt*11;}
   const sw=mv?Math.sin(w.walk)*.5:0;w.leg1.rotation.x=sw;w['leg-1'].rotation.x=-sw;
   w.g.position.set(w.pos.x,mv?Math.abs(Math.sin(w.walk))*.04:0,w.pos.z);w.g.rotation.y=w.ang;
-  w.spr.position.set(w.pos.x,2.3,w.pos.z);w.tag.position.set(w.pos.x,1.85,w.pos.z);w.tag.visible=w.active&&multi()&&!w.carry.length;}
+  if(GAME.xr&&w===waiter){if(rightGrip){gripW.setFromMatrixPosition(rightGrip.matrixWorld);w.spr.position.set(gripW.x,gripW.y+.22,gripW.z);}}else w.spr.position.set(w.pos.x,2.3,w.pos.z);w.tag.position.set(w.pos.x,1.85,w.pos.z);w.tag.visible=w.active&&multi()&&!w.carry.length;}
 function aiThink(w){const human=waiter;let tgt=null,bestS=-1e9;
   if(w.carry.length){const o=w.carry.slice().sort((a,b)=>a.rec.timer-b.rec.timer)[0];tgt={x:o.rec.x,z:o.rec.z,k:'t'+o.rec.num};}
   else{for(const r of TABLES){if(r.state!=='calling')continue;const dA=Math.hypot(r.x-w.pos.x,r.z-w.pos.z),dH=Math.hypot(r.x-human.pos.x,r.z-human.pos.z);let s=-dA-r.timer*.25;if(dH<1.5||dH<dA*.5)s-=8;if(s>bestS){bestS=s;tgt={x:r.x,z:r.z,k:'c'+r.num};}}
@@ -694,11 +764,15 @@ function updateGame(dt,now){
   const run=GAME.running,k=GAME.keys,duo=GAME.mode==='duo';
   // déplacements
   for(const w of WAITERS){if(!w.active)continue;let kx=0,kz=0;
-    if(run){if(w===waiter){kx=(k.d?1:0)-(k.q||k.a?1:0);kz=(k.s?1:0)-(k.z||k.w?1:0);if(!duo){kx+=(k.arrowright?1:0)-(k.arrowleft?1:0);kz+=(k.arrowdown?1:0)-(k.arrowup?1:0);}}
+    let hx=0,hz=0;const vrMe=GAME.xr&&w===waiter;
+    if(vrMe){const Hh=headPos();if(GAME.vrPlace>0){GAME.vrPlace--;if(GAME.vrPlace===0){rig.position.x+=-3-Hh.x;rig.position.z+=1.9-Hh.z;rig.updateMatrixWorld(true);headPos();}}hx=headW.x;hz=headW.z;w.pos.x=hx;w.pos.z=hz;}
+    if(run&&vrMe){const o=vrInput(),e=camera.matrixWorld.elements;let fx=-e[8],fz=-e[10];const l=Math.hypot(fx,fz)||1;fx/=l;fz/=l;kx=-fz*o.lx+fx*(-o.ly);kz=fx*o.lx+fz*(-o.ly);
+      if(Math.abs(o.rx)>.7&&!GAME.turnLatch){GAME.turnLatch=true;snapTurn(o.rx>0?-1:1);hx=headW.x;hz=headW.z;w.pos.x=hx;w.pos.z=hz;}if(Math.abs(o.rx)<.3)GAME.turnLatch=false;}
+    else if(run){if(w===waiter){kx=(k.d?1:0)-(k.q||k.a?1:0);kz=(k.s?1:0)-(k.z||k.w?1:0);if(!duo){kx+=(k.arrowright?1:0)-(k.arrowleft?1:0);kz+=(k.arrowdown?1:0)-(k.arrowup?1:0);}}
       else if(!w.ai){kx=(k.arrowright?1:0)-(k.arrowleft?1:0);kz=(k.arrowdown?1:0)-(k.arrowup?1:0);}
       if(duo&&!w.ai){kx+=w.joy.x;kz+=w.joy.y;}
       if(w.ai){w.think-=dt;if(w.think<=0){w.think=.35+Math.random()*.4;aiThink(w);}}}
-    const mv=run?moveWaiter(w,dt,kx,kz):null;animWaiter(w,dt,mv);
+    const mv=run?moveWaiter(w,dt,kx,kz):null;if(vrMe){rig.position.x+=w.pos.x-hx;rig.position.z+=w.pos.z-hz;}animWaiter(w,dt,mv);if(vrMe)w.g.visible=false;
     if(run&&mv&&!w.ai){w.stepT-=dt;if(w.stepT<=0){play('step');w.stepT=.3;}}}
   if(run&&Math.random()<dt*.35)play('clink');
   if(run){const sec=Math.ceil(GAME.time);if(sec<=10&&sec!==GAME.lastSec){GAME.lastSec=sec;play('tick');}}
@@ -727,19 +801,20 @@ function updateGame(dt,now){
   for(const r of TABLES){const w=ws.find(w=>w.carry.some(o=>o.rec===r));r.hl.visible=!!w;if(w)r.hl.material.color.setHex(w.col.hex);}
   for(let i=floats.length-1;i>=0;i--){const f=floats[i];f.t+=dt;f.s.position.y+=dt*.7;f.s.material.opacity=Math.max(0,1-Math.max(0,f.t-.8)/.7);if(f.t>1.5){killSprite(f.s);floats.splice(i,1);}}
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0;}
+  if(!GAME.xr){
   // caméra : suit J1 (ou les deux joueurs en mode 2 joueurs)
   let fx=waiter.pos.x,fz=waiter.pos.z,kz=(camera.aspect<1?1.5:1)*GAME.zoom;
   if(duo&&WAITERS[1].active){const b=WAITERS[1].pos;fx=(fx+b.x)/2;fz=(fz+b.z)/2;kz*=clamp(.85+Math.hypot(waiter.pos.x-b.x,waiter.pos.z-b.z)/(camera.aspect<1?7:11),1,2.3);}
   const want=V(fx,9.5*kz,fz+7*kz);
   if(GAME.camInit){camera.position.copy(want);GAME.camInit=false;camera.fov=50;camera.updateProjectionMatrix();}else camera.position.lerp(want,1-Math.exp(-dt*5));
-  camera.lookAt(fx,.4,fz-.6);
+  camera.lookAt(fx,.4,fz-.6);}
   // indicateurs hors écran
   const list=[];if(run){for(const r of TABLES){if(r.state==='calling')list.push({x:r.x,z:r.z,txt:'T'+r.num,col:'#16a34a'});}
     for(const w of ws){if(w.ai)continue;for(const o of w.carry)list.push({x:o.rec.x,z:o.rec.z,txt:'T'+o.rec.num,col:w.col.css});}
     if(ws.some(w=>!w.ai&&w.carry.length<2)&&GAME.orders.some(o=>o.state==='ready'))list.push({x:.5,z:-4.4,txt:'BAR',col:'#ea580c'});
     if(GAME.mode==='ordi')list.push({x:WAITERS[1].pos.x,z:WAITERS[1].pos.z,txt:'🤖',col:'#7c3aed'});}
-  indicators(list);
-  GAME.hudT-=dt;if(GAME.hudT<=0){GAME.hudT=.2;hud();}}
+  indicators(GAME.xr?[]:list);
+  GAME.hudT-=dt;if(GAME.hudT<=0){GAME.hudT=.2;hud();if(GAME.xr)drawTablet();}}
 const tmp=new THREE.Vector3();let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;
   if(GAME.on){updateGame(dt,now);}
@@ -747,11 +822,12 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;
     camera.position.lerpVectors(a.fp,a.tp,e);tmp.lerpVectors(a.fl,a.tl,e);camera.lookAt(tmp);camera.fov=a.f0+(a.f1-a.f0)*e;camera.updateProjectionMatrix();
     if(a.t>=1){finish(a.v);ctl.anim=null;}}
   else applyCam();
-  for(const w of cut){w.g.visible=tmp.copy(camera.position).sub(w.p).dot(w.n)<.3;}
-  ceil.visible=camera.position.y<H-.05;
+  const camP=renderer.xr.isPresenting?headPos():camera.position;
+  for(const w of cut){w.g.visible=tmp.copy(camP).sub(w.p).dot(w.n)<.3;}
+  ceil.visible=camP.y<H-.05;
   const lv=showLabels&&ctl.mode!=='look'&&!GAME.on;for(const s of labels)s.visible=lv;
-  renderer.render(scene,camera);requestAnimationFrame(frame);}
-requestAnimationFrame(frame);
+  renderer.render(scene,camera);}
+renderer.setAnimationLoop(frame);
 setTimeout(hideHint,6000);
 })();
 </script>
