@@ -57,6 +57,7 @@ footer button.on{transform:translateY(3px);box-shadow:0 1px 0 #6d4f1c}
       <button id="tMus" aria-pressed="true" title="Musique">♫</button>
       <button id="tSfx" aria-pressed="true" title="Bruitages">FX</button>
       <button id="tPause" title="Pause (P)">II</button>
+      <button id="tVR" title="Jouer en casque VR">VR</button>
     </div>
   </div>
   <footer>
@@ -310,6 +311,7 @@ let dmdTex=null,lastDmd='';
 function dmdPaint(){dctx.drawImage(dmdBg,0,0);for(let i=0;i<dbuf.length;i++){const b=dbuf[i];if(b)dctx.drawImage(dots[b],(i%DW)*8,(i/DW|0)*8)}if(dmdTex)dmdTex.needsUpdate=true}
 
 /* ---------- Scène 3D ---------- */
+let rig,xrCtrls=[],vrPanel,vrPC,vrPT,xrSess=null,recenterT=0;const xrPrev={left:{},right:{}};
 let renderer,scene,camera,M={},ballMeshes=[],flipMeshes=[],bumperParts=[],slingMats=[],lampObjs=[],chevrons=[],plunger,saucerRim,eyeGlow,giLights=[],dropMeshes=[],standMeshes=[],flashers=[],buttons=[];
 const camTgt={x:0,z:0},camBase={x:0,y:0,z:0,tx:0,tz:0};
 const V3=(x,y,h)=>new THREE.Vector3(x-300,h,y-550);
@@ -444,6 +446,12 @@ function build3D(){
  renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
  scene=new T.Scene();scene.background=new T.Color(0x050206);
  camera=new T.PerspectiveCamera(40,1,10,9000);
+ renderer.xr.enabled=true;
+ rig=new T.Group();rig.add(camera);scene.add(rig);
+ for(let i=0;i<2;i++){const c=renderer.xr.getController(i);const body=new T.Mesh(new T.CylinderGeometry(.016,.022,.12,16),new T.MeshStandardMaterial({color:0x1a171c,roughness:.4}));body.rotation.x=Math.PI/2;body.position.z=.03;c.add(body);
+  const ring=new T.Mesh(new T.TorusGeometry(.03,.005,8,24),new T.MeshStandardMaterial({color:0xd9a84a,metalness:1,roughness:.3}));ring.position.z=-.04;c.add(ring);c.visible=false;rig.add(c);xrCtrls.push(c)}
+ vrPC=document.createElement('canvas');vrPC.width=1024;vrPC.height=640;vrPT=new T.CanvasTexture(vrPC);vrPT.encoding=T.sRGBEncoding;
+ vrPanel=new T.Mesh(new T.PlaneGeometry(720,450),new T.MeshBasicMaterial({map:vrPT,toneMapped:false,depthTest:false,transparent:true}));vrPanel.renderOrder=20;vrPanel.position.set(0,560,260);vrPanel.rotation.x=-.3;vrPanel.visible=false;scene.add(vrPanel);
  GLOW=glowTex();CHEV=chevTex();
  const ec=document.createElement('canvas');ec.width=512;ec.height=256;const eg=ec.getContext('2d');const egr=eg.createLinearGradient(0,0,0,256);egr.addColorStop(0,'#3a2a3a');egr.addColorStop(.45,'#5a2030');egr.addColorStop(.55,'#1a0a08');egr.addColorStop(1,'#050303');eg.fillStyle=egr;eg.fillRect(0,0,512,256);
  eg.fillStyle='#ffe2b0';for(let i=0;i<8;i++)eg.fillRect(10+i*64,60,26,8);eg.fillStyle='#ff6a3c';eg.fillRect(0,112,512,5);
@@ -476,8 +484,8 @@ function build3D(){
  box(8,4,1236,-302,86,0,M.gold);box(8,4,1236,302,86,0,M.gold);box(700,12,44,0,92,600,M.rail);
  const apC=document.createElement('canvas');apC.width=1024;apC.height=120;drawApron(apC);M.apC=apC;M.apT=canvasTex(apC);
  box(525,14,62,-17.5,7,524,[M.cream,M.cream,mat({map:M.apT,roughness:.4}),M.cream,M.cream,M.cream]);
- for(const x of[-322,322])for(const z of[-575,575]){const leg=new T.Mesh(new T.CylinderGeometry(11,9,420,16),M.rail);leg.position.set(x,-510,z);scene.add(leg);const foot=new T.Mesh(new T.CylinderGeometry(20,20,8,16),M.dark);foot.position.set(x,-718,z);scene.add(foot)}
- const floor=new T.Mesh(new T.CircleGeometry(1500,48),mat({color:0x0c080a,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.y=-722;scene.add(floor);
+ for(const x of[-322,322])for(const z of[-575,575]){const leg=new T.Mesh(new T.CylinderGeometry(11,9,600,16),M.rail);leg.position.set(x,-600,z);scene.add(leg);const foot=new T.Mesh(new T.CylinderGeometry(20,20,8,16),M.dark);foot.position.set(x,-896,z);scene.add(foot)}
+ const floor=new T.Mesh(new T.CircleGeometry(1500,48),mat({color:0x0c080a,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.y=-900;scene.add(floor);
  for(const s of[-1,1]){const btn=new T.Mesh(new T.CylinderGeometry(14,14,14,20),mat({color:0xff2a1a,roughness:.3,emissive:0x400000}));btn.rotation.z=Math.PI/2;btn.position.set(s*352,-40,500);scene.add(btn);buttons.push({m:btn,s})}
  for(const x of[-48,48]){const sl=new T.Mesh(new T.PlaneGeometry(26,14),new T.MeshBasicMaterial({color:0xff2a10}));sl.position.set(x,-150,621);scene.add(sl);glowSprite(new T.Vector3(x,-150,626),60,0xff2a10,.7)}
  // fronton : illustration en haut, afficheur sur toute la largeur en bas
@@ -565,7 +573,7 @@ function fitCam(){
  const w=stage.clientWidth||300,h=stage.clientHeight||300;camera.aspect=w/h;camera.fov=v.fov;camera.near=10;camera.far=1e6;camera.updateProjectionMatrix();
  const pts=[];for(const x of[-320,320])for(const z of[-600,600])pts.push(new THREE.Vector3(x,0,z),new THREE.Vector3(x,90,z));
  for(const x of[-350,350])pts.push(new THREE.Vector3(x,680,-625));
- if(view==='meuble')for(const x of[-330,330])for(const z of[-580,600])pts.push(new THREE.Vector3(x,-722,z));
+ if(view==='meuble')for(const x of[-330,330])for(const z of[-580,600])pts.push(new THREE.Vector3(x,-900,z));
  const tgt=new THREE.Vector3(0,view==='meuble'?-80:0,0);let D=2000;
  const place=d=>{camera.position.copy(tgt).addScaledVector(dir,d);camera.lookAt(tgt);camera.updateMatrixWorld()};
  for(let it=0;it<6;it++){let lo=200,hi=20000;
@@ -574,7 +582,7 @@ function fitCam(){
   tgt.addScaledVector(right,(mnx+mxx)/2*D*.2);tgt.addScaledVector(fwd,(mny+mxy)/2*D*.25)}
  camera.far=D*1.5+4000;camera.updateProjectionMatrix();place(D);camBase.x=camera.position.x;camBase.y=camera.position.y;camBase.z=camera.position.z;camBase.tx=tgt.x;camBase.ty=tgt.y;camBase.tz=tgt.z;camTgt.x=tgt.x;camTgt.z=tgt.z;
 }
-function resize(){if(!renderer)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);fitCam()}
+function resize(){if(!renderer||renderer.xr.isPresenting)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);fitCam()}
 function setView(v){view=v;$('tView').textContent=VIEWS[v].label;resize()}
 function render(){
  for(let i=0;i<flips.length;i++)flipMeshes[i].rotation.y=-flips[i].a;
@@ -594,25 +602,99 @@ function render(){
  let fast=0,onRamp=0;
  ballMeshes.forEach((m,i)=>{const b=balls[i];m.visible=!!b;if(b){m.position.copy(V3(b.x,b.y,BR+b.h));if(b.hold)return;const sp=b.ramp?Math.abs(b.ramp.v):Math.hypot(b.vx,b.vy);fast=Math.max(fast,sp);if(b.ramp)onRamp=1}});
  const pulse=bumpers.reduce((a,k)=>a+k.f,0)/30,dim=pending?.55:1;giLights.forEach(g=>g.l.intensity=g.i*dim*(1+pulse*.4));
+ if(xrSess){xrInput();if(shake>0)shake*=.85}else{
  const focus=balls.reduce((a,b)=>!a||b.y>a.y?b:a,null);
  if(view==='joueur'&&focus){camTgt.x+=((camBase.tx+(focus.x-300)*.08)-camTgt.x)*.05;camTgt.z+=((camBase.tz+(focus.y-550)*.06)-camTgt.z)*.05}
  else{camTgt.x+=(camBase.tx-camTgt.x)*.1;camTgt.z+=(camBase.tz-camTgt.z)*.1}
  const sx=(Math.random()-.5)*shake,sz=(Math.random()-.5)*shake;if(shake>0)shake*=.85;if(shake<.1)shake=0;
- camera.position.set(camBase.x+(camTgt.x-camBase.tx)+sx,camBase.y,camBase.z+(camTgt.z-camBase.tz)+sz);camera.lookAt(camTgt.x,camBase.ty,camTgt.z);
+ camera.position.set(camBase.x+(camTgt.x-camBase.tx)+sx,camBase.y,camBase.z+(camTgt.z-camBase.tz)+sz);camera.lookAt(camTgt.x,camBase.ty,camTgt.z);}
  if(frame%3===0||state!=='play'){dmdCompose();const key=dbuf.join('');if(key!==lastDmd){lastDmd=key;dmdPaint()}}
  renderer.render(scene,camera);
  rollAudio(fast,onRamp);
 }
 
+
+/* ---------- Mode casque VR (WebXR, Meta Quest) ---------- */
+async function enterVR(){
+ if(xrSess){xrSess.end();return}
+ if(!navigator.xr){vrMsg("Ce navigateur ne gère pas la réalité virtuelle (WebXR). Ouvre cette page dans le navigateur de ton casque Meta Quest.");return}
+ try{
+  const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+  renderer.xr.setReferenceSpaceType('local-floor');
+  await renderer.xr.setSession(s);xrSess=s;s.addEventListener('end',onXREnd);onXRStart();
+ }catch(e){vrMsg("Le mode VR n'a pas pu démarrer ici ("+(e&&e.message?e.message:e)+"). Dans l'aperçu de Claude, la VR est souvent bloquée : télécharge le fichier HTML, dépose-le sur ton site (GitHub Pages, en https) et ouvre-le dans le navigateur du Quest.")}
+}
+function vrMsg(t){const prev=state;if(state==='play')state='pause';
+ openCard('<h2>Mode VR</h2><p>'+t+'</p><div class="choices"><button id="vrok">Compris</button></div>',{vrok:()=>{closeCard();if(prev==='play')state='play';else if(prev==='intro')intro()}})}
+function onXRStart(){
+ rig.scale.setScalar(1000);rig.position.set(0,-900,900);rig.rotation.set(0,0,0);
+ camera.position.set(0,0,0);camera.rotation.set(0,0,0);camera.near=.03;camera.far=60;camera.updateProjectionMatrix();
+ xrCtrls.forEach(c=>c.visible=true);recenterT=40;$('tVR').textContent='Quitter VR';
+ if(state==='play')pause();banner('MODE VR','GACHETTES = RAQUETTES');vrPanelUpdate();
+}
+function onXREnd(){
+ xrSess=null;rig.scale.setScalar(1);rig.position.set(0,0,0);rig.rotation.set(0,0,0);
+ xrCtrls.forEach(c=>c.visible=false);['xrleft','xrright'].forEach(id=>{inL.delete(id);inR.delete(id)});
+ $('tVR').textContent='VR';vrPanelUpdate();setTimeout(resize,50);
+}
+/* Replace le joueur devant la machine, regard vers le plateau */
+function recenter(){
+ if(!xrSess)return;
+ const e=camera.matrixWorld.elements,dx=-e[8],dz=-e[10];
+ if(Math.hypot(dx,dz)>.01)rig.rotation.y+=Math.PI-Math.atan2(dx,dz);
+ rig.updateMatrixWorld(true);
+ const head=rig.localToWorld(camera.position.clone());
+ rig.position.x-=head.x;rig.position.z+=900-head.z;
+}
+function xrInput(){
+ for(const src of xrSess.inputSources){const gp=src.gamepad;if(!gp)continue;
+  const hand=src.handedness==='left'?'left':'right',b=gp.buttons,pv=xrPrev[hand],P=i=>!!(b[i]&&b[i].pressed);
+  const trig=P(0),grip=P(1),stick=P(3),ax=P(4),by=P(5),set=hand==='left'?inL:inR,id='xr'+hand;
+  if(state==='play'){
+   if(trig){if(!set.has(id)){set.add(id);haptic(hand,.35,25)}}else set.delete(id);
+   if(grip&&!pv.grip){plunging=true;charge=0}
+   if(!grip&&pv.grip)release();
+   if(ax&&!pv.ax)nudge();
+   if(stick&&!pv.stick)pause();
+  }else{set.delete(id);if(trig&&!pv.trig&&!ov.hidden)vrChoose(hand)}
+  if(by&&!pv.by)recenter();
+  pv.trig=trig;pv.grip=grip;pv.stick=stick;pv.ax=ax;pv.by=by;
+ }
+ if(recenterT&&--recenterT===0)recenter();
+}
+function vrChoose(hand){const bt=[...card.querySelectorAll('.choices button')];if(!bt.length)return;bt[bt.length===1?0:(hand==='left'?0:1)].click()}
+const HAP={bump:[.5,35],sling:[.6,40],drop:[.7,50],stand:[.5,30],drain:[1,250],launch:[.8,90,'right'],jackpot:[1,150],mb:[1,200],extra:[.8,120],saucer:[.6,80],wall:[.15,15],post:[.2,15],dropup:[.4,60]};
+function hapticFor(n){const h=HAP[n];if(h)haptic(h[2]||'both',h[0],h[1])}
+function haptic(hand,v,ms){if(!xrSess)return;for(const s of xrSess.inputSources){if(hand!=='both'&&(s.handedness==='left'?'left':'right')!==hand)continue;const a=s.gamepad&&s.gamepad.hapticActuators&&s.gamepad.hapticActuators[0];try{if(a&&a.pulse)a.pulse(v,ms)}catch(e){}}}
+function wrap(g,t,x,y,maxW,lh,maxLines){const words=t.split(/\s+/);let line='',n=0;for(const w of words){const test=line?line+' '+w:w;if(g.measureText(test).width>maxW&&line){g.fillText(line,x,y);y+=lh;line=w;if(++n>=maxLines-1){g.fillText(line+'…',x,y);return y+lh}}else line=test}if(line){g.fillText(line,x,y);y+=lh}return y}
+/* Les cartes d'histoire s'affichent sur un panneau flottant dans le casque */
+function vrPanelUpdate(){
+ if(!vrPanel)return;const show=!!xrSess&&!ov.hidden;vrPanel.visible=show;if(!show)return;
+ const g=vrPC.getContext('2d'),w=1024,h=640;
+ const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#f8eed8');gr.addColorStop(1,'#e6d2a8');g.fillStyle=gr;g.fillRect(0,0,w,h);
+ g.strokeStyle='#d9a84a';g.lineWidth=10;g.strokeRect(5,5,w-10,h-10);
+ const title=(card.querySelector('h1,h2')||{}).textContent||'';
+ const paras=[...card.querySelectorAll('p:not(.keys):not(.small),.goal')].map(e=>e.textContent);
+ const bt=[...card.querySelectorAll('.choices button')].map(b=>b.textContent);
+ g.fillStyle='#7a1424';g.font="56px 'Pirata One',serif";g.textAlign='left';g.textBaseline='alphabetic';g.fillText(title,40,82);
+ g.fillStyle='#2a1d12';g.font='26px Outfit,sans-serif';let y=128;for(const p of paras)y=wrap(g,p,40,y,w-80,34,5)+10;
+ const by=h-170;g.textAlign='center';
+ const box=(x,bw,top,label,col)=>{g.fillStyle=col;g.fillRect(x,by,bw,96);g.fillStyle='#f6d27a';g.font='bold 22px Outfit,sans-serif';g.fillText(top,x+bw/2,by+32);g.fillStyle='#fff';g.font='bold 28px Outfit,sans-serif';g.fillText(label.length>30?label.slice(0,29)+'…':label,x+bw/2,by+72)};
+ if(bt.length===1)box(40,w-80,'Gâchette',bt[0],'#7a1424');
+ else if(bt.length>=2){box(40,(w-100)/2,'◀ Gâchette gauche',bt[0],'#7a1424');box(60+(w-100)/2,(w-100)/2,'Gâchette droite ▶',bt[1],'#3d1450')}
+ g.fillStyle='#5a4630';g.font='20px Outfit,sans-serif';g.fillText('En jeu : gâchettes = raquettes · poignée (maintenir puis relâcher) = lanceur',w/2,h-46);g.fillText('A / X = secouer · B / Y = recentrer la vue · clic du stick = pause',w/2,h-20);
+ vrPT.needsUpdate=true;
+}
+
 /* ---------- Cartes d'histoire ---------- */
 const card=$('card'),ov=$('ov');
-function openCard(html,binds){card.innerHTML=html;ov.hidden=false;for(const id in binds){const el=$(id);if(el)el.onclick=binds[id]}const f=card.querySelector('button');if(f)f.focus({preventScroll:true})}
-function closeCard(){ov.hidden=true}
+function openCard(html,binds){card.innerHTML=html;ov.hidden=false;for(const id in binds){const el=$(id);if(el)el.onclick=binds[id]}const f=card.querySelector('button');if(f)f.focus({preventScroll:true});vrPanelUpdate()}
+function closeCard(){ov.hidden=true;vrPanelUpdate()}
 function viewSeg(){return '<div class="seg">'+ORDER.map(v=>'<button id="v_'+v+'" aria-pressed="'+(view===v)+'">'+VIEWS[v].label+'</button>').join('')+'</div>'}
 function bindSeg(){ORDER.forEach(v=>{$('v_'+v).onclick=()=>{setView(v);ORDER.forEach(u=>$('v_'+u).setAttribute('aria-pressed',u===v))}})}
 function intro(){
  state='intro';
- openCard('<h1>La Légende du Kraken</h1><p>Brumeville, 1724. La carte de ton grand-père mène à l\'antre du Kraken, où repose le trésor de la Reine des Abysses. Ton navire, la Sirène d\'Argent, attend au port. À toi d\'écrire la suite.</p><p class="small">Score, billes et mission s\'affichent sur l\'écran orange du fronton. Choisis ta vue (modifiable à tout moment avec le bouton en haut) :</p>'+viewSeg()+'<div class="choices"><button id="go">Commencer l\'aventure</button></div><p class="keys">Clavier : ← / Z raquettes gauches · → / M raquettes droites · Espace pour lancer (maintenir = plus fort) · T secouer · V vue · P pause.<br>Mobile : touche la moitié gauche ou droite du plateau, ou les grosses touches.<br>Les cibles jaunes et violettes tombent quand on les touche ; abats une rangée entière pour la relever. Les 3 cibles bleues allument l\'extra ball à la grotte.</p>',{go:()=>{initAudio();newGame()}});
+ openCard('<h1>La Légende du Kraken</h1><p>Brumeville, 1724. La carte de ton grand-père mène à l\'antre du Kraken, où repose le trésor de la Reine des Abysses. Ton navire, la Sirène d\'Argent, attend au port. À toi d\'écrire la suite.</p><p class="small">Score, billes et mission s\'affichent sur l\'écran orange du fronton. Choisis ta vue (modifiable à tout moment avec le bouton en haut) :</p>'+viewSeg()+'<div class="choices"><button id="go">Commencer l\'aventure</button></div><button id="goVR" class="alt" style="width:100%;margin-top:10px">Jouer en casque VR</button><p class="keys">Clavier : ← / Z raquettes gauches · → / M raquettes droites · Espace pour lancer (maintenir = plus fort) · T secouer · V vue · P pause.<br>Mobile : touche la moitié gauche ou droite du plateau, ou les grosses touches.<br>Les cibles jaunes et violettes tombent quand on les touche ; abats une rangée entière pour la relever. Les 3 cibles bleues allument l\'extra ball à la grotte.</p>',{go:()=>{initAudio();newGame()},goVR:()=>{initAudio();enterVR()}});
  bindSeg();
 }
 function newGame(){balls=[];score=0;ballNum=1;extraBalls=0;level=1;mult=1;locks=0;relight=false;mbActive=false;rampTotal=0;lanes=[0,0,0];pending=0;storyT=0;goal=null;chapter=0;extraLit=false;dmdMsg=null;
@@ -674,6 +756,7 @@ function sched(){
 }
 const lastS={};
 function sfx(n){
+ if(xrSess)hapticFor(n);
  if(!AC||!sfxOn)return;const t=AC.currentTime,d=sG;
  if(lastS[n]&&t-lastS[n]<.045)return;lastS[n]=t;
  switch(n){
@@ -727,6 +810,7 @@ hold($('bR'),()=>inR.add('bR'),()=>inR.delete('bR'));
 hold($('bLaunch'),()=>{if(state==='play'){plunging=true;charge=0}},release);
 $('tView').onclick=()=>setView(ORDER[(ORDER.indexOf(view)+1)%3]);
 $('tPause').onclick=pause;
+$('tVR').onclick=()=>{initAudio();enterVR()};
 $('tMus').onclick=()=>{musicOn=!musicOn;$('tMus').setAttribute('aria-pressed',musicOn);if(mG)mG.gain.value=musicOn?.5:0};
 $('tSfx').onclick=()=>{sfxOn=!sfxOn;$('tSfx').setAttribute('aria-pressed',sfxOn);if(sG)sG.gain.value=sfxOn?.8:0};
 
@@ -736,13 +820,13 @@ function loop(now){
  acc+=Math.min(.1,(now-last)/1000);last=now;
  while(acc>=1/60){if(state==='play')update();else frame++;acc-=1/60}
  $('bLaunch').classList.toggle('ready',state==='play'&&!!laneBall());
- render();requestAnimationFrame(loop);
+ render();
 }
 if(!window.THREE){openCard('<h2>Moteur 3D indisponible</h2><p>Le moteur 3D n\'a pas pu se charger. Vérifie ta connexion puis recharge la page.</p>',{});}
 else{
  try{build3D()}catch(e){openCard('<h2>3D non prise en charge</h2><p>Ton appareil ne permet pas l\'affichage WebGL nécessaire à ce flipper.</p>',{});throw e}
  const ro=new ResizeObserver(resize);ro.observe(stage);
- setView('joueur');intro();requestAnimationFrame(loop);
+ setView('joueur');intro();renderer.setAnimationLoop(loop);
 }
 }
 </script>
