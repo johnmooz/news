@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur tableau électrique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: atelier pédagogique, clair et précis, comme un électricien qui explique.
+   IDEA: le coffret électrique lui-même — rails DIN, modules blancs, leviers, étiquettes.
+   PICTURE: le tableau interactif en haut, grand, chaque levier manœuvrable.
+   COLOUR/TYPE: gris coffret, modules blancs, vert sous tension, rouge déclenché, vert-jaune terre; Barlow Condensed comme les étiquettes de modules.
+   LAYOUT: tableau → circuits et appareils → journal → explications. Une colonne sur téléphone. */
+:root{color-scheme:light dark;--bg:light-dark(#eceeef,#121416);--panel:light-dark(#c9ced2,#2a2f33);--rail:light-dark(#9aa3aa,#4b545b);--mod:light-dark(#fbfbf9,#e9eae6);--ink:light-dark(#16191c,#eef0f1);--soft:light-dark(#5b646b,#a6afb6);--card:light-dark(#ffffff,#1c2024);--line:light-dark(#d5dade,#323941);--on:#1f9d55;--trip:#e0261b;--warn:#f0a400;--earth:#7bb02c;--acc:#1557d6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,14px);max-width:1240px;margin:0 auto}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-bottom:6px}
+.top h1{font-size:clamp(30px,5vw,46px)}
+.top p{margin:4px 0 0;color:var(--soft);max-width:60ch}
+.stat{display:flex;gap:18px;flex-wrap:wrap}
+.stat div{font-family:"Barlow Condensed";font-size:15px;color:var(--soft)}
+.stat b{display:block;font-size:28px;color:var(--ink);white-space:nowrap}
+</style>
+<header class="band top">
+  <div>
+    <h1>Simulateur de tableau électrique</h1>
+    <p>Manœuvrez les leviers, branchez des appareils, provoquez des surcharges et des défauts à la terre pour voir qui coupe — et pourquoi.</p>
+  </div>
+  <div class="stat">
+    <div>Courant total<b id="sTot">0 A</b></div>
+    <div>Puissance<b id="sPow">0 W</b></div>
+    <div>Fuite à la terre<b id="sLeak">0 mA</b></div>
+  </div>
+</header>
+
+<style>
+.box{background:var(--panel);border-radius:14px;padding:14px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.08),0 10px 30px rgba(0,0,0,.12)}
+.cfg{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px;font-size:15px}
+.cfg label{display:flex;gap:6px;align-items:center}
+select,input{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:40px}
+.row{position:relative;margin:0 0 14px;padding:10px 8px 8px;border-radius:8px;background:rgba(0,0,0,.05)}
+.row .rname{font-family:"Barlow Condensed";font-weight:600;font-size:14px;color:var(--soft);margin:0 0 4px 4px}
+.mods{display:flex;gap:3px;background:linear-gradient(transparent 42%,var(--rail) 42%,var(--rail) 54%,transparent 54%);overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.mod{flex:none;width:68px;background:var(--mod);color:#16191c;border-radius:4px;padding:6px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:0 2px 0 rgba(0,0,0,.18),inset 0 -3px 0 rgba(0,0,0,.05);position:relative;transition:box-shadow .2s}
+.mod.w2{width:110px}
+.mod .mt{font-family:"Barlow Condensed";font-weight:700;font-size:15px;line-height:1.1;text-align:center}
+.mod .ms{font-size:12px;line-height:1.15;text-align:center;color:#4a5258}
+.mod .ml{font-family:"Barlow Condensed";font-size:13px;line-height:1.1;text-align:center;height:2.2em;overflow:hidden;color:#2b3237}
+.mod.trip{box-shadow:0 0 0 3px var(--trip),0 2px 0 rgba(0,0,0,.18);animation:pulse 1s ease-in-out 3}
+.mod.hot{box-shadow:0 0 0 3px var(--warn)}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(224,38,27,.35)}}
+.lever{width:34px;height:56px;border-radius:6px;border:0;background:#2d3338;position:relative;padding:0}
+.lever::after{content:"";position:absolute;left:5px;right:5px;height:22px;border-radius:4px;background:#59636b;top:29px;transition:top .15s,background .15s}
+.lever.on::after{top:5px;background:var(--on)}
+.lever.trip::after{top:29px;background:var(--trip)}
+.lever span{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;font:700 10px Barlow;color:#c9d0d5;padding:1px 0;z-index:1;pointer-events:none}
+.tbtn{border:0;background:#f3c200;color:#16191c;font:700 12px Barlow;border-radius:50%;width:30px;height:30px;box-shadow:0 2px 0 #a88400}
+.heat{width:100%;height:5px;background:#dfe2e4;border-radius:3px;overflow:hidden}
+.heat i{display:block;height:100%;width:0;background:var(--warn)}
+.led{width:9px;height:9px;border-radius:50%;background:#9aa;position:absolute;top:6px;right:6px}
+.led.on{background:var(--on);box-shadow:0 0 6px var(--on)}
+.addrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;min-height:44px}
+.btn.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--soft);margin-top:4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+</style>
+<section class="band" style="padding-top:8px">
+  <div class="box">
+    <div class="cfg">
+      <label>Prise de terre
+        <select id="earth">
+          <option value="10">Bonne (10 Ω)</option>
+          <option value="30" selected>Correcte (30 Ω)</option>
+          <option value="100">Limite (100 Ω)</option>
+          <option value="1000">Mauvaise (1000 Ω)</option>
+          <option value="0">Absente / déconnectée</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="fast"> Temps accéléré ×4</label>
+    </div>
+    <div id="board"></div>
+    <div class="addrow">
+      <select id="ndSens" aria-label="Sensibilité"><option>30</option><option>100</option><option>300</option></select>
+      <select id="ndType" aria-label="Type"><option>AC</option><option selected>A</option><option>F</option><option>B</option></select>
+      <button class="btn" data-act="addD">+ Différentiel</button>
+    </div>
+    <div class="legend"><span><i style="background:var(--on)"></i>Levier en haut : fermé (courant passe)</span><span><i style="background:#59636b"></i>En bas : ouvert</span><span><i style="background:var(--trip)"></i>Déclenché tout seul</span><span><i style="background:var(--warn)"></i>Échauffement</span></div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:30px;margin-bottom:10px}
+.circ{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+.circ.off{opacity:.92}
+.ch{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ch input.nm{font-family:"Barlow Condensed";font-weight:700;font-size:20px;border:0;background:transparent;padding:2px 0;min-height:0;flex:1 1 120px}
+.pill{font-size:13px;font-weight:600;border-radius:99px;padding:3px 10px;white-space:nowrap}
+.pill.on{background:#dcf3e5;color:#11663a}.pill.off{background:#e6e9eb;color:#4a5258}.pill.trip{background:#fde0de;color:#a3150c}
+.sets{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;font-size:14px}
+.sets label{display:flex;flex-direction:column;gap:2px;color:var(--soft)}
+.meter{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:4px 0}
+.meter i{display:block;height:100%;background:var(--on);transition:width .25s}
+.mtxt{display:flex;justify-content:space-between;font-size:14px;color:var(--soft)}
+.warns div{font-size:14px;padding:6px 10px;border-radius:8px;margin-top:6px}
+.w-r{background:#fde0de;color:#8f130a}.w-o{background:#fff1cc;color:#6b4a00}.w-g{background:#e2f0ff;color:#123e8a}
+.app{border-top:1px solid var(--line);padding:8px 0 4px}
+.ah{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ah b{flex:1 1 90px;font-weight:600}
+.ah small{color:var(--soft);white-space:nowrap}
+.sw{min-width:64px;min-height:40px;border-radius:99px;border:0;font-weight:700;background:#e6e9eb;color:#4a5258}
+.sw.on{background:var(--on);color:#fff}
+.x{border:0;background:transparent;color:var(--soft);font-size:20px;width:40px;height:40px}
+details.flt{margin-top:4px}
+details.flt summary{cursor:pointer;font-size:14px;color:var(--acc);min-height:32px;display:flex;align-items:center}
+.fb{display:flex;flex-wrap:wrap;gap:6px;align-items:end;padding:6px 0}
+.fb label{display:flex;flex-direction:column;font-size:13px;color:var(--soft)}
+.fb input{width:90px}
+.fbtn{border:0;border-radius:8px;padding:8px 10px;min-height:44px;font-weight:600}
+.f1{background:var(--earth);color:#fff}.f2{background:#2d3338;color:#fff}.f3{background:#f3c200;color:#16191c}.f4{background:var(--line)}
+.ast{font-size:13px;margin-top:2px}
+.ast.r{color:var(--trip);font-weight:600}.ast.o{color:#a06e00;font-weight:600}.ast.g{color:var(--on)}
+.adda{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.log{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 12px;max-height:620px;overflow:auto}
+.ev{padding:10px 0;border-bottom:1px solid var(--line)}
+.ev:last-child{border:0}
+.ev h3{font-size:18px;display:flex;gap:8px;align-items:baseline}
+.ev h3 i{flex:none;width:10px;height:10px;border-radius:50%;display:inline-block}
+.ev p{margin:3px 0 0;font-size:14.5px}
+.ev time{font-size:12px;color:var(--soft);margin-left:auto;font-family:Barlow}
+@media(min-width:901px){.side{position:sticky;top:12px}}
+</style>
+<section class="band two">
+  <div>
+    <h2>Circuits et appareils</h2>
+    <div id="circs"></div>
+    <div class="circ">
+      <div class="adda">
+        <input id="ncName" placeholder="Nom du nouveau circuit" style="flex:1 1 180px">
+        <select id="ncDiff" aria-label="Différentiel en amont"></select>
+        <button class="btn p" data-act="addC">+ Circuit</button>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <h2>Journal — ce qui s'est passé</h2>
+    <div class="log" id="log"></div>
+  </div>
+</section>
+
+<style>
+.help{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
+.help details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.help summary{font-family:"Barlow Condensed";font-weight:700;font-size:20px;cursor:pointer;min-height:36px;display:flex;align-items:center}
+.help p,.help li{font-size:15.5px}
+.help table{border-collapse:collapse;width:100%;font-size:14.5px}
+.help td,.help th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+.note{font-size:13px;color:var(--soft);margin-top:14px}
+</style>
+<section class="band">
+  <h2>Comprendre le tableau</h2>
+  <div class="help">
+    <details open><summary>Le chemin du courant</summary>
+      <p>Compteur → <b>disjoncteur de branchement</b> (limite la puissance totale) → <b>différentiel de tête</b> (300 mA en général) → éventuellement des <b>différentiels 30 mA</b> pour les pièces humides et les gros appareils → un <b>disjoncteur par circuit</b> → les prises, lampes et appareils.</p>
+      <p>Pour qu'un appareil fonctionne, tous les leviers sur son chemin doivent être en haut.</p>
+    </details>
+    <details><summary>Le disjoncteur : protège le câble</summary>
+      <p>Il coupe quand trop de courant passe : <b>lentement</b> en cas de surcharge (partie thermique : il chauffe, voyez la barre orange), <b>instantanément</b> en cas de court-circuit (partie magnétique).</p>
+      <p>Son calibre (10 A, 16 A, 20 A…) doit être adapté à la <b>section du câble</b>, pas à l'appareil. Un disjoncteur trop gros laisse le câble surchauffer sans couper : risque d'incendie.</p>
+      <table><tr><th>Section</th><th>Disjoncteur max (indicatif)</th><th>Usage typique</th></tr>
+      <tr><td>1,5 mm²</td><td>16 A</td><td>Éclairage</td></tr>
+      <tr><td>2,5 mm²</td><td>20 A</td><td>Prises, lave-linge, four</td></tr>
+      <tr><td>4 mm²</td><td>25 A</td><td>Gros appareils</td></tr>
+      <tr><td>6 mm²</td><td>32 A</td><td>Plaque de cuisson</td></tr>
+      <tr><td>10 mm²</td><td>40 A</td><td>Borne de recharge, sous-tableau</td></tr></table>
+      <p>Courbe B : coupe vite (3–5 × le calibre), C : usage courant (5–10 ×), D : moteurs à fort démarrage (10–20 ×).</p>
+    </details>
+    <details><summary>Le différentiel : protège les personnes</summary>
+      <p>Il compare le courant qui part par la phase et celui qui revient par le neutre. S'il manque quelque chose, c'est que du courant s'échappe vers la terre — par la carcasse d'un appareil… ou par une personne. Au-delà de sa <b>sensibilité</b> (IΔn), il coupe.</p>
+      <p><b>30 mA</b> : protège contre l'électrocution (salle de bain, lave-linge…). <b>300 mA</b> : protège surtout contre l'incendie. En réalité il peut couper dès 50 % de IΔn ; ici il coupe à 100 %.</p>
+      <p>Il ne voit <b>pas les surcharges</b> : 50 A dans un différentiel de 40 A ne le fera pas sauter, mais l'abîmera.</p>
+      <p>Le bouton jaune <b>T</b> simule une fuite : à tester une fois par mois.</p>
+    </details>
+    <details><summary>Les types AC, A, F, B</summary>
+      <table><tr><th>Type</th><th>Détecte les fuites…</th></tr>
+      <tr><td>AC</td><td>alternatives uniquement (lampes, résistances)</td></tr>
+      <tr><td>A</td><td>+ continues pulsées (électronique, plaques, lave-vaisselle)</td></tr>
+      <tr><td>F</td><td>+ à fréquences mixtes (lave-linge à variateur, pompe à chaleur)</td></tr>
+      <tr><td>B</td><td>+ continues lisses (borne de recharge, onduleur)</td></tr></table>
+      <p>Un différentiel du mauvais type peut rester « aveugle » à un défaut : l'appareil fuit, rien ne coupe.</p>
+    </details>
+    <details><summary>La prise de terre</summary>
+      <p>Les carcasses métalliques sont reliées à la terre. En cas de défaut, le courant de fuite part par ce fil, le différentiel le voit et coupe.</p>
+      <p>Sans terre, le courant ne trouve pas de chemin : rien ne saute… jusqu'à ce que quelqu'un touche l'appareil. C'est alors le corps qui sert de chemin. Essayez « Toucher » avec la terre absente.</p>
+    </details>
+    <details><summary>Ça a sauté : que faire ?</summary>
+      <ol><li><b>Un disjoncteur</b> est tombé : trop d'appareils sur ce circuit ou court-circuit. Débranchez un appareil, réarmez.</li>
+      <li><b>Un différentiel</b> est tombé et retombe dès qu'on le remonte : un défaut est toujours là.</li>
+      <li>Baissez tous les disjoncteurs sous ce différentiel, remontez le différentiel, puis remontez les disjoncteurs <b>un par un</b>. Celui qui fait retomber le différentiel est le circuit en défaut.</li>
+      <li>Sur ce circuit, débranchez les appareils un par un pour trouver le coupable.</li></ol>
+    </details>
+    <details><summary>Exercices à essayer</summary>
+      <ol><li>Allumez bouilloire, micro-ondes et grille-pain ensemble sur les prises cuisine.</li>
+      <li>Mettez un disjoncteur 32 A sur le circuit prises salon (2,5 mm²) et branchez un radiateur + un fer à repasser.</li>
+      <li>Créez un défaut de 40 mA sur le lave-linge, puis de 40 mA sur la TV. Qui coupe ?</li>
+      <li>Passez le différentiel 30 mA en type AC et refaites un défaut sur le lave-linge.</li>
+      <li>Déconnectez la terre, faites un défaut de 500 mA sur le four puis « Toucher ».</li>
+      <li>Retrouvez le circuit en défaut avec la méthode « un par un ».</li></ol>
+    </details>
+  </div>
+  <p class="note">Installation d'exemple inspirée des pratiques belges (RGIE). Valeurs simplifiées et temps de déclenchement accélérés, à but pédagogique uniquement : toute intervention réelle se fait hors tension et par une personne qualifiée.</p>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.ov.show{display:flex}
+.dlg{background:var(--card);border-radius:14px;max-width:460px;width:100%;padding:18px;border-top:8px solid var(--trip)}
+.dlg h3{font-size:26px;margin-bottom:6px}
+.dlg p{margin:6px 0}
+</style>
+<div class="ov" id="ov"><div class="dlg" id="dlg"></div></div>
+
+<script>
+{
+const V=230, IZ={1.5:16,2.5:20,4:25,6:32,10:40}, MAG={B:5,C:10,D:20}, RATINGS=[2,6,10,16,20,25,32,40], RB=1000;
+const LT={ac:'Alternatif (sinus)',pulse:'Continu pulsé (électronique)',mixed:'Fréquences mixtes (variateur)',dc:'Continu lisse (borne, onduleur)'};
+const DET={AC:['ac'],A:['ac','pulse'],F:['ac','pulse','mixed'],B:['ac','pulse','mixed','dc']};
+const CAT=[['Lampe LED',10,'ac'],['Lampe halogène',60,'ac'],['Plafonnier',100,'ac'],['Chargeur téléphone',10,'pulse'],['Télévision',150,'pulse'],['Ordinateur',300,'pulse'],['Frigo',150,'ac'],['Congélateur',200,'ac'],['Machine à laver',2200,'pulse'],['Sèche-linge',2500,'mixed'],['Lave-vaisselle',2000,'pulse'],['Four',3000,'ac'],['Plaque de cuisson induction',7000,'pulse'],['Micro-ondes',1200,'pulse'],['Bouilloire',2200,'ac'],['Grille-pain',900,'ac'],['Hotte',200,'ac'],['Aspirateur',1200,'ac'],['Fer à repasser',2200,'ac'],['Radiateur électrique',2000,'ac'],['Sèche-cheveux',1800,'ac'],['Sèche-serviettes',750,'ac'],['Chauffe-eau',2400,'ac'],['Pompe à chaleur',3000,'mixed'],['Borne de recharge voiture',7400,'dc']];
+let uid=0; const nid=p=>p+(++uid);
+const A=(i,on=false)=>({id:nid('a'),n:CAT[i][0],P:CAT[i][1],lt:CAT[i][2],on,fmA:30,fault:false,fon:false});
+const C=(n,diff,rating,section,apps,curve='C')=>({id:nid('c'),n,diff,rating,curve,section,on:true,trip:false,heat:0,cheat:0,I:0,apps});
+const st={earthR:30,main:{rating:40,on:true,trip:false,heat:0},
+ diffs:[{id:'d0',n:'Différentiel de tête',sens:300,type:'A',rating:63,S:false,parent:null,on:true,trip:false},
+        {id:'d1',n:'Différentiel pièces humides',sens:30,type:'A',rating:40,S:false,parent:'d0',on:true,trip:false}],
+ circuits:[]};
+st.circuits=[
+ C('Éclairage séjour','d0',10,1.5,[A(2,true),A(0,true),A(1)]),
+ C('Prises séjour','d0',16,2.5,[A(4,true),A(5),A(17),A(19)]),
+ C('Prises cuisine','d0',16,2.5,[A(6,true),A(14),A(13),A(15)]),
+ C('Four','d0',20,2.5,[A(11)]),
+ C('Plaque de cuisson','d0',32,6,[A(12)]),
+ C('Salle de bain','d1',16,2.5,[A(20),A(21,true)]),
+ C('Machine à laver','d1',20,2.5,[A(8)]),
+ C('Lave-vaisselle','d1',20,2.5,[A(10)])];
+const ui={open:new Set()}; const logs=[]; let t0=Date.now();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gd=id=>st.diffs.find(d=>d.id===id);
+const gc=id=>st.circuits.find(c=>c.id===id);
+const chain=did=>{const r=[];let d=gd(did);while(d){r.push(d);d=gd(d.parent)}return r};
+const powered=c=>st.main.on&&chain(c.diff).every(d=>d.on)&&c.on;
+const diffLive=d=>st.main.on&&chain(d.parent).every(x=>x.on)&&d.on;
+const fmt=(x,u)=>(x>=100?Math.round(x):Math.round(x*10)/10).toString().replace('.',',')+' '+u;
+function log(k,title,text){const s=Math.round((Date.now()-t0)/1000);logs.unshift({k,title,text,t:Math.floor(s/60)+':'+String(s%60).padStart(2,'0')});if(logs.length>40)logs.pop();renderLog()}
+const KC={trip:'var(--trip)',info:'var(--acc)',ok:'var(--on)',warn:'var(--warn)'};
+function renderLog(){$('log').innerHTML=logs.length?logs.map(e=>`<div class="ev"><h3><i style="background:${KC[e.k]}"></i>${e.title}<time>${e.t}</time></h3><p>${e.text}</p></div>`).join(''):'<div class="ev"><p>Tout est sous tension. Allumez des appareils ou créez un défaut pour commencer.</p></div>'}
+
+function tripC(c,why){if(!c.on)return;c.on=false;c.trip=true;
+ if(why==='mag')log('trip',`Disjoncteur « ${esc(c.n)} » : coupure instantanée`,`Le courant a dépassé ${MAG[c.curve]} × ${c.rating} A (courbe ${c.curve}) : la partie magnétique coupe en quelques millisecondes. C'est le cas d'un court-circuit.`);
+ else if(why==='sc')log('trip',`Court-circuit sur « ${esc(c.n)} »`,`Phase et neutre se touchent : le courant grimpe à des centaines d'ampères. Le disjoncteur ${c.curve}${c.rating} coupe instantanément (magnétique). Le différentiel, lui, ne bouge pas : aucun courant ne part vers la terre.`);
+ else log('trip',`Disjoncteur « ${esc(c.n)} » : surcharge`,`${fmt(c.I,'A')} pour un calibre de ${c.rating} A. La partie thermique a chauffé puis coupé pour protéger le câble. Éteignez un appareil puis remontez le levier.`)}
+function tripD(d,text){if(!d.on)return;d.on=false;d.trip=true;log('trip',`${esc(d.n)} (${d.sens} mA) a déclenché`,text)}
+
+function step(dt){
+ for(const c of st.circuits){
+  c.I=powered(c)?c.apps.reduce((s,a)=>s+(a.on?a.P:0),0)/V:0;
+  const r=c.I/c.rating;
+  if(r>=MAG[c.curve])tripC(c,'mag');
+  else if(r>1.13){c.heat+=dt*(r*r-1);if(c.heat>=20)tripC(c,'th')}
+  else c.heat=Math.max(0,c.heat-dt*1.5);
+  if(!c.on)c.I=0;
+  const iz=IZ[c.section],rz=c.I/iz;
+  if(rz>1.05){const was=c.cheat>=15;c.cheat+=dt*(rz*rz-1);if(!was&&c.cheat>=15)log('warn',`Le câble de « ${esc(c.n)} » surchauffe`,`${fmt(c.I,'A')} dans un câble de ${String(c.section).replace('.',',')} mm² prévu pour ${iz} A max. Le disjoncteur de ${c.rating} A ne coupe pas car il est trop gros pour ce câble : l'isolant fond, risque d'incendie.`)}
+  else c.cheat=Math.max(0,c.cheat-dt*2);
+ }
+ const tot=st.circuits.reduce((s,c)=>s+c.I,0), m=st.main, r=tot/m.rating;
+ if(m.on&&r>1.13){m.heat+=dt*(r*r-1);if(m.heat>=25){m.on=false;m.trip=true;m.heat=0;log('trip','Disjoncteur de branchement : toute la maison est coupée',`${fmt(tot,'A')} au total pour un branchement de ${m.rating} A. Chaque circuit était peut-être dans ses limites, mais l'ensemble dépasse la puissance du raccordement.`)}}
+ else m.heat=Math.max(0,m.heat-dt*1.5);
+ leaks();
+}
+
+function leakList(){const L=[];if(!st.earthR)return L;
+ for(const c of st.circuits)if(powered(c))for(const a of c.apps)if(a.fault&&a.on)L.push({c,a,mA:a.fmA,lt:a.lt});return L}
+function seen(d,L,ex){return L.filter(l=>!(ex&&ex(l))&&chain(l.c.diff).includes(d)&&DET[d.type].includes(l.lt)).reduce((s,l)=>s+l.mA,0)}
+function leaks(){
+ const L=leakList(); if(!L.length)return;
+ let trips=st.diffs.filter(d=>d.on&&seen(d,L)>=d.sens);
+ trips=trips.filter(d=>{if(!d.S)return true;const subs=trips.filter(x=>x!==d&&chain(x.id).includes(d));return seen(d,L,l=>subs.some(s=>chain(l.c.diff).includes(s)))>=d.sens});
+ for(const d of trips){const mine=L.filter(l=>chain(l.c.diff).includes(d)&&DET[d.type].includes(l.lt));const s=mine.reduce((x,l)=>x+l.mA,0);
+  const who=mine.map(l=>`${esc(l.a.n)} (${l.mA} mA)`).join(', ');
+  tripD(d,`Il a mesuré ${fmt(s,'mA')} de différence entre phase et neutre — du courant part à la terre via : ${who}. C'est au moins sa sensibilité de ${d.sens} mA, il coupe tous ses circuits.${mine.length>1?' Plusieurs petites fuites s\'additionnent !':''}${d.parent&&gd(d.parent).on?'':''}`)}
+}
+
+function appStatus(c,a){
+ if(!a.fault)return['',''];
+ if(!st.earthR)return['r',`Défaut ${a.fmA} mA mais pas de terre : la carcasse est sous tension, rien ne coupe. Dangereux au toucher !`];
+ if(!powered(c))return['g',`Défaut ${a.fmA} mA — le circuit est hors tension, plus de fuite.`];
+ if(!a.on)return['o',`Défaut ${a.fmA} mA — appareil éteint, pas de fuite pour l'instant.`];
+ const ch=chain(c.diff);const blind=ch.filter(d=>!DET[d.type].includes(a.lt));
+ const why=ch.map(d=>!DET[d.type].includes(a.lt)?`${d.n} type ${d.type} : aveugle à ce type de fuite`:`${d.n} : ${a.fmA} mA < ${d.sens} mA`).join(' ; ');
+ return[blind.length===ch.length?'r':'o',`Fuite de ${a.fmA} mA non coupée — ${why}.`];
+}
+
+function lever(cls,act,id,lab='Levier'){return`<button class="lever ${cls}" data-act="${act}" data-id="${id}" data-lev="${act}-${id}" aria-label="${lab}"><span><b>I</b><b>O</b></span></button>`}
+function lc(o){return o.on?'on':o.trip?'trip':''}
+function renderBoard(){
+ const opt=(arr,v,f=x=>x)=>arr.map(x=>`<option value="${x}"${x==v?' selected':''}>${f(x)}</option>`).join('');
+ const brk=c=>`<div class="mod" id="m-${c.id}"><div class="led" id="l-${c.id}"></div><div class="mt">${c.curve}${c.rating}</div>${lever(lc(c),'tC',c.id,'Disjoncteur '+esc(c.n))}<div class="heat"><i id="h-${c.id}"></i></div><div class="ml">${esc(c.n)}</div></div>`;
+ const dmod=d=>`<div class="mod w2" id="m-${d.id}"><div class="led" id="l-${d.id}"></div><div class="mt">ID ${d.sens} mA</div><div class="ms">Type ${d.type}${d.S?' · S':''} · ${d.rating} A</div><div style="display:flex;gap:8px;align-items:center">${lever(lc(d),'tD',d.id,esc(d.n))}<button class="tbtn" data-act="test" data-id="${d.id}" aria-label="Test">T</button></div><div class="ml">${esc(d.n)}</div></div>`;
+ const dcfg=d=>`<div class="cfg" style="margin:6px 4px 0"><label>Sensibilité<select data-ch="dsens" data-id="${d.id}">${opt([10,30,100,300,500],d.sens,x=>x+' mA')}</select></label><label>Type<select data-ch="dtype" data-id="${d.id}">${opt(['AC','A','F','B'],d.type)}</select></label><label>Calibre<select data-ch="drat" data-id="${d.id}">${opt([25,40,63],d.rating,x=>x+' A')}</select></label>${d.parent?`<button class="btn" data-act="delD" data-id="${d.id}">Retirer</button>`:`<label><input type="checkbox" data-ch="dS" data-id="${d.id}"${d.S?' checked':''}> Sélectif (S, retardé)</label>`}</div>`;
+ const head=gd('d0');
+ let h=`<div class="row"><div class="rname">Arrivée et différentiel de tête</div><div class="mods"><div class="mod w2" id="m-main"><div class="led" id="l-main"></div><div class="mt">Branchement</div><div class="ms">${st.main.rating} A · compteur</div>${lever(lc(st.main),'tM','main','Disjoncteur de branchement')}<div class="heat"><i id="h-main"></i></div></div>${dmod(head)}${st.circuits.filter(c=>c.diff==='d0').map(brk).join('')}</div>
+ <div class="cfg" style="margin:6px 4px 0"><label>Branchement<select data-ch="mrat">${opt([25,32,40,63],st.main.rating,x=>x+' A')}</select></label></div>${dcfg(head)}</div>`;
+ for(const d of st.diffs.filter(d=>d.parent))h+=`<div class="row"><div class="rname">↳ sous le différentiel de tête</div><div class="mods">${dmod(d)}${st.circuits.filter(c=>c.diff===d.id).map(brk).join('')}</div>${dcfg(d)}</div>`;
+ $('board').innerHTML=h;
+ $('ncDiff').innerHTML=st.diffs.map(d=>`<option value="${d.id}">${esc(d.n)} ${d.sens} mA</option>`).join('');
+}
+function renderCircs(){
+ const opt=(arr,v,f=x=>x)=>arr.map(x=>`<option value="${x}"${x==v?' selected':''}>${f(x)}</option>`).join('');
+ $('circs').innerHTML=st.circuits.map(c=>`<div class="circ" id="cc-${c.id}">
+  <div class="ch"><input class="nm" value="${esc(c.n)}" data-ch="cname" data-id="${c.id}" aria-label="Nom du circuit"><span class="pill" id="cp-${c.id}"></span>${lever(lc(c),'tC',c.id,'Disjoncteur')}<button class="x" data-act="delC" data-id="${c.id}" aria-label="Supprimer le circuit">×</button></div>
+  <div class="sets">
+   <label>Différentiel amont<select data-ch="cdiff" data-id="${c.id}">${st.diffs.map(d=>`<option value="${d.id}"${d.id===c.diff?' selected':''}>${d.sens} mA type ${d.type}</option>`).join('')}</select></label>
+   <label>Disjoncteur<select data-ch="crat" data-id="${c.id}">${opt(RATINGS,c.rating,x=>x+' A')}</select></label>
+   <label>Courbe<select data-ch="ccurve" data-id="${c.id}">${opt(['B','C','D'],c.curve)}</select></label>
+   <label>Câble<select data-ch="csec" data-id="${c.id}">${opt([1.5,2.5,4,6,10],c.section,x=>String(x).replace('.',',')+' mm²')}</select></label>
+  </div>
+  <div class="mtxt"><span id="ci-${c.id}"></span><span>calibre ${c.rating} A</span></div>
+  <div class="meter"><i id="cm-${c.id}"></i></div>
+  <div class="warns" id="cw-${c.id}"></div>
+  ${c.apps.map(a=>`<div class="app"><div class="ah"><b>${esc(a.n)}</b><small>${a.P} W · ${fmt(a.P/V,'A')}</small><button class="sw" id="sw-${a.id}" data-act="tA" data-c="${c.id}" data-id="${a.id}"></button><button class="x" data-act="delA" data-c="${c.id}" data-id="${a.id}" aria-label="Retirer">×</button></div>
+   <div class="ast" id="as-${a.id}"></div>
+   <details class="flt" data-open="${a.id}"${ui.open.has(a.id)?' open':''}><summary>Simuler un défaut</summary>
+    <div class="fb"><label>Fuite (mA)<input type="number" min="1" max="5000" value="${a.fmA}" data-ch="fmA" data-c="${c.id}" data-id="${a.id}"></label>
+     <label>Nature de la fuite<select data-ch="flt" data-c="${c.id}" data-id="${a.id}">${Object.keys(LT).map(k=>`<option value="${k}"${k===a.lt?' selected':''}>${LT[k]}</option>`).join('')}</select></label></div>
+    <div class="fb"><button class="fbtn f1" data-act="fault" data-c="${c.id}" data-id="${a.id}">Défaut mise à la terre</button><button class="fbtn f2" data-act="short" data-c="${c.id}" data-id="${a.id}">Court-circuit</button><button class="fbtn f3" data-act="touch" data-c="${c.id}" data-id="${a.id}">Toucher l'appareil</button><button class="fbtn f4" data-act="fix" data-c="${c.id}" data-id="${a.id}">Réparer</button></div>
+   </details></div>`).join('')}
+  <div class="adda"><select id="na-${c.id}" aria-label="Appareil à ajouter">${CAT.map((x,i)=>`<option value="${i}">${x[0]} (${x[1]} W)</option>`).join('')}</select><button class="btn" data-act="addA" data-id="${c.id}">+ Appareil</button></div>
+ </div>`).join('');
+}
+const setH=(el,h)=>{if(el&&el._h!==h){el.innerHTML=h;el._h=h}};
+function update(){
+ const L=leakList();
+ document.querySelectorAll('[data-lev]').forEach(b=>{const[act,id]=b.dataset.lev.split('-');const o=act==='tM'?st.main:act==='tD'?gd(id):gc(id);if(o)b.className='lever '+lc(o)});
+ const mm=$('m-main');mm.className='mod w2'+(st.main.trip?' trip':st.main.heat>2?' hot':'');$('l-main').className='led'+(st.main.on?' on':'');$('h-main').style.width=Math.min(100,st.main.heat/25*100)+'%';
+ for(const d of st.diffs){const m=$('m-'+d.id);if(m){m.className='mod w2'+(d.trip?' trip':'');$('l-'+d.id).className='led'+(diffLive(d)?' on':'')}}
+ let tot=0,P=0;
+ for(const c of st.circuits){const pw=powered(c);tot+=c.I;P+=c.I*V;
+  const m=$('m-'+c.id);if(m){m.className='mod'+(c.trip?' trip':c.heat>2?' hot':'');$('l-'+c.id).className='led'+(pw?' on':'');$('h-'+c.id).style.width=Math.min(100,c.heat/20*100)+'%'}
+  const p=$('cp-'+c.id);const s=pw?['on','Sous tension']:c.trip?['trip','Déclenché']:!c.on?['off','Disjoncteur ouvert']:['off','Coupé en amont'];p.className='pill '+s[0];p.textContent=s[1];
+  $('ci-'+c.id).textContent=`${fmt(c.I,'A')} · ${Math.round(c.I*V)} W`;
+  const r=c.I/c.rating,mi=$('cm-'+c.id);mi.style.width=Math.min(100,r*100)+'%';mi.style.background=r>1?'var(--trip)':r>.8?'var(--warn)':'var(--on)';
+  const iz=IZ[c.section],w=[];
+  if(c.rating>iz)w.push(`<div class="w-r">Disjoncteur ${c.rating} A trop gros pour un câble de ${String(c.section).replace('.',',')} mm² (max ${iz} A) : le câble n'est plus protégé.</div>`);
+  if(c.cheat>=15)w.push(`<div class="w-r">Le câble surchauffe : ${fmt(c.I,'A')} pour ${iz} A admissibles. Risque d'incendie !</div>`);
+  if(c.heat>2&&c.on)w.push(`<div class="w-o">Surcharge : le disjoncteur chauffe (${Math.round(Math.min(100,c.heat/20*100))} %) et va couper.</div>`);
+  if(c.trip)w.push(`<div class="w-g">Disjoncteur déclenché. Supprimez la cause puis remontez le levier.</div>`);
+  if(!pw&&!c.trip&&c.on){const dd=chain(c.diff).find(d=>!d.on);if(dd&&dd.trip)w.push(`<div class="w-g">Coupé par « ${esc(dd.n)} ».</div>`);else if(!st.main.on)w.push(`<div class="w-g">Disjoncteur de branchement ouvert.</div>`)}
+  setH($('cw-'+c.id),w.join(''));
+  for(const a of c.apps){const b=$('sw-'+a.id);b.className='sw'+(a.on?' on':'');b.textContent=a.on?'ON':'OFF';const[k,t]=appStatus(c,a);const e=$('as-'+a.id);e.className='ast '+k;e.textContent=t}
+ }
+ for(const d of st.diffs){const dsum=st.circuits.filter(c=>chain(c.diff).includes(d)).reduce((s,c)=>s+c.I,0);const c0=st.circuits.find(c=>c.diff===d.id);if(dsum>d.rating&&d.on&&!d._w){d._w=1;log('warn',`${esc(d.n)} surchargé`,`${fmt(dsum,'A')} traversent un différentiel de ${d.rating} A. Il ne coupe pas (il ne mesure que les fuites) mais il chauffe et s'abîme : son calibre doit couvrir les disjoncteurs en aval.`)}if(dsum<=d.rating)d._w=0}
+ $('sTot').textContent=fmt(tot,'A');$('sPow').textContent=Math.round(P).toLocaleString('fr-BE')+' W';$('sLeak').textContent=fmt(L.reduce((s,l)=>s+l.mA,0),'mA');
+}
+function full(){renderBoard();renderCircs();update()}
+function act(dt=0){step(dt);update()}
+
+function dialog(ok,title,html){const d=$('dlg');d.style.borderTopColor=ok?'var(--on)':'var(--trip)';d.innerHTML=`<h3>${title}</h3>${html}<button class="btn p" data-act="close" style="margin-top:10px">Compris</button>`;$('ov').classList.add('show')}
+
+function touch(c,a){
+ if(!powered(c)){dialog(true,'Aucun danger','<p>Le circuit est hors tension : la carcasse n\'est pas sous tension.</p>');return}
+ if(!a.fault||!a.on){dialog(true,'Rien ne se passe','<p>L\'appareil n\'a pas de défaut actif (ou il est éteint) : sa carcasse est à 0 V.</p>');return}
+ const Rf=V/(a.fmA/1000);let Ib,Uc;
+ if(st.earthR){Uc=Math.min(V,a.fmA/1000*st.earthR);Ib=Uc/RB*1000}else{Ib=V/(Rf+RB)*1000;Uc=Ib/1000*RB}
+ const prot=chain(c.diff).filter(d=>d.on&&DET[d.type].includes(a.lt)&&(st.earthR?a.fmA:0)+Ib>=d.sens);
+ const eff=Ib<0.5?'imperceptible':Ib<10?'picotement, secousse désagréable':Ib<30?'contraction des muscles : on peut ne plus réussir à lâcher':'risque de fibrillation cardiaque (arrêt du cœur)';
+ let html=`<p>Tension de la carcasse : <b>${fmt(Uc,'V')}</b>. Courant dans le corps (main → pieds, ~1000 Ω) : <b>${fmt(Ib,'mA')}</b> — ${eff}.</p>`;
+ if(st.earthR&&Uc<50){dialog(true,'La terre vous protège',html+`<p>Le courant de défaut part par le fil de terre (${st.earthR} Ω) plutôt que par vous. Sous 50 V, la tension de contact est considérée comme sans danger.</p>`);return}
+ if(prot.length){const d=prot[0];tripD(d,`Une personne a touché « ${esc(a.n)} » : ${fmt(Ib,'mA')} sont passés par son corps vers la terre. Le différentiel l'a vu et a coupé.`);update();
+  dialog(Ib<50||d.sens<=30,d.sens<=30?'Sauvé par le 30 mA':'Coupure… mais tardive',html+`<p>« ${esc(d.n)} » (${d.sens} mA) a détecté ce courant et coupé${d.sens<=30?' en moins de 30 ms : une secousse brève, sans conséquence grave.':'. À ce niveau de courant, la secousse est sérieuse : seul un 30 mA protège vraiment les personnes.'}</p>`);return}
+ const blind=chain(c.diff).filter(d=>d.on&&!DET[d.type].includes(a.lt));
+ log('trip',`Électrocution sur « ${esc(a.n)} »`,`${fmt(Ib,'mA')} dans le corps et aucun différentiel n'a coupé${blind.length?' (type inadapté à cette fuite)':' (sensibilité trop élevée)'}.`);
+ dialog(Ib<10,Ib<10?'Secousse, sans coupure':'Électrocution',html+`<p>Aucun différentiel n'a coupé : ${blind.length?`le type ${blind.map(d=>d.type).join('/')} ne voit pas une fuite « ${LT[a.lt].toLowerCase()} »`:`${fmt(Ib,'mA')} reste sous la sensibilité de ${chain(c.diff).map(d=>d.sens+' mA').join(' / ')}`}. ${st.earthR?'La terre est trop mauvaise pour faire chuter la tension de contact.':'Sans terre, c\'est le corps qui sert de chemin.'}</p>`);
+}
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const k=b.dataset.act,id=b.dataset.id,c=gc(b.dataset.c||id),a=c&&c.apps.find(x=>x.id===id);
+ switch(k){
+ case'close':$('ov').classList.remove('show');return;
+ case'tM':{const m=st.main;if(m.on){m.on=false;m.trip=false;log('info','Disjoncteur de branchement ouvert','Toute l\'installation est hors tension.')}else{m.on=true;m.trip=false;log('ok','Disjoncteur de branchement fermé','L\'installation est alimentée.')}break}
+ case'tD':{const d=gd(id);if(d.on){d.on=false;d.trip=false;log('info',`${esc(d.n)} ouvert à la main`,'Tous ses circuits sont coupés.')}else{d.on=true;d.trip=false;step(0);if(!d.on)logs[0].text+=' Il retombe aussitôt : le défaut est toujours là. Baissez ses disjoncteurs, remontez-le, puis remontez les disjoncteurs un par un pour trouver le circuit fautif.';else log('ok',`${esc(d.n)} réarmé`,'Ses circuits sont de nouveau alimentés (si leurs disjoncteurs sont fermés).');renderLog()}break}
+ case'tC':{if(c.on){c.on=false;c.trip=false;log('info',`Disjoncteur « ${esc(c.n)} » ouvert`,'Ce circuit est hors tension : on peut intervenir dessus en sécurité.')}else{c.on=true;c.trip=false;c.heat=Math.max(0,c.heat-5);log('ok',`Disjoncteur « ${esc(c.n)} » fermé`,powered(c)?'Le circuit est alimenté.':'Fermé, mais un appareil en amont est ouvert.')}break}
+ case'test':{const d=gd(id);if(!diffLive(d)){log('info','Test impossible','Le bouton T a besoin de tension pour fonctionner : vérifiez que le différentiel et l\'amont sont fermés.');break}tripD(d,'Le bouton T crée une petite fuite interne, supérieure à la sensibilité : le différentiel fonctionne. À faire une fois par mois. Remontez le levier.');break}
+ case'tA':a.on=!a.on;break;
+ case'fault':{a.fault=true;const v=+b.closest('details').querySelector('input').value;a.fmA=Math.max(1,Math.min(5000,v||30));
+  log('info',`Défaut d'isolement sur « ${esc(a.n)} »`,`Une fuite de ${a.fmA} mA (${LT[a.lt].toLowerCase()}) vers la carcasse est créée. ${!st.earthR?'Sans terre, elle ne trouve pas de chemin : la carcasse reste sous tension.':!a.on?'Elle apparaîtra quand l\'appareil sera allumé.':!powered(c)?'Le circuit est hors tension pour l\'instant.':''}`);break}
+ case'fix':if(a.fault){a.fault=false;log('ok',`« ${esc(a.n)} » réparé`,'Le défaut a disparu. Réarmez ce qui a déclenché.')}break;
+ case'short':if(!powered(c)){log('info','Court-circuit sans effet','Le circuit est hors tension : aucun courant ne peut circuler.')}else tripC(c,'sc');break;
+ case'touch':touch(c,a);break;
+ case'addA':{const i=+$('na-'+id).value;c.apps.push(A(i));full();return}
+ case'delA':c.apps=c.apps.filter(x=>x.id!==id);full();return;
+ case'addC':{const n=$('ncName').value.trim()||'Nouveau circuit';st.circuits.push(C(n,$('ncDiff').value,16,2.5,[]));$('ncName').value='';full();return}
+ case'delC':st.circuits=st.circuits.filter(x=>x.id!==id);full();return;
+ case'addD':{const s=+$('ndSens').value;st.diffs.push({id:nid('d'),n:'Différentiel '+st.diffs.length,sens:s,type:$('ndType').value,rating:40,S:false,parent:'d0',on:true,trip:false});full();log('info','Différentiel ajouté','Il est placé sous le différentiel de tête. Affectez-lui des circuits avec « Différentiel amont ».');return}
+ case'delD':st.circuits.forEach(x=>{if(x.diff===id)x.diff='d0'});st.diffs=st.diffs.filter(d=>d.id!==id);full();return;
+ }
+ act();
+});
+document.addEventListener('change',e=>{const t=e.target,k=t.dataset.ch;if(t.id==='earth'){st.earthR=+t.value;log('info','Prise de terre modifiée',st.earthR?`Résistance de terre : ${st.earthR} Ω.${st.earthR>=100?' Plus elle est élevée, plus la carcasse d\'un appareil en défaut monte en tension.':''}`:'Plus aucun chemin vers la terre : les fuites ne sont plus vues par les différentiels.');act();return}
+ if(!k)return;const id=t.dataset.id,d=gd(id),c=gc(t.dataset.c||id),v=t.value;
+ if(k==='fmA'){const a=c.apps.find(x=>x.id===id);a.fmA=Math.max(1,Math.min(5000,+v||1));act();return}
+ if(k==='flt'){c.apps.find(x=>x.id===id).lt=v;act();return}
+ if(k==='cname'){c.n=v.trim()||c.n;renderBoard();update();return}
+ ({mrat:()=>st.main.rating=+v,dsens:()=>d.sens=+v,dtype:()=>d.type=v,drat:()=>d.rating=+v,dS:()=>d.S=t.checked,cdiff:()=>c.diff=v,crat:()=>c.rating=+v,ccurve:()=>c.curve=v,csec:()=>c.section=+v})[k]?.();
+ full();act();
+});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.open){d.open?ui.open.add(d.dataset.open):ui.open.delete(d.dataset.open)}},true);
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov')$('ov').classList.remove('show')});
+full();renderLog();
+let last=performance.now();
+setInterval(()=>{const n=performance.now();const dt=(n-last)/1000*($('fast').checked?4:1);last=n;act(dt)},250);
+}
+</script>
+</body>
+</html>
