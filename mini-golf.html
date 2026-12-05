@@ -462,8 +462,11 @@ function stepBall(b,real){
  }
  const s2=v.lengthSq();if(s2>MAXV*MAXV)v.multiplyScalar(MAXV/Math.sqrt(s2));
  if(real&&imp>1.5)SFX.hit(imp,impC.snd);
- const cx=p.x-CUP.x,cz=p.z-CUP.z;
- if(cx*cx+cz*cz<(CUPR-.05)**2&&Math.abs(p.y-CUP.y-R)<.12&&s2<49)b.holed=true;
+ const cx=p.x-CUP.x,cz=p.z-CUP.z,cd2=cx*cx+cz*cz;
+ if(cd2<.8&&Math.abs(p.y-CUP.y-R)<.12){
+  if(cd2<CUPR*CUPR&&s2<42)b.holed=true;
+  else if(b.onG&&cd2<(CUPR+.16)**2&&s2<4){const d=Math.sqrt(cd2)||1;v.x-=cx/d*7*DT;v.z-=cz/d*7*DT}
+ }
 }
 function simulate(p0,v0,n0,maxT,rec){
  const snap=BRIDGES.map(br=>br.save()),b=newBall(p0);b.v.copy(v0);
@@ -766,7 +769,7 @@ function startGame(cfg){
  game.players=cfg.players.map(c=>{const q=makePlayer(c.name,c.col,!!c.ai);q.remote=!!c.remote;q.id=c.id||null;q.gone=false;return q});
  const all=[...Array(18).keys()];game.holes=game.hsel==='f9'?all.slice(0,9):game.hsel==='b9'?all.slice(9):all;
  game.pars=new Array(game.holes.length).fill(null);game.hi=0;
- game.timers=[];pending=null;aiJob=null;vr.card=vr.final=false;buildTheme(game.theme);themeBallLook();musicStart(game.theme);
+ game.timers=[];pending=null;aiJob=null;game.autoT=null;vr.card=vr.final=false;buildTheme(game.theme);themeBallLook();musicStart(game.theme);
  $('menu').hidden=true;$('cardOv').hidden=true;$('lobby').hidden=true;$('hud').hidden=vr.on;
  loadHole();startTurn(0);
 }
@@ -817,14 +820,15 @@ function onBallState(p,o){
  if(p.strokes[game.hi]>=MAXS){after(.5,()=>{p.done=true;p.mesh.visible=false;toast(`${p.name} ramasse sa balle (${MAXS} coups)`,1.8);hud();after(.8,nextTurn)})}
  else after(.45,nextTurn);
 }
+function goNext(){game.autoT=null;if(NET.on&&!NET.host)return;if(NET.on)NET.send({t:'next',h:game.hi+1});nextHole()}
 function endHole(){
- game.state='card';SFX.click();hud();
+ game.state='card';SFX.click();hud();game.autoT=(NET.on&&!NET.host)?null:(vr.on?7:9);
  if(NET.on&&!NET.host&&NET.want>game.hi){after(.8,netCatch);return}
- if(vr.on){vr.card=true;vrPanel();return}
+ if(vr.on){vr.card=true;vrPanelFront();return}
  after(.6,()=>showCard('hole'));
 }
 function nextHole(){
- $('cardOv').hidden=true;vr.card=false;
+ $('cardOv').hidden=true;vr.card=false;game.autoT=null;
  if(game.hi>=game.holes.length-1)return endGame();
  const last=game.hi;game.hi++;loadHole();
  let first=0,b=1e9;game.players.forEach((p,i)=>{if(!p.gone&&p.strokes[last]<b){b=p.strokes[last];first=i}});
@@ -833,7 +837,7 @@ function nextHole(){
 function endGame(){
  game.state='end';SFX.fanfare();
  if(game.players.length&&game.holes.length===18&&!game.players[0].remote){const k='best_'+game.theme,b=store.get(k,null),t=total(game.players[0]);if(b==null||t<b)store.set(k,t)}
- if(vr.on){vr.card=true;vr.final=true;vrPanel();return}
+ if(vr.on){vr.card=true;vr.final=true;vrPanelFront();return}
  showCard('end');
 }
 function replay(){if(NET.on){if(NET.host)hostStart()}else startGame(game.cfg)}
@@ -1048,7 +1052,7 @@ $('bSnd').onclick=()=>{A.sfxOn=!A.sfxOn;store.set('sfx',A.sfxOn);if(A.sfx)A.sfx.
 $('bMus').onclick=()=>{A.musOn=!A.musOn;store.set('mus',A.musOn);if(A.mus)A.mus.gain.value=A.musOn?.32:0;syncAudioBtns()};
 $('bCard').onclick=()=>{if(game.state!=='card'&&game.state!=='end')showCard('view')};
 $('bMenu').onclick=toMenu;$('cMenu').onclick=toMenu;
-$('cNext').onclick=()=>{SFX.click();if(game.cardMode==='view'){$('cardOv').hidden=true}else if(NET.on&&!NET.host)return;else if(game.cardMode==='hole'){if(NET.on)NET.send({t:'next',h:game.hi+1});nextHole()}else{$('cardOv').hidden=true;replay()}};
+$('cNext').onclick=()=>{SFX.click();if(game.cardMode==='view'){$('cardOv').hidden=true}else if(NET.on&&!NET.host)return;else if(game.cardMode==='hole')goNext();else{$('cardOv').hidden=true;replay()}};
 $('bFast').onclick=()=>{game.fast=!game.fast;$('bFast').textContent=game.fast?'Vitesse normale':'Accélérer ×3'};
 syncAudioBtns();
 
@@ -1063,7 +1067,7 @@ function vrPanel(){
  g.font='600 30px "Baloo 2",sans-serif';g.fillStyle='#6b6a5e';g.fillText(`${THEMES[game.theme].name} · trou ${game.hi+1} sur ${game.holes.length}`,50,130);
  game.players.forEach((p,i)=>{const y=190+i*(game.players.length>2?56:78);g.fillStyle=p.col;g.beginPath();g.arc(70,y-12,22,0,TAU);g.fill();g.strokeStyle='#0003';g.lineWidth=3;g.stroke();g.fillStyle='#17251b';g.font=(i===game.cur&&!vr.card?'800 ':'600 ')+'44px "Baloo 2",sans-serif';g.fillText(p.name,110,y);g.font='600 38px "Baloo 2",sans-serif';g.fillText(`${p.strokes[game.hi]||0} coup${(p.strokes[game.hi]||0)>1?'s':''} · total ${total(p)}`,500,y)});
  g.fillStyle='#ff5a36';g.font='800 40px "Baloo 2",sans-serif';
- const m=vr.card?(NET.on&&!NET.host?"En attente de l'hôte…":vr.final?'Gâchette : rejouer':'Gâchette : trou suivant'):(vr.msgT>0?vr.msg:(game.players[game.cur]?.ai?"L'ordinateur joue…":'Vise et appuie sur la gâchette'));g.fillText(m,48,450);
+ const m=vr.card?(NET.on&&!NET.host?"En attente de l'hôte…":vr.final?'Gâchette : rejouer':`Trou suivant dans ${Math.max(0,Math.ceil(game.autoT||0))} s · gâchette`):(vr.msgT>0?vr.msg:(game.players[game.cur]?.ai?"L'ordinateur joue…":'Vise et appuie sur la gâchette'));g.fillText(m,48,450);
  g.fillStyle='#6b6a5e';g.font='500 24px "Baloo 2",sans-serif';g.fillText('Stick : tourner · Poignée : vue d\'ensemble',560,490);
  panelT.needsUpdate=true;
 }
@@ -1079,6 +1083,7 @@ function vrPlace(){
  panel.position.copy(h).addScaledVector(f,1.5);panel.position.y=h.y+.3;panel.lookAt(h.x,panel.position.y,h.z);
  vrPanel();
 }
+function vrPanelFront(){if(!vr.on)return;const{h,f}=vrHead();panel.position.copy(h).addScaledVector(f,1.2);panel.position.y=h.y;panel.lookAt(h.x,h.y,h.z);vrPanel()}
 function vrHaptic(v,ms){const c=vr.active;const gp=c&&c.userData.src&&c.userData.src.gamepad;if(gp&&gp.hapticActuators&&gp.hapticActuators[0])try{gp.hapticActuators[0].pulse(v,ms)}catch(e){}}
 for(let i=0;i<2;i++){
  const c=renderer.xr.getController(i);scene.add(c);vr.ctrls.push(c);
@@ -1093,7 +1098,7 @@ for(let i=0;i<2;i++){
 const ring=new THREE.Mesh(new THREE.RingGeometry(.03,.045,24),new THREE.MeshBasicMaterial({color:'#ffd43b',side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.visible=false;scene.add(ring);
 function vrSelect(c){
  vr.active=c;audioInit();
- if(vr.card){SFX.click();if(NET.on&&!NET.host)return;if(vr.final){vr.card=vr.final=false;replay()}else{if(NET.on)NET.send({t:'next',h:game.hi+1});nextHole()}return}
+ if(vr.card){SFX.click();if(NET.on&&!NET.host)return;if(vr.final){vr.card=vr.final=false;replay()}else goNext();return}
  if(game.state==='aim'&&!game.players[game.cur].ai&&vr.aim&&vr.aim.pw>.03){const a=vr.aim;fire(game.players[game.cur],new V3(Math.sin(a.ang),0,Math.cos(a.ang)).multiplyScalar(a.pw*MAXP));vr.aim=null;ring.visible=false}
 }
 function vrFrame(dt){
@@ -1147,6 +1152,9 @@ renderer.setAnimationLoop((now)=>{
  if(game.state!=='menu'&&game.info){
   {const ts=game.timers;game.timers=[];for(const tm of ts){if(tm.g!==game.gen)continue;tm.t-=dt;if(tm.t<=0)tm.fn();else game.timers.push(tm)}}
   if(NET.started&&NET.q.length)netPump();
+  if(game.state==='card'&&game.autoT!=null){const before=Math.ceil(game.autoT);game.autoT-=dt;const sec=Math.max(0,Math.ceil(game.autoT));
+   if(sec!==before){if(!$('cardOv').hidden&&game.cardMode==='hole')$('cNext').textContent=(game.hi===game.holes.length-1?'Résultat final':'Trou suivant')+` (${sec})`;if(vr.on)vrPanel()}
+   if(game.autoT<=0)goNext()}
   if(NET.started&&NET.lastRes&&now-NET.rt>1200){NET.rt=now;if(NET.lastRes.h===game.hi)NET.send(NET.lastRes)}
   const p=game.players[game.cur],sc=(game.fast&&p&&p.ai)?3:1;
   acc=Math.min(acc+dt*sc,.25);while(acc>=DT){acc-=DT;fixedStep()}
