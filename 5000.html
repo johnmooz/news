@@ -35,6 +35,20 @@
   }
   .mode-picker button b { font-size: 1rem; color: #f5d76e; }
   .mode-picker button small { font-size: .78rem; opacity: .8; }
+  .mode-picker.three { grid-template-columns: repeat(3, 1fr); }
+  .net-status { font-size: .85rem; color: #ffcf8a; min-height: 1.2em; text-align: center; }
+  .err { color: #ff9b8a; text-align: center; min-height: 1.2em; margin: 12px 0 0; font-size: .9rem; }
+  #joinCode { text-transform: uppercase; letter-spacing: .3em; font-weight: bold; }
+  .code-box { text-align: center; margin: 4px 0 14px; }
+  .code-box .code { font-size: 2.6rem; font-weight: bold; letter-spacing: .3em; color: #f5d76e; padding-left: .3em; }
+  .code-box small { opacity: .75; }
+  .lobby-list { list-style: none; padding: 0; margin: 0; }
+  .lobby-list li { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .lobby-list li em { opacity: .65; font-size: .85rem; }
+  .lobby-info { text-align: center; opacity: .85; font-style: italic; margin: 14px 0 0; }
+  .player.away { opacity: .5; }
+  .you-tag { font-size: .65rem; background: #f5d76e; color: #2a1d05; border-radius: 999px; padding: 1px 6px; margin-left: 4px; vertical-align: middle; }
+  @media (max-width: 520px) { .mode-picker.three { grid-template-columns: 1fr; } }
   .mode-picker button.on { border-color: #f5d76e; background: rgba(245,215,110,.18); }
   .count-picker { display: flex; gap: 8px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap; }
   .count-picker button {
@@ -178,21 +192,55 @@
 <body>
   <button class="sound-btn" id="soundBtn" type="button" aria-pressed="true">🔊 Son</button>
   <h1>Jeu du 5000</h1>
+  <div class="net-status" id="netStatus"></div>
 
   <!-- ================= Configuration ================= -->
   <section id="setup" class="panel">
-    <h2>Dés</h2>
-    <div class="mode-picker" id="modePicker">
-      <button type="button" data-mode="virtual"><b>Dés à l'écran</b><small>La page lance les dés</small></button>
-      <button type="button" data-mode="manual"><b>Vrais dés</b><small>On lance ses dés et on saisit les valeurs</small></button>
+    <h2>Type de partie</h2>
+    <div class="mode-picker three" id="typePicker">
+      <button type="button" data-type="local"><b>Sur cet appareil</b><small>1 à 6 joueurs, avec ou sans ordinateur</small></button>
+      <button type="button" data-type="host"><b>En ligne – créer</b><small>Gratuit : un code à donner aux autres</small></button>
+      <button type="button" data-type="join"><b>En ligne – rejoindre</b><small>Entrez le code reçu</small></button>
     </div>
 
-    <h2>Nombre de joueurs</h2>
-    <div class="count-picker" id="countPicker"></div>
-    <div class="names" id="names"></div>
+    <div id="diceBlock">
+      <h2>Dés</h2>
+      <div class="mode-picker" id="modePicker">
+        <button type="button" data-mode="virtual"><b>Dés à l'écran</b><small>La page lance les dés</small></button>
+        <button type="button" data-mode="manual"><b>Vrais dés</b><small>On lance ses dés et on saisit les valeurs</small></button>
+      </div>
+    </div>
 
+    <div id="localBlock">
+      <h2>Nombre de joueurs</h2>
+      <div class="count-picker" id="countPicker"></div>
+      <div class="names" id="names"></div>
+    </div>
+
+    <div id="netBlock" class="names">
+      <div class="row"><span>Nom</span><input type="text" id="myName" maxlength="20" placeholder="Votre nom" aria-label="Votre nom"><button type="button" class="reroll" id="myNameRoll" title="Prénom au hasard" aria-label="Prénom au hasard">🎲</button></div>
+      <div class="row" id="codeRow"><span>Code</span><input type="text" id="joinCode" maxlength="4" placeholder="ABCD" autocomplete="off" aria-label="Code de la partie"></div>
+    </div>
+
+    <p class="err" id="setupErr"></p>
     <div class="controls">
       <button class="action" id="startBtn">Commencer la partie</button>
+    </div>
+  </section>
+
+  <!-- ================= Salle d'attente (en ligne) ================= -->
+  <section id="lobby" class="panel hidden">
+    <h2 id="lobbyTitle">Partie en ligne</h2>
+    <div class="code-box">
+      <small>Code de la partie</small>
+      <div class="code" id="lobbyCode"></div>
+      <small id="lobbyCodeHint"></small>
+    </div>
+    <ul class="lobby-list" id="lobbyList"></ul>
+    <p class="lobby-info" id="lobbyInfo"></p>
+    <div class="controls">
+      <button class="action" id="lobbyStart">Lancer la partie</button>
+      <button class="action secondary" id="lobbyLeave">Quitter</button>
     </div>
   </section>
 
@@ -230,12 +278,15 @@
     <div class="controls">
       <button class="action" id="rollBtn">Lancer les dés</button>
       <button class="action stop hidden" id="stopBtn">S'arrêter</button>
+      <button class="action secondary hidden" id="skipBtn">Passer son tour</button>
     </div>
     <div class="stop-hint" id="stopHint"></div>
 
     <div class="controls">
       <button class="action secondary small" id="probaBtn" type="button" aria-pressed="false">📊 Probabilités</button>
+      <button class="action secondary small hidden" id="vrBtn" type="button">🥽 Mode VR</button>
     </div>
+    <p class="err" id="vrErr"></p>
     <div class="proba hidden" id="probaPanel">
       <h3 id="probaTitle"></h3>
       <div id="probaRows"></div>
@@ -254,6 +305,7 @@
     <div>Victoire !</div>
     <div class="big" id="winnerName"></div>
     <ol class="ranking" id="ranking"></ol>
+    <p class="lobby-info" id="victoryInfo"></p>
     <div class="controls">
       <button class="action" id="replayBtn">Rejouer avec les mêmes joueurs</button>
       <button class="action secondary" id="backBtn">Changer les joueurs</button>
@@ -348,7 +400,7 @@
   function newGame(players, diceMode) {
     const G = {
       phase: 'start', diceMode,
-      players: players.map(p => ({ name: p.name, cpu: !!p.cpu, total: 0 })),
+      players: players.map(p => ({ name: p.name, cpu: !!p.cpu, peer: p.peer || null, total: 0 })),
       current: 0,
       dice: Array.from({ length: 6 }, () => ({ value: rand(), kept: false, selected: false })),
       pending: [], turnScore: 0, turnParts: [],
@@ -445,6 +497,10 @@
         if (G.phase === 'choose' && !d.kept) { d.selected = !d.selected; return true; }
         return false;
       }
+      case 'skip':
+        setMsg(G, `${curP(G).name} passe son tour.`);
+        nextPlayer(G);
+        return true;
       case 'face': {
         const v = Number(a.v);
         if (G.phase !== 'enter' || !Number.isInteger(v) || v < 1 || v > 6) return false;
@@ -515,7 +571,7 @@
   let cpuTimer = null, cpuQueue = [];
   function scheduleCpu() {
     clearTimeout(cpuTimer);
-    if (!G || G.phase === 'over' || animating || !curP(G).cpu) return;
+    if (appMode !== 'local' || !G || G.phase === 'over' || animating || !curP(G).cpu) return;
     cpuTimer = setTimeout(cpuStep, cpuQueue.length ? 450 : 900);
   }
   function cpuStep() {
@@ -678,8 +734,11 @@
     }
     if (b.phase === 'lost' && a.phase !== 'lost') out.push('lost');
     if (a.current !== b.current) {
-      const hasCpu = b.players.some(p => p.cpu);
-      out.push(hasCpu && !b.players[b.current].cpu ? 'yourturn' : 'turn');
+      if (appMode !== 'local') out.push(isMineIn(b, b.current) ? 'yourturn' : 'turn');
+      else {
+        const hasCpu = b.players.some(p => p.cpu);
+        out.push(hasCpu && !b.players[b.current].cpu ? 'yourturn' : 'turn');
+      }
     }
     return out;
   }
@@ -687,8 +746,22 @@
   // =====================================================================
   // Écran de configuration
   // =====================================================================
-  const SECTIONS = ['setup', 'game', 'victory'];
+  const SECTIONS = ['setup', 'lobby', 'game', 'victory'];
   const show = id => SECTIONS.forEach(s => $(s).classList.toggle('hidden', s !== id));
+
+  let appMode = 'local';   // 'local' | 'host' | 'guest'
+  if (!['local', 'host', 'join'].includes(prefs.type)) prefs.type = 'local';
+  const typePicker = $('typePicker');
+  typePicker.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { saveSetupInputs(); prefs.type = b.dataset.type; renderSetup(); }));
+  $('myNameRoll').addEventListener('click', () => {
+    const cur = $('myName').value.trim();
+    const free = FIRST_NAMES.filter(n => n !== cur);
+    prefs.myName = free[Math.floor(Math.random() * free.length)];
+    $('myName').value = prefs.myName;
+    play('tick');
+  });
+  $('myName').addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); });
+  $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); });
 
   const modePicker = $('modePicker'), countPicker = $('countPicker'), namesBox = $('names');
   modePicker.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { saveSetupInputs(); prefs.mode = b.dataset.mode; renderSetup(); }));
@@ -700,6 +773,7 @@
   }
   function saveSetupInputs() {
     namesBox.querySelectorAll('input').forEach((inp, i) => { prefs.names[i] = inp.value; });
+    prefs.myName = $('myName').value;
   }
   const defaultName = i => prefs.mode === 'virtual' && prefs.cpu[i] ? `Ordinateur ${i + 1}` : `Joueur ${i + 1}`;
 
@@ -741,6 +815,15 @@
   function renderSetup() {
     fixAutoNames();
     for (let i = 0; i < prefs.count; i++) if (!(prefs.names[i] || '').trim()) prefs.names[i] = inventName(i);
+    if (!(prefs.myName || '').trim()) prefs.myName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+    typePicker.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.type === prefs.type));
+    $('diceBlock').classList.toggle('hidden', prefs.type === 'join');
+    $('localBlock').classList.toggle('hidden', prefs.type !== 'local');
+    $('netBlock').classList.toggle('hidden', prefs.type === 'local');
+    $('codeRow').classList.toggle('hidden', prefs.type !== 'join');
+    $('myName').value = prefs.myName;
+    $('startBtn').textContent = { local: 'Commencer la partie', host: 'Créer la partie', join: 'Rejoindre la partie' }[prefs.type];
+    $('setupErr').textContent = '';
     modePicker.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === prefs.mode));
     [...countPicker.children].forEach((b, i) => b.classList.toggle('on', i + 1 === prefs.count));
     namesBox.innerHTML = '';
@@ -784,6 +867,8 @@
   function startGame() {
     saveSetupInputs();
     savePrefs();
+    if (prefs.type !== 'local') { startOnline(); return; }
+    appMode = 'local';
     const players = [];
     for (let i = 0; i < prefs.count; i++) {
       const cpu = prefs.mode === 'virtual' && !!prefs.cpu[i];
@@ -803,18 +888,248 @@
   // Partie
   // =====================================================================
   let G = null;
-  const canControl = () => !!G && !curP(G).cpu;
 
-  function applyAction(a) {
-    if (!G || animating) return false;
+  // Ce joueur est-il contrôlé depuis cet appareil ?
+  function isMineIn(g, i) {
+    const p = g && g.players[i];
+    if (!p) return false;
+    if (appMode === 'local') return !p.cpu;
+    if (appMode === 'host') return p.peer === 'HOST';
+    return !!net.myId && p.peer === net.myId;
+  }
+  const myIndex = () => {
+    if (!G) return -1;
+    if (appMode === 'local') return G.current;
+    return G.players.findIndex((p, i) => isMineIn(G, i));
+  };
+  const canControl = () => !!G && G.phase !== 'over' && isMineIn(G, G.current);
+
+  // Applique une action. force : action reçue d'un invité (appliquée même pendant l'animation)
+  function applyAction(a, force) {
+    if (!G || (animating && !force)) return false;
     if (!act(G, a)) return false;
+    if (appMode === 'host') broadcast({ t: 'state', G });
     renderGame();
     return true;
   }
-  function dispatch(a) {           // actions du joueur humain
-    if (!canControl()) return;
+  function dispatch(a) {           // actions du joueur sur cet appareil
+    if (!G) return;
+    if (a.type === 'skip') { if (appMode === 'host') applyAction(a); return; }
+    if (!canControl() || animating) return;
+    if (appMode === 'guest') { netSend({ t: 'act', a }); return; }
     applyAction(a);
   }
+
+  // =====================================================================
+  // Multijoueur en ligne (gratuit) : PeerJS, connexion directe entre appareils
+  // L'hôte fait autorité : il applique les règles et envoie l'état à tous.
+  // =====================================================================
+  const NET_PREFIX = 'jeu5000-mooz-';
+  const net = { peer: null, conns: new Map(), hostConn: null, code: '', myId: null, myName: '', lobby: [], hostGone: false };
+
+  function loadScript(src) {
+    return new Promise((ok, ko) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = ok; s.onerror = () => ko(new Error('chargement impossible'));
+      document.head.appendChild(s);
+    });
+  }
+  async function ensurePeerJS() {
+    if (window.Peer) return;
+    try { await loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'); }
+    catch (e) { await loadScript('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'); }
+  }
+  function makeCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+  const cleanName = s => (typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g, '').trim().slice(0, 20);
+
+  function broadcast(msg) {
+    net.conns.forEach(c => { try { if (c.conn.open) c.conn.send(msg); } catch (e) {} });
+  }
+  function netSend(msg) {
+    try { if (net.hostConn && net.hostConn.open) net.hostConn.send(msg); } catch (e) {}
+  }
+  const isPresent = peer => peer === 'HOST' || (appMode === 'host' ? net.conns.has(peer) : (net.lobby.some(p => p.peer === peer)));
+
+  function closeNet() {
+    try { if (net.peer) net.peer.destroy(); } catch (e) {}
+    net.peer = null; net.conns = new Map(); net.hostConn = null; net.myId = null; net.lobby = []; net.hostGone = false;
+    $('netStatus').textContent = '';
+  }
+
+  async function startOnline() {
+    const err = $('setupErr');
+    const name = cleanName(prefs.myName);
+    if (!name) { err.textContent = 'Entrez votre nom.'; return; }
+    let code = '';
+    if (prefs.type === 'join') {
+      code = $('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length !== 4) { err.textContent = 'Le code de la partie fait 4 caractères.'; return; }
+    }
+    $('startBtn').disabled = true;
+    err.textContent = 'Connexion…';
+    try {
+      await ensurePeerJS();
+    } catch (e) {
+      $('startBtn').disabled = false;
+      err.textContent = 'Impossible de charger le module en ligne (vérifiez la connexion internet).';
+      return;
+    }
+    closeNet();
+    net.myName = name;
+    G = null; lastAnim = null; prevSnap = null;
+    try {
+      if (prefs.type === 'host') await hostOpen(); else await guestOpen(code);
+      err.textContent = '';
+      show('lobby');
+      renderLobby();
+    } catch (e) {
+      closeNet();
+      appMode = 'local';
+      err.textContent = e.message;
+    }
+    $('startBtn').disabled = false;
+  }
+
+  // ---------- Hôte ----------
+  function hostOpen(attempt = 0) {
+    return new Promise((ok, ko) => {
+      const code = makeCode();
+      const peer = new window.Peer(NET_PREFIX + code.toLowerCase());
+      const timer = setTimeout(() => { try { peer.destroy(); } catch (e) {} ko(new Error('Le serveur de connexion ne répond pas. Réessayez.')); }, 15000);
+      peer.on('open', () => {
+        clearTimeout(timer);
+        net.peer = peer; net.code = code; appMode = 'host';
+        ok();
+      });
+      peer.on('error', e => {
+        if (e.type === 'unavailable-id' && attempt < 3) {
+          clearTimeout(timer);
+          try { peer.destroy(); } catch (x) {}
+          hostOpen(attempt + 1).then(ok, ko);
+          return;
+        }
+        if (!net.peer) { clearTimeout(timer); ko(new Error('Connexion impossible : ' + e.type)); }
+        else $('netStatus').textContent = 'Problème réseau : ' + e.type;
+      });
+      peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+      peer.on('connection', conn => {
+        conn.on('data', d => hostOnData(conn, d));
+        conn.on('close', () => {
+          net.conns.delete(conn.peer);
+          broadcastLobby();
+          if (!G) renderLobby(); else if (G.phase !== 'over') renderGame();
+        });
+      });
+    });
+  }
+  function lobbyList() {
+    return [{ name: net.myName, peer: 'HOST' }].concat([...net.conns.values()].filter(c => c.name).map(c => ({ name: c.name, peer: c.conn.peer })));
+  }
+  function broadcastLobby() {
+    broadcast({ t: 'lobby', code: net.code, players: lobbyList(), started: !!G });
+  }
+  function hostOnData(conn, d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'hello') {
+      const name = cleanName(d.name) || 'Invité';
+      net.conns.set(conn.peer, { conn, name });
+      broadcastLobby();
+      if (G) { try { conn.send({ t: 'state', G }); } catch (e) {} }
+      if (!G) renderLobby(); else renderGame();
+      return;
+    }
+    if (d.t === 'act' && G && d.a && typeof d.a === 'object') {
+      const idx = G.players.findIndex(p => p.peer === conn.peer);
+      if (idx !== G.current || d.a.type === 'skip') return;
+      applyAction({ type: String(d.a.type), i: d.a.i, v: d.a.v }, true);
+    }
+  }
+
+  // ---------- Invité ----------
+  function guestOpen(code) {
+    return new Promise((ok, ko) => {
+      const peer = new window.Peer();
+      let done = false;
+      const timer = setTimeout(() => { if (!done) { try { peer.destroy(); } catch (e) {} ko(new Error('Pas de réponse : vérifiez le code et que l\'hôte est bien connecté.')); } }, 15000);
+      peer.on('open', id => {
+        net.peer = peer; net.myId = id; net.code = code; appMode = 'guest';
+        const conn = peer.connect(NET_PREFIX + code.toLowerCase(), { reliable: true });
+        net.hostConn = conn;
+        conn.on('open', () => {
+          done = true; clearTimeout(timer);
+          conn.send({ t: 'hello', name: net.myName });
+          ok();
+        });
+        conn.on('data', guestOnData);
+        conn.on('close', () => {
+          net.hostGone = true;
+          $('netStatus').textContent = "L'hôte a quitté la partie.";
+          if (!G) renderLobby(); else renderGame();
+        });
+      });
+      peer.on('error', e => {
+        if (!done) {
+          clearTimeout(timer);
+          try { peer.destroy(); } catch (x) {}
+          ko(new Error(e.type === 'peer-unavailable' ? 'Aucune partie avec ce code.' : 'Connexion impossible : ' + e.type));
+        } else $('netStatus').textContent = 'Problème réseau : ' + e.type;
+      });
+    });
+  }
+  function guestOnData(d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'lobby' && Array.isArray(d.players)) {
+      net.lobby = d.players.slice(0, 12).map(p => ({ name: cleanName(p && p.name) || 'Joueur', peer: String(p && p.peer) }));
+      if (!G) renderLobby(); else renderGame();
+      return;
+    }
+    if (d.t === 'state' && d.G && typeof d.G === 'object') {
+      const g = d.G;
+      if (!Array.isArray(g.players) || !Array.isArray(g.dice) || g.dice.length !== 6 || !g.anim) return;
+      g.players.forEach(p => { p.name = cleanName(p.name) || 'Joueur'; });
+      G = g;
+      if (G.phase !== 'over' && $('game').classList.contains('hidden')) {
+        lastAnim = null; prevSnap = null;
+        show('game');
+      }
+      renderGame();
+    }
+  }
+
+  // ---------- Salle d'attente ----------
+  function renderLobby() {
+    $('lobbyCode').textContent = net.code;
+    const list = $('lobbyList'), info = $('lobbyInfo'), startBtn = $('lobbyStart');
+    if (appMode === 'host') {
+      $('lobbyTitle').textContent = 'Votre partie en ligne';
+      $('lobbyCodeHint').textContent = 'Donnez ce code aux autres joueurs';
+      const players = lobbyList();
+      list.innerHTML = players.map((p, i) => `<li><span>${esc(p.name)}${i === 0 ? ' <span class="you-tag">vous</span>' : ''}</span><em>${i === 0 ? 'hôte' : i < 6 ? 'prêt' : 'partie complète'}</em></li>`).join('');
+      info.textContent = players.length > 1 ? `${Math.min(players.length, 6)} joueurs — lancez la partie quand tout le monde est là.` : 'En attente des autres joueurs…';
+      startBtn.classList.remove('hidden');
+      startBtn.disabled = players.length < 2;
+    } else {
+      $('lobbyTitle').textContent = 'Partie en ligne';
+      $('lobbyCodeHint').textContent = '';
+      list.innerHTML = net.lobby.map((p, i) => `<li><span>${esc(p.name)}${p.peer === net.myId ? ' <span class="you-tag">vous</span>' : ''}</span><em>${i === 0 ? 'hôte' : 'prêt'}</em></li>`).join('');
+      info.textContent = net.hostGone ? "L'hôte a quitté la partie." : "En attente que l'hôte lance la partie…";
+      startBtn.classList.add('hidden');
+    }
+  }
+  $('lobbyStart').addEventListener('click', () => {
+    if (appMode !== 'host') return;
+    const players = lobbyList().slice(0, 6);
+    if (players.length < 2) return;
+    beginGame(newGame(players, prefs.mode));
+    broadcastLobby();
+    broadcast({ t: 'state', G });
+  });
+  $('lobbyLeave').addEventListener('click', toMenu);
 
   const table = $('table'), rollBtn = $('rollBtn'), stopBtn = $('stopBtn'), stopHint = $('stopHint');
   const buttons = Array.from({ length: 6 }, (_, i) => {
@@ -834,6 +1149,8 @@
   }
   rollBtn.addEventListener('click', () => dispatch({ type: 'roll' }));
   stopBtn.addEventListener('click', () => dispatch({ type: 'stop' }));
+  const skipBtn = $('skipBtn');
+  skipBtn.addEventListener('click', () => dispatch({ type: 'skip' }));
 
   let lastAnim = null, animating = false, animIdx = [];
   let prevSnap = null, deferredSounds = [];
@@ -882,16 +1199,31 @@
   function draw() {
     const control = canControl() && G.phase !== 'over';
     const hasCpu = G.players.some(p => p.cpu);
+    const online = appMode !== 'local';
+    const mine = myIndex();
 
-    $('players').innerHTML = G.players.map((p, i) => `
-      <div class="player${i === G.current ? ' current' : ''}">
-        <div class="pname">${p.cpu ? '🤖 ' : ''}${esc(p.name)}</div>
-        <div class="ptotal">${p.total}</div>
-        <div class="pnote">${!p.total ? `ouvre à ${OPENING}` : '&nbsp;'}</div>
-      </div>`).join('');
+    $('players').innerHTML = G.players.map((p, i) => {
+      const away = online && p.peer && !isPresent(p.peer);
+      const you = online && i === mine;
+      return `<div class="player${i === G.current ? ' current' : ''}${away ? ' away' : ''}">
+        <div class="pname">${p.cpu ? '🤖 ' : ''}${esc(p.name)}${you ? '<span class="you-tag">vous</span>' : ''}</div>
+        <div class="ptotal">${Number(p.total) || 0}</div>
+        <div class="pnote">${away ? 'déconnecté' : (!p.total ? `ouvre à ${OPENING}` : '&nbsp;')}</div>
+      </div>`;
+    }).join('');
 
-    $('turnBanner').textContent = !hasCpu || G.phase === 'over' ? ''
-      : (curP(G).cpu ? `${curP(G).name} joue…` : `À vous de jouer, ${curP(G).name} !`);
+    let banner = '';
+    if (G.phase !== 'over') {
+      if (online) banner = control ? 'À vous de jouer !' : (mine === -1 ? 'Vous regardez la partie' : `Tour de ${curP(G).name}…`);
+      else if (hasCpu) banner = curP(G).cpu ? `${curP(G).name} joue…` : `À vous de jouer, ${curP(G).name} !`;
+    }
+    $('turnBanner').textContent = banner;
+
+    // L'hôte peut passer le tour d'un joueur déconnecté
+    const cp = curP(G);
+    const showSkip = appMode === 'host' && G.phase !== 'over' && cp.peer && cp.peer !== 'HOST' && !isPresent(cp.peer);
+    skipBtn.classList.toggle('hidden', !showSkip);
+    if (showSkip) skipBtn.textContent = `Passer le tour de ${cp.name}`;
 
     const m = $('message');
     m.textContent = G.msg.text;
@@ -950,8 +1282,10 @@
       rollBtn.textContent = `Au tour de ${G.players[(G.current + 1) % G.players.length].name}`;
       rollBtn.disabled = false;
     }
+    if (quitBtn.dataset.confirm !== '1') quitBtn.textContent = appMode === 'local' ? 'Nouvelle partie' : 'Quitter la partie';
 
     drawProba(I);
+    if (VR.active) vrSync();
   }
 
   // =====================================================================
@@ -1064,15 +1398,27 @@
     const w = G.players[G.winner];
     $('winnerName').textContent = `${w.cpu ? '🤖 ' : ''}${w.name} — ${w.total} points`;
     const sorted = [...G.players].sort((a, b) => b.total - a.total);
-    $('ranking').innerHTML = sorted.map(p => `<li><span>${p.cpu ? '🤖 ' : ''}${esc(p.name)}</span><b>${p.total}</b></li>`).join('');
+    $('ranking').innerHTML = sorted.map(p => `<li><span>${p.cpu ? '🤖 ' : ''}${esc(p.name)}</span><b>${Number(p.total) || 0}</b></li>`).join('');
+    $('replayBtn').classList.toggle('hidden', appMode === 'guest');
+    $('victoryInfo').textContent = appMode === 'guest' ? "L'hôte peut relancer une nouvelle partie." : '';
+    $('backBtn').textContent = appMode === 'local' ? 'Changer les joueurs' : 'Quitter';
     show('victory');
+    if (VR.active) vrSync();
   }
   $('replayBtn').addEventListener('click', () => {
-    if (!G) return;
-    beginGame(newGame(G.players, G.diceMode));
+    if (!G || appMode === 'guest') return;
+    let players = G.players;
+    if (appMode === 'host') {
+      players = players.filter(p => isPresent(p.peer));
+      if (players.length < 2) players = lobbyList().slice(0, 6);
+    }
+    beginGame(newGame(players, G.diceMode));
+    if (appMode === 'host') broadcast({ t: 'state', G });
   });
   function toMenu() {
     clearTimeout(cpuTimer); cpuQueue = [];
+    if (appMode !== 'local') closeNet();
+    appMode = 'local';
     G = null;
     renderSetup();
     show('setup');
@@ -1092,6 +1438,383 @@
     quitBtn.textContent = 'Cliquez encore pour confirmer';
     quitTimer = setTimeout(() => { quitBtn.dataset.confirm = ''; quitBtn.textContent = 'Nouvelle partie'; }, 3000);
   });
+
+  // =====================================================================
+  // Mode VR (WebXR — Meta Quest) : table et dés en 3D, manettes pour viser
+  // La VR affiche le même état que l'écran et réutilise les mêmes boutons.
+  // =====================================================================
+  const VR = { ready: false, active: false, lastAnim: null, roll: {}, panelKey: '', btnKeys: {} };
+
+  if (navigator.xr && navigator.xr.isSessionSupported) {
+    navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok) $('vrBtn').classList.remove('hidden'); }).catch(() => {});
+  }
+  $('vrBtn').addEventListener('click', enterVR);
+
+  async function enterVR() {
+    $('vrErr').textContent = '';
+    try {
+      if (!window.THREE) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');
+      if (!VR.ready) buildVR();
+      const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+      VR.renderer.xr.setReferenceSpaceType('local-floor');
+      await VR.renderer.xr.setSession(session);
+      VR.active = true;
+      VR.lastAnim = G ? G.anim.id : null;
+      vrSync();
+      VR.renderer.setAnimationLoop(vrFrame);
+      session.addEventListener('end', () => { VR.active = false; VR.renderer.setAnimationLoop(null); });
+    } catch (e) {
+      $('vrErr').textContent = 'Le mode VR n\'est pas disponible ici (ouvrez la page dans le navigateur du casque).';
+    }
+  }
+
+  // ---------- Textures dessinées sur canvas ----------
+  function faceCanvas(n) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d');
+    x.fillStyle = n ? '#fbf8f1' : '#3c5a46';
+    x.fillRect(0, 0, 128, 128);
+    x.strokeStyle = n ? '#cfc4ad' : '#f5d76e'; x.lineWidth = 6; x.strokeRect(3, 3, 122, 122);
+    if (!n) {
+      x.fillStyle = '#f5d76e'; x.font = 'bold 84px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText('?', 64, 70);
+      return c;
+    }
+    FACES[n].forEach(k => {
+      const [px, py] = P[k];
+      x.beginPath(); x.arc(px * 1.28, py * 1.28, n === 1 ? 15 : 11, 0, Math.PI * 2);
+      x.fillStyle = n === 1 ? '#c0392b' : '#1a1a1a'; x.fill();
+    });
+    return c;
+  }
+  function textPlane(w, h, pxW, pxH) {
+    const T = THREE;
+    const c = document.createElement('canvas'); c.width = pxW; c.height = pxH;
+    const tex = new T.CanvasTexture(c);
+    tex.encoding = T.sRGBEncoding;
+    const mesh = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true }));
+    mesh.userData.canvas = c; mesh.userData.tex = tex;
+    return mesh;
+  }
+  function roundRect(x, X, Y, W, H, r) {
+    x.beginPath();
+    x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r);
+    x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath();
+  }
+
+  // ---------- Construction de la scène ----------
+  const TABLE_Y = 0.78, TZ = -0.55;
+  function dieHome(i) { return { x: (i % 3 - 1) * 0.15, z: TZ - 0.02 + (Math.floor(i / 3) - 0.5) * 0.15 }; }
+  // Orientation pour montrer la valeur v sur le dessus (faces du cube : +x=3, -x=4, +y=1, -y=6, +z=2, -z=5)
+  const UP_ROT = { 1: [0, 0, 0], 6: [Math.PI, 0, 0], 2: [-Math.PI / 2, 0, 0], 5: [Math.PI / 2, 0, 0], 3: [0, 0, Math.PI / 2], 4: [0, 0, -Math.PI / 2] };
+
+  function buildVR() {
+    const T = THREE;
+    const renderer = new T.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputEncoding = T.sRGBEncoding;
+    renderer.xr.enabled = true;
+    renderer.domElement.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new T.Scene();
+    scene.background = new T.Color(0x0e2a1a);
+    scene.fog = new T.Fog(0x0e2a1a, 4, 12);
+    const camera = new T.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 40);
+    scene.add(new T.HemisphereLight(0xfff4e0, 0x203020, 0.85));
+    const sun = new T.DirectionalLight(0xffffff, 0.75); sun.position.set(0.6, 3, 1); scene.add(sun);
+    const lamp = new T.PointLight(0xffe2a8, 0.7, 4); lamp.position.set(0, 2.2, TZ); scene.add(lamp);
+
+    // Sol et pièce
+    const floor = new T.Mesh(new T.CircleGeometry(8, 48), new T.MeshLambertMaterial({ color: 0x1e140b }));
+    floor.rotation.x = -Math.PI / 2; scene.add(floor);
+    const walls = new T.Mesh(new T.CylinderGeometry(6, 6, 4, 48, 1, true), new T.MeshLambertMaterial({ color: 0x0c2a19, side: T.BackSide }));
+    walls.position.y = 2; scene.add(walls);
+
+    // Table ronde au tapis vert
+    const wood = new T.MeshLambertMaterial({ color: 0x3a2210 });
+    const top = new T.Mesh(new T.CylinderGeometry(0.62, 0.62, 0.04, 64), wood); top.position.set(0, TABLE_Y - 0.03, TZ); scene.add(top);
+    const felt = new T.Mesh(new T.CylinderGeometry(0.56, 0.56, 0.012, 64), new T.MeshLambertMaterial({ color: 0x0b3d20 })); felt.position.set(0, TABLE_Y - 0.004, TZ); scene.add(felt);
+    const rim = new T.Mesh(new T.TorusGeometry(0.58, 0.025, 12, 64), wood); rim.rotation.x = Math.PI / 2; rim.position.set(0, TABLE_Y + 0.005, TZ); scene.add(rim);
+    const leg = new T.Mesh(new T.CylinderGeometry(0.06, 0.12, TABLE_Y - 0.05, 16), wood); leg.position.set(0, (TABLE_Y - 0.05) / 2, TZ); scene.add(leg);
+    const foot = new T.Mesh(new T.CylinderGeometry(0.32, 0.36, 0.05, 32), wood); foot.position.set(0, 0.025, TZ); scene.add(foot);
+
+    // Dés
+    const S = 0.075;
+    const faceMats = n => new T.MeshLambertMaterial({ map: new T.CanvasTexture(faceCanvas(n)) });
+    const ORDER = [3, 4, 1, 6, 2, 5];
+    const geo = new T.BoxGeometry(S, S, S);
+    const qTex = new T.CanvasTexture(faceCanvas(0));
+    const dice = [];
+    for (let i = 0; i < 6; i++) {
+      const mats = ORDER.map(n => faceMats(n));
+      const qMats = ORDER.map(() => new T.MeshLambertMaterial({ map: qTex }));
+      const m = new T.Mesh(geo, mats);
+      m.userData = { kind: 'die', i, mats, qMats, yaw: Math.random() * Math.PI * 2, lastVal: null };
+      const h = dieHome(i);
+      m.position.set(h.x, TABLE_Y + S / 2, h.z);
+      scene.add(m);
+      dice.push(m);
+    }
+    // Halo des dés sélectionnés
+    const halos = dice.map(() => {
+      const r = new T.Mesh(new T.RingGeometry(0.058, 0.07, 32), new T.MeshBasicMaterial({ color: 0xf5d76e, transparent: true, opacity: 0.9, side: T.DoubleSide }));
+      r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); return r;
+    });
+
+    // Panneau d'informations (face au joueur, derrière la table)
+    const panel = textPlane(1.3, 0.72, 1300, 720);
+    panel.position.set(0, 1.55, TZ - 0.85);
+    scene.add(panel);
+
+    // Boutons (à droite) et faces à saisir (à gauche)
+    const interactive = [...dice];
+    function makeBtn(key, w, h, x, y, z, action) {
+      const b = textPlane(w, h, Math.round(w * 1000), Math.round(h * 1000));
+      b.position.set(x, y, z);
+      b.lookAt(0, 1.45, 0.1);
+      b.userData.kind = 'btn'; b.userData.key = key; b.userData.action = action; b.userData.enabled = false;
+      scene.add(b); interactive.push(b);
+      return b;
+    }
+    const btns = {
+      roll: makeBtn('roll', 0.36, 0.11, 0.62, 1.12, -0.42, 'roll'),
+      stop: makeBtn('stop', 0.36, 0.11, 0.62, 0.98, -0.42, 'stop'),
+      skip: makeBtn('skip', 0.36, 0.08, 0.62, 0.86, -0.42, 'skip'),
+      quit: makeBtn('quit', 0.24, 0.07, 0.62, 0.72, -0.42, 'quit')
+    };
+    const faceBtns = [1, 2, 3, 4, 5, 6].map((v, k) => {
+      const b = new T.Mesh(new T.BoxGeometry(0.075, 0.075, 0.075), ORDER.map(() => faceMats(v)));
+      b.position.set(-0.66 + (k % 2) * 0.1, 1.15 - Math.floor(k / 2) * 0.1, -0.42);
+      b.lookAt(0, 1.45, 0.1);
+      b.userData = { kind: 'face', v, enabled: false };
+      scene.add(b); interactive.push(b);
+      return b;
+    });
+    const faceLabel = textPlane(0.3, 0.06, 600, 120);
+    faceLabel.position.set(-0.61, 1.24, -0.42); faceLabel.lookAt(0, 1.45, 0.1); scene.add(faceLabel);
+    { const x = faceLabel.userData.canvas.getContext('2d'); x.fillStyle = '#f5d76e'; x.font = 'bold 56px Georgia, serif'; x.textAlign = 'center'; x.fillText('Faces obtenues', 300, 80); faceLabel.userData.tex.needsUpdate = true; }
+
+    // Manettes : rayon de visée + point d'impact
+    const ray = new T.Raycaster();
+    const tmp = new T.Matrix4();
+    const ctrls = [0, 1].map(i => {
+      const c = renderer.xr.getController(i);
+      const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(0, 0, -1)]), new T.LineBasicMaterial({ color: 0xf5d76e }));
+      line.scale.z = 2;
+      c.add(line);
+      const dot = new T.Mesh(new T.SphereGeometry(0.008, 12, 12), new T.MeshBasicMaterial({ color: 0xffffff }));
+      dot.visible = false; scene.add(dot);
+      c.userData = { line, dot, hover: null };
+      c.addEventListener('selectstart', () => vrSelect(c));
+      scene.add(c);
+      return c;
+    });
+    function hit(c) {
+      tmp.identity().extractRotation(c.matrixWorld);
+      ray.ray.origin.setFromMatrixPosition(c.matrixWorld);
+      ray.ray.direction.set(0, 0, -1).applyMatrix4(tmp);
+      const h = ray.intersectObjects(interactive, false).find(o => o.object.visible);
+      return h || null;
+    }
+
+    Object.assign(VR, { ready: true, renderer, scene, camera, dice, halos, panel, btns, faceBtns, faceLabel, ctrls, hit, S });
+  }
+
+  // ---------- Interaction ----------
+  function vrSelect(c) {
+    const h = VR.hit(c);
+    if (!h) return;
+    const u = h.object.userData;
+    if (u.kind === 'die') {
+      if (!G || !canControl()) return;
+      dispatch({ type: 'toggle', i: u.i });
+    } else if (u.kind === 'face') {
+      if (u.enabled) dispatch({ type: 'face', v: u.v });
+    } else if (u.kind === 'btn' && u.enabled) {
+      if (u.action === 'quit') { const s = VR.renderer.xr.getSession(); if (s) s.end(); return; }
+      if (u.action === 'replay') { $('replayBtn').click(); return; }
+      if (u.action === 'menu') { const s = VR.renderer.xr.getSession(); if (s) s.end(); return; }
+      const el = { roll: rollBtn, stop: stopBtn, skip: skipBtn }[u.action];
+      if (el && !el.disabled && !el.classList.contains('hidden')) el.click();
+    }
+  }
+
+  // ---------- Dessin des boutons et du panneau à partir de l'écran ----------
+  function drawBtn(b, label, enabled, color) {
+    const key = label + '|' + enabled + '|' + color;
+    b.visible = !!label;
+    b.userData.enabled = !!label && enabled;
+    if (VR.btnKeys[b.userData.key] === key) return;
+    VR.btnKeys[b.userData.key] = key;
+    const c = b.userData.canvas, x = c.getContext('2d');
+    x.clearRect(0, 0, c.width, c.height);
+    roundRect(x, 4, 4, c.width - 8, c.height - 8, Math.min(40, c.height / 2 - 4));
+    x.fillStyle = enabled ? color : 'rgba(80,80,80,.75)'; x.fill();
+    x.lineWidth = 6; x.strokeStyle = enabled ? '#fff3c4' : '#999'; x.stroke();
+    x.fillStyle = enabled ? (color === '#f5d76e' ? '#2a1d05' : '#ffffff') : '#ddd';
+    let size = Math.round(c.height * 0.42);
+    x.font = `bold ${size}px Georgia, serif`;
+    while (x.measureText(label).width > c.width - 40 && size > 18) { size -= 2; x.font = `bold ${size}px Georgia, serif`; }
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(label, c.width / 2, c.height / 2 + 2);
+    b.userData.tex.needsUpdate = true;
+  }
+  const domVisible = el => !el.classList.contains('hidden');
+
+  function vrSync() {
+    if (!VR.ready || !VR.active) return;
+    const over = !$('victory').classList.contains('hidden') || (G && G.phase === 'over');
+    if (over) {
+      const canReplay = appMode !== 'guest';
+      drawBtn(VR.btns.roll, canReplay ? 'Rejouer' : '', true, '#f5d76e');
+      VR.btns.roll.userData.action = 'replay';
+      drawBtn(VR.btns.stop, '', false, '#2e8b57');
+      drawBtn(VR.btns.skip, '', false, '#555');
+    } else {
+      VR.btns.roll.userData.action = 'roll';
+      drawBtn(VR.btns.roll, domVisible(rollBtn) ? rollBtn.textContent : '', !rollBtn.disabled, '#f5d76e');
+      drawBtn(VR.btns.stop, domVisible(stopBtn) ? stopBtn.textContent : '', !stopBtn.disabled, '#2e8b57');
+      drawBtn(VR.btns.skip, domVisible(skipBtn) ? skipBtn.textContent : '', true, '#6b5a2a');
+    }
+    drawBtn(VR.btns.quit, 'Quitter la VR', true, '#7a2e2e');
+    const entering = !over && G && G.phase === 'enter' && canControl();
+    VR.faceBtns.forEach(b => { b.visible = entering; b.userData.enabled = entering; });
+    VR.faceLabel.visible = entering;
+    drawPanel(over);
+  }
+
+  function drawPanel(over) {
+    if (!G) return;
+    const I = info(G);
+    const lines = {
+      banner: $('turnBanner').textContent,
+      msg: $('message').textContent,
+      sel: $('selValue').textContent, selD: $('selDetail').textContent,
+      turn: $('turnValue').textContent,
+      chance: $('chanceValue').textContent, chanceD: $('chanceDetail').textContent,
+      hint: $('stopHint').textContent
+    };
+    const key = JSON.stringify([lines, G.players.map(p => [p.name, p.total]), G.current, over, myIndex()]);
+    if (key === VR.panelKey) return;
+    VR.panelKey = key;
+    const c = VR.panel.userData.canvas, x = c.getContext('2d');
+    const W = c.width, H = c.height;
+    x.clearRect(0, 0, W, H);
+    roundRect(x, 0, 0, W, H, 40); x.fillStyle = 'rgba(8,30,18,.92)'; x.fill();
+    x.lineWidth = 6; x.strokeStyle = '#f5d76e'; x.stroke();
+    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.fillStyle = '#f5d76e'; x.font = 'bold 64px Georgia, serif';
+    if (over) {
+      const w = G.players[G.winner] || curP(G);
+      x.fillText('Victoire !', W / 2, 100);
+      x.fillStyle = '#ffffff'; x.font = 'bold 70px Georgia, serif';
+      x.fillText(`${w.cpu ? '🤖 ' : ''}${w.name} — ${w.total} points`, W / 2, 200);
+      const sorted = [...G.players].sort((a, b) => b.total - a.total);
+      x.font = '44px Georgia, serif';
+      sorted.forEach((p, i) => { x.fillStyle = '#f5efe0'; x.fillText(`${i + 1}. ${p.name} : ${p.total}`, W / 2, 290 + i * 60); });
+      VR.panel.userData.tex.needsUpdate = true;
+      return;
+    }
+    x.fillText('Jeu du 5000', W / 2, 75);
+    // Joueurs
+    const n = G.players.length, cw = Math.min(200, (W - 60) / n);
+    G.players.forEach((p, i) => {
+      const cx = W / 2 + (i - (n - 1) / 2) * cw;
+      if (i === G.current) { roundRect(x, cx - cw / 2 + 6, 100, cw - 12, 130, 20); x.fillStyle = 'rgba(245,215,110,.22)'; x.fill(); x.strokeStyle = '#f5d76e'; x.lineWidth = 4; x.stroke(); }
+      x.fillStyle = '#f5efe0'; x.font = '34px Georgia, serif';
+      let name = (p.cpu ? '🤖' : '') + p.name;
+      while (x.measureText(name).width > cw - 20 && name.length > 2) name = name.slice(0, -1);
+      x.fillText(name, cx, 150);
+      x.fillStyle = '#f5d76e'; x.font = 'bold 52px Georgia, serif';
+      x.fillText(String(p.total), cx, 210);
+    });
+    // Bandeau et message
+    x.fillStyle = '#a8f0b8'; x.font = 'bold 44px Georgia, serif';
+    x.fillText(lines.banner || '', W / 2, 290);
+    x.fillStyle = G.msg.kind === 'lost' ? '#ff9b8a' : '#ffffff'; x.font = 'italic 36px Georgia, serif';
+    let msg = lines.msg;
+    while (x.measureText(msg).width > W - 60 && msg.length > 5) msg = msg.slice(0, -2);
+    x.fillText(msg, W / 2, 345);
+    // Trois compteurs
+    const boxes = [['Sélection', lines.sel, lines.selD], ['Points du tour', lines.turn, ''], ['Prochain lancer', lines.chance, lines.chanceD]];
+    boxes.forEach(([label, val, det], i) => {
+      const bx = 50 + i * ((W - 100) / 3), bw = (W - 100) / 3 - 20;
+      roundRect(x, bx, 380, bw, 220, 24); x.fillStyle = 'rgba(0,0,0,.35)'; x.fill();
+      x.fillStyle = '#d8d0bf'; x.font = '30px Georgia, serif'; x.fillText(label.toUpperCase(), bx + bw / 2, 425);
+      x.fillStyle = i === 2 ? $('chanceValue').style.color || '#f5d76e' : '#f5d76e'; x.font = 'bold 76px Georgia, serif'; x.fillText(val, bx + bw / 2, 515);
+      x.fillStyle = '#f5efe0'; x.font = '24px Georgia, serif';
+      let d = det || '';
+      while (x.measureText(d).width > bw - 20 && d.length > 5) d = d.slice(0, -2);
+      x.fillText(d, bx + bw / 2, 565);
+    });
+    x.fillStyle = '#ffcf8a'; x.font = '30px Georgia, serif';
+    x.fillText(lines.hint || '', W / 2, 660);
+    VR.panel.userData.tex.needsUpdate = true;
+  }
+
+  // ---------- Boucle d'affichage VR ----------
+  let vrPrevT = 0;
+  function vrFrame(t) {
+    const dt = Math.min(0.05, (t - vrPrevT) / 1000 || 0.016); vrPrevT = t;
+    const T = THREE;
+    if (G) {
+      // Nouveau lancer : les dés concernés roulent
+      if (VR.lastAnim !== G.anim.id) {
+        VR.lastAnim = G.anim.id;
+        G.anim.idx.forEach(i => {
+          VR.roll[i] = { until: t + 650, sx: 8 + Math.random() * 10, sy: 6 + Math.random() * 8, sz: 8 + Math.random() * 10 };
+          VR.dice[i].userData.yaw = Math.random() * Math.PI * 2;
+        });
+      }
+      VR.dice.forEach((m, i) => {
+        const d = G.dice[i], u = m.userData, h = dieHome(i);
+        m.visible = true;
+        // matériaux : faces ou « ? » (vrais dés à saisir)
+        const wantQ = !FACES[d.value];
+        m.material = wantQ ? u.qMats : u.mats;
+        const r = VR.roll[i];
+        let y = TABLE_Y + VR.S / 2;
+        if (r && t < r.until) {
+          const k = (r.until - t) / 650;
+          m.rotation.x += r.sx * dt; m.rotation.y += r.sy * dt; m.rotation.z += r.sz * dt;
+          y += Math.abs(Math.sin(k * Math.PI * 3)) * 0.08 * k;
+          m.position.set(h.x + Math.sin(t / 90 + i) * 0.02 * k, y, h.z + Math.cos(t / 80 + i) * 0.02 * k);
+        } else {
+          if (r) delete VR.roll[i];
+          const rot = UP_ROT[d.value] || [0, 0, 0];
+          const e = new T.Euler(rot[0], 0, rot[2], 'XYZ');
+          const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), u.yaw).multiply(new T.Quaternion().setFromEuler(e));
+          m.quaternion.slerp(q, Math.min(1, dt * 14));
+          if (d.selected) y += 0.035;
+          const sc = d.kept ? 0.85 : 1;
+          m.scale.setScalar(sc);
+          if (d.kept) y = TABLE_Y + VR.S * sc / 2;
+          m.position.lerp(new T.Vector3(h.x, y, h.z), Math.min(1, dt * 12));
+        }
+        u.mats.forEach(mt => { mt.emissive.setHex(d.selected ? 0x5a4a10 : 0x000000); mt.color.setHex(d.kept ? 0x8a8a8a : 0xffffff); });
+        const halo = VR.halos[i];
+        halo.visible = d.selected;
+        halo.position.set(h.x, TABLE_Y + 0.002, h.z);
+      });
+    }
+    // Rayons : survol des objets
+    VR.ctrls.forEach(c => {
+      const h = VR.hit(c), u = c.userData;
+      if (h) {
+        u.line.scale.z = h.distance; u.dot.visible = true; u.dot.position.copy(h.point);
+        const o = h.object;
+        if (o.userData.kind !== 'die' && o.userData.enabled) o.scale.setScalar(1.07);
+        u.hover = o;
+      } else { u.line.scale.z = 2; u.dot.visible = false; u.hover = null; }
+    });
+    // remet à l'échelle les boutons non survolés
+    [...Object.values(VR.btns), ...VR.faceBtns].forEach(b => {
+      if (!VR.ctrls.some(c => c.userData.hover === b)) b.scale.setScalar(1);
+    });
+    VR.renderer.render(VR.scene, VR.camera);
+  }
 
   renderSetup();
 </script>
