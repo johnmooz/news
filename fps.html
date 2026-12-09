@@ -25,6 +25,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #topl b{color:var(--o);font-size:18px;margin-left:4px}
 #topr{position:absolute;right:10px;top:8px;display:flex;gap:6px;pointer-events:auto}
 #topr button{width:44px;height:40px;border:1px solid rgba(255,255,255,.18);background:var(--pan);border-radius:8px;font-size:17px}
+#topr button.wide{width:auto;padding:0 10px;font-size:13px;font-weight:700}
 #topr button.off{opacity:.4;text-decoration:line-through}
 #cross{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)}
 #cross::before,#cross::after{content:"";position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 2px #000}
@@ -96,6 +97,8 @@ h2{margin:6px 0 0;font-size:20px}
 .seg{display:flex;gap:6px}
 .seg button{border:1px solid rgba(255,255,255,.2);background:transparent;border-radius:8px;padding:8px 10px;font-weight:700;min-height:44px;display:flex;flex-direction:column;align-items:center}
 .seg button small{font-weight:500;font-size:11px;opacity:.7}
+.seg button:disabled{opacity:.45;cursor:default}
+.seg button.on:disabled{opacity:1}
 .seg button.on{background:var(--o);color:#160a00;border-color:var(--o)}
 .code{font-size:56px;font-weight:700;letter-spacing:.25em;color:var(--o);line-height:1;padding-left:.25em}
 #mpList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;min-width:220px}
@@ -143,7 +146,7 @@ input[type=range]{width:180px;accent-color:var(--o)}
 <div id="hud" class="hidden">
   <div id="topl"><div><span id="lvlL">NIVEAU</span><b id="lvl">1</b></div><div><span id="enmL">ENNEMIS</span><b id="enm">0</b></div><div>SCORE<b id="score">0</b></div></div>
   <div id="board"></div>
-  <div id="topr"><button id="btnMusic" title="Musique">♫</button><button id="btnSfx" title="Sons">🔊</button><button id="btnPause" title="Pause">❚❚</button></div>
+  <div id="topr"><button id="btnMap" class="wide" title="Carte (M)">CARTE</button><button id="btnMusic" title="Musique">♫</button><button id="btnSfx" title="Sons">🔊</button><button id="btnPause" title="Pause">❚❚</button></div>
   <div id="dmg"></div>
   <div id="cross"></div>
   <div id="hitm"></div>
@@ -200,6 +203,7 @@ input[type=range]{width:180px;accent-color:var(--o)}
     <div class="lbl" id="lobbyLbl">Code à donner aux autres joueurs</div>
     <div id="mpCodeShow" class="code">-----</div>
     <button class="ghost" id="mpCopy">Copier le code</button>
+    <div class="seg" id="lobbySeg"><button data-m="coop">Coopération<small>ensemble contre les robots</small></button><button data-m="pvp">Combat<small>l'un contre l'autre</small></button></div>
     <div class="lbl" id="mpModeLbl"></div>
     <ul id="mpList"></ul>
     <button class="bigbtn" id="mpStart">LANCER LA PARTIE</button>
@@ -488,7 +492,7 @@ const WEAP = [
   { name: 'MITRAILLETTE', mag: 30, mags: 3, bonus: 2, dmg: 15, rate: .085, spread: .045, reload: 1.7, snd: 'smg', lbl: 'chargeurs' },
   { name: 'BAZOOKA', mag: 1, mags: 4, bonus: 3, dmg: 170, rate: .9, spread: 0, reload: 1.3, snd: 'bazooka', lbl: 'roquettes', rocket: true }
 ];
-const G = { state: 'menu', level: 1, score: 0, kills: 0, map: null, MW: 0, MH: 0, enemies: [], pickups: [], rockets: [], fx: [], flow: null, flowT: 0, endT: 0, shake: 0, startW: 0, showMap: true, sens: 1, vr: false };
+const G = { state: 'menu', level: 1, score: 0, kills: 0, map: null, MW: 0, MH: 0, enemies: [], pickups: [], rockets: [], fx: [], flow: null, flowT: 0, endT: 0, shake: 0, startW: 0, showMap: 1, sens: 1, vr: false };
 let TG = [];
 const P = { dead: false, lastShot: 0, x: 1.5, y: 1.5, a: 0, hp: 100, w: 0, ammo: [], kick: 0, flashT: 0, reloadT: 0, reloadTot: 1, cool: 0, switchT: 0, bob: 0, bobAmt: 0, moving: false, hurtT: 0, autoR: 0 };
 
@@ -963,21 +967,36 @@ function drawWeapon() {
   ctx.restore();
 }
 
+// Carte : 1 = petite (coin), 2 = grande (centre), 0 = masquée — touche M ou bouton CARTE
 function drawMap() {
-  const { MW, MH, map } = G;
-  const cs = Math.max(2, Math.round(Math.min(W, H) * .3 / MW));
-  const ox = W - MW * cs - 6, oy = Math.round(56 * H / innerHeight);
-  ctx.globalAlpha = .75; ctx.fillStyle = '#05070a'; ctx.fillRect(ox - 2, oy - 2, MW * cs + 4, MH * cs + 4);
+  const { MW, MH, map } = G, big = G.showMap === 2;
+  const cs = big ? Math.max(3, Math.floor(Math.min(W, H) * .78 / MW)) : Math.max(2, Math.round(Math.min(W, H) * .3 / MW));
+  const ox = big ? Math.round((W - MW * cs) / 2) : W - MW * cs - 6;
+  const oy = big ? Math.round((H - MH * cs) / 2) : Math.round(56 * H / innerHeight);
+  const dot = (x, y, r) => ctx.fillRect(ox + x * cs - r, oy + y * cs - r, r * 2, r * 2);
+  const pr = big ? Math.max(2, cs * .35) : 1.5;
+  ctx.globalAlpha = big ? .88 : .75; ctx.fillStyle = '#05070a'; ctx.fillRect(ox - 3, oy - 3, MW * cs + 6, MH * cs + 6);
   ctx.fillStyle = '#5d6d7e';
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (map[y * MW + x]) ctx.fillRect(ox + x * cs, oy + y * cs, cs, cs);
-  ctx.fillStyle = '#7dff8a'; for (const p of G.pickups) if (p.type === 'med') ctx.fillRect(ox + p.x * cs - 1, oy + p.y * cs - 1, 2, 2);
-  ctx.fillStyle = '#ffb400'; for (const p of G.pickups) if (p.type === 'ammo') ctx.fillRect(ox + p.x * cs - 1, oy + p.y * cs - 1, 2, 2);
-  ctx.fillStyle = '#ff3b3b'; for (const e of G.enemies) if (e.alive && e.alert) ctx.fillRect(ox + e.x * cs - 1.5, oy + e.y * cs - 1.5, 3, 3);
+  ctx.fillStyle = '#7dff8a'; for (const p of G.pickups) if (p.type === 'med') dot(p.x, p.y, big ? pr * .7 : 1);
+  ctx.fillStyle = '#ffb400'; for (const p of G.pickups) if (p.type === 'ammo') dot(p.x, p.y, big ? pr * .7 : 1);
+  ctx.fillStyle = '#ff3b3b'; for (const e of G.enemies) if (e.alive && (e.alert || big)) dot(e.x, e.y, pr);
   ctx.globalAlpha = 1;
-  if (G.net && NET.mode === 'coop') for (const r of NET.players.values()) if (r.rx != null && r.alive) { ctx.fillStyle = PCOL[r.c]; ctx.fillRect(ox + r.rx * cs - 1.5, oy + r.ry * cs - 1.5, 3, 3); }
-  ctx.fillStyle = '#3fe0ff'; ctx.fillRect(ox + P.x * cs - 1.5, oy + P.y * cs - 1.5, 3, 3);
-  ctx.strokeStyle = '#3fe0ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ox + P.x * cs, oy + P.y * cs); ctx.lineTo(ox + (P.x + Math.cos(P.a) * 1.6) * cs, oy + (P.y + Math.sin(P.a) * 1.6) * cs); ctx.stroke();
+  // Autres joueurs (coopération et combat)
+  const fs = Math.max(8, Math.round(H / 34));
+  if (G.net) for (const r of NET.players.values()) {
+    if (r.rx == null || !r.alive) continue;
+    ctx.fillStyle = PCOL[r.c]; dot(r.rx, r.ry, pr + .5);
+    if (big) { ctx.font = `700 ${fs}px 'Chakra Petch', sans-serif`; ctx.textAlign = 'left'; ctx.fillText(r.n, ox + r.rx * cs + pr + 3, oy + r.ry * cs - pr - 2); }
+  }
+  const me = G.net ? PCOL[NET.c] : '#3fe0ff';
+  if (!P.dead) {
+    ctx.fillStyle = me; dot(P.x, P.y, pr + .5);
+    ctx.strokeStyle = me; ctx.lineWidth = big ? 2 : 1; ctx.beginPath(); ctx.moveTo(ox + P.x * cs, oy + P.y * cs); ctx.lineTo(ox + (P.x + Math.cos(P.a) * 1.6) * cs, oy + (P.y + Math.sin(P.a) * 1.6) * cs); ctx.stroke();
+    if (big) { ctx.fillStyle = '#fff'; ctx.font = `700 ${fs}px 'Chakra Petch', sans-serif`; ctx.fillText(G.net ? NET.name + ' (vous)' : 'Vous', ox + P.x * cs + pr + 3, oy + P.y * cs + pr + fs); }
+  }
 }
+function cycleMap() { G.showMap = (G.showMap + 1) % 3; msg(['Carte masquée', 'Petite carte', 'Grande carte'][G.showMap], .8); }
 
 /* ---------- HUD ---------- */
 const hudC = {};
@@ -1058,6 +1077,8 @@ $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => { if (G.net) netLeave(); G.state = 'menu'; scr('menu'); $('hud').classList.add('hidden'); });
 $('btnPause').addEventListener('click', e => { e.stopPropagation(); pause(); });
 $('btnMusic').addEventListener('click', e => { e.stopPropagation(); setMus(!AU.musOn); });
+$('btnMap').addEventListener('click', e => { e.stopPropagation(); cycleMap(); });
+$('btnMap').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); cycleMap(); }, { passive: false });
 $('btnSfx').addEventListener('click', e => { e.stopPropagation(); auInit(); setSfx(!AU.sfxOn); });
 $('pMusic').addEventListener('click', () => setMus(!AU.musOn));
 $('pSfx').addEventListener('click', () => { auInit(); setSfx(!AU.sfxOn); });
@@ -1075,7 +1096,7 @@ addEventListener('keydown', e => {
     if (e.code === 'Digit2' || e.code === 'Numpad2') switchW(1);
     if (e.code === 'Digit3' || e.code === 'Numpad3') switchW(2);
     if (e.code === 'KeyR') startReload();
-    if (e.key && e.key.toLowerCase() === 'm') G.showMap = !G.showMap;
+    if (e.key && e.key.toLowerCase() === 'm') cycleMap();
     if (e.code === 'KeyP' || e.code === 'Escape') pause();
   } else if (G.state === 'pause' && (e.code === 'KeyP')) resume();
   else if (G.state === 'menu' && e.code === 'Enter') startGame();
@@ -1291,7 +1312,8 @@ function rosterList() { return [{ n: NET.name, c: NET.c }].concat([...NET.player
 function sendRoster() { const list = rosterList(); for (const r of NET.players.values()) NET.sendTo(r, { t: 'ro', list, mode: NET.mode }); renderLobby(list); }
 function renderLobby(list) {
   $('mpList').innerHTML = list.map((p, i) => `<li><i style="background:${PCOL[p.c]}"></i>${esc(p.n)}${i === 0 ? ' <small>(hôte)</small>' : ''}</li>`).join('');
-  $('mpModeLbl').textContent = 'Mode : ' + (NET.mode === 'pvp' ? 'Combat (chacun pour soi)' : 'Coopération contre les robots') + ' · ' + list.length + '/4 joueurs';
+  document.querySelectorAll('#lobbySeg button').forEach(b => { b.classList.toggle('on', b.dataset.m === NET.mode); b.disabled = !isHost() || NET.started; });
+  $('mpModeLbl').textContent = (isHost() && !NET.started ? 'Vous pouvez encore changer de mode · ' : '') + 'Mode : ' + (NET.mode === 'pvp' ? 'Combat (chacun pour soi)' : 'Coopération contre les robots') + ' · ' + list.length + '/4 joueurs';
 }
 function netBoard() {
   const b = $('board');
@@ -1354,7 +1376,7 @@ async function mpHost() {
   NET.peer = peer;
   peer.on('open', () => {
     Object.assign(NET, { role: 'host', id: 1, c: 0, name, nextId: 2, started: false, ev: [] });
-    NET.mode = document.querySelector('.seg .on').dataset.m;
+    NET.mode = document.querySelector('#mpForm .seg .on').dataset.m;
     G.net = true;
     $('mpForm').classList.add('hidden'); $('lobby').classList.remove('hidden');
     $('mpCodeShow').textContent = code; $('lobbyLbl').textContent = 'Code à donner aux autres joueurs';
@@ -1501,7 +1523,11 @@ function clientRecv(d) {
 try { $('mpName').value = localStorage.getItem('mazestrike-name') || randName(); } catch (e) { $('mpName').value = randName(); }
 $('playMP').addEventListener('click', () => { auInit(); if (!G.net) { mpShowForm(); mpStatus(''); } scr('mp'); });
 $('mpRand').addEventListener('click', () => { $('mpName').value = randName(); });
-document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('.seg button').forEach(o => o.classList.toggle('on', o === b)); }));
+document.querySelectorAll('#mpForm .seg button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#mpForm .seg button').forEach(o => o.classList.toggle('on', o === b)); }));
+document.querySelectorAll('#lobbySeg button').forEach(b => b.addEventListener('click', () => {
+  if (!isHost() || NET.started) return;
+  NET.mode = b.dataset.m; sendRoster();
+}));
 $('mpHost').addEventListener('click', mpHost);
 $('mpJoin').addEventListener('click', mpJoin);
 $('mpCode').addEventListener('keydown', e => { if (e.key === 'Enter') mpJoin(); });
@@ -1511,6 +1537,7 @@ $('mpCopy').addEventListener('click', () => {
 });
 $('mpStart').addEventListener('click', () => {
   if (!isHost()) return;
+  for (const r of NET.players.values()) NET.sendTo(r, { t: 'ro', list: rosterList(), mode: NET.mode });
   auInit(); NET.started = true; G.level = 1; G.score = 0; G.kills = 0;
   netStartLevel(true);
 });
