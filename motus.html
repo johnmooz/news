@@ -110,6 +110,10 @@
   }
   .btn-joueurs.actif{background:var(--rouge);box-shadow:0 4px 0 var(--rouge-fonce)}
   .noms{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .nom-bloc{display:flex;gap:6px;align-items:center}
+  .de{border:2px solid #5aa5ff;border-radius:8px;background:#0b2552;font-size:1.3rem;padding:6px 8px;cursor:pointer}
+  .de:hover{border-color:var(--jaune)}
+  .btn.vr{background:#7b3fe4;box-shadow:0 4px 0 #4a1f99}
   .noms input{
     width:170px;padding:10px 12px;border-radius:8px;border:2px solid #5aa5ff;
     background:#0b2552;color:#fff;font-family:'Archivo',sans-serif;font-weight:700;font-size:1rem;text-align:center;
@@ -220,8 +224,8 @@
     </div>
 
     <div class="noms">
-      <input id="nom1" maxlength="14" placeholder="Joueur 1" aria-label="Votre nom">
-      <input id="nom2" maxlength="14" placeholder="Joueur 2" aria-label="Nom du joueur 2" style="display:none">
+      <span class="nom-bloc"><input id="nom1" maxlength="14" placeholder="Joueur 1" aria-label="Votre nom"><button type="button" class="de" data-nom="nom1" title="Nom au hasard" aria-label="Nom au hasard">🎲</button></span>
+      <span class="nom-bloc" id="bloc-nom2" style="display:none"><input id="nom2" maxlength="14" placeholder="Joueur 2" aria-label="Nom du joueur 2"><button type="button" class="de" data-nom="nom2" title="Nom au hasard" aria-label="Nom au hasard">🎲</button></span>
     </div>
 
     <div data-pour="solo hote" class="bloc">
@@ -282,6 +286,7 @@
     <div class="actions">
       <button class="btn" id="rejouer">Nouveau mot</button>
       <button class="btn secondaire" id="changer">Menu</button>
+      <button class="btn vr" id="btn-vr" style="display:none" title="Mode VR (casque Meta Quest)">🥽 VR</button>
     </div>
   </section>
 
@@ -340,7 +345,7 @@ function choisirMode(m) {
   document.querySelectorAll("[data-pour]").forEach(el => {
     el.style.display = el.dataset.pour.split(" ").includes(m) ? "" : "none";
   });
-  $("nom2").style.display = (m === "solo" && nbSolo === 2) ? "" : "none";
+  $("bloc-nom2").style.display = (m === "solo" && nbSolo === 2) ? "" : "none";
   $("nom1").placeholder = m === "solo" ? "Joueur 1" : "Votre nom";
   $("accueil-msg").textContent = "";
 }
@@ -348,7 +353,7 @@ document.querySelectorAll(".btn-mode").forEach(b => b.addEventListener("click", 
 document.querySelectorAll(".btn-joueurs").forEach(b => b.addEventListener("click", () => {
   nbSolo = +b.dataset.j;
   document.querySelectorAll(".btn-joueurs").forEach(x => x.classList.toggle("actif", x === b));
-  $("nom2").style.display = nbSolo === 2 ? "" : "none";
+  $("bloc-nom2").style.display = nbSolo === 2 ? "" : "none";
 }));
 document.querySelectorAll(".btn-nb").forEach(b => b.addEventListener("click", () => {
   initAudio();
@@ -360,9 +365,15 @@ $("btn-rejoindre").addEventListener("click", () => { initAudio(); lancerInvite()
 $("code-saisi").addEventListener("keydown", e => { if (e.key === "Enter") { initAudio(); lancerInvite(); } });
 
 function nomJoueur(i) {
-  const v = $(i === 1 ? "nom1" : "nom2").value.trim().slice(0, 14);
-  return v || (mode === "solo" ? "Joueur " + i : (mode === "hote" ? "Hôte" : "Invité"));
+  const champ = $(i === 1 ? "nom1" : "nom2");
+  if (!champ.value.trim() && mode !== "solo") champ.value = nomHasard();
+  const v = champ.value.trim().slice(0, 14);
+  return v || "Joueur " + i;
 }
+document.querySelectorAll(".de").forEach(b => b.addEventListener("click", () => {
+  const autre = $(b.dataset.nom === "nom1" ? "nom2" : "nom1").value;
+  $(b.dataset.nom).value = nomHasard(autre);
+}));
 
 function afficherJeu() {
   $("choix").style.display = "none";
@@ -528,11 +539,87 @@ let hotePeer = null, monNom = "";               // côté invité
 let cpt = { valider: 0, aide: 0, solution: 0 }; // côté invité
 let saisieLoc = "";                              // côté invité
 
-async function obtenirSalle() {
+// Connexion : sur claude.ai on utilise la « salle » de la page ; ailleurs (GitHub,
+// fichier, casque VR) on passe par PeerJS — gratuit, sans compte, avec le même code.
+async function obtenirSalle(code, hote) {
   try {
-    if (!window.claude || !window.claude.use) return null;
-    return await window.claude.use("room");
-  } catch (e) { return null; }
+    if (window.claude && window.claude.use) {
+      const r = await window.claude.use("room");
+      if (r) return r;
+    }
+  } catch (e) {}
+  return salleParCode(code, hote);
+}
+function chargerPeerJS() {
+  return new Promise((res, rej) => {
+    if (window.Peer) return res();
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
+    s.onload = () => res(); s.onerror = () => rej({ type: "script" });
+    document.head.appendChild(s);
+  });
+}
+// Imite presence()/onPeers() de la salle claude.ai par-dessus PeerJS :
+// chacun envoie sa « présence » complète, l'hôte voit les invités et inversement.
+async function salleParCode(code, hote) {
+  await chargerPeerJS();
+  if (typeof RTCPeerConnection === "undefined") throw { type: "rtc" };
+  const idHote = "jm-motus-" + code.toLowerCase();
+  return new Promise((resolve, reject) => {
+    const peer = hote ? new Peer(idHote, { debug: 0 }) : new Peer({ debug: 0 });
+    const moi = {}, autres = new Map();
+    let abonnes = [], fini = false;
+    const liste = () => [{ peer: "moi", isMe: true, sameTab: true, presence: { ...moi } },
+      ...[...autres].map(([id, r]) => ({ peer: id, isMe: false, sameTab: false, presence: r.presence }))];
+    const prevenir = () => { const p = liste(); abonnes.forEach(f => { try { f({ peers: p }); } catch (e) {} }); };
+    const envoyer = c => { if (c.open) { try { c.send({ t: "p", p: moi }); } catch (e) {} } };
+    const brancher = c => {
+      autres.set(c.peer, { c, presence: {} });
+      c.on("open", () => envoyer(c));
+      c.on("data", d => {
+        const r = autres.get(c.peer);
+        if (r && d && d.t === "p" && d.p && typeof d.p === "object") { r.presence = d.p; prevenir(); }
+      });
+      c.on("close", () => { autres.delete(c.peer); prevenir(); });
+    };
+    const api = {
+      kind: "code",
+      presence(patch) {
+        for (const k in patch) { if (patch[k] === null) delete moi[k]; else moi[k] = patch[k]; }
+        for (const r of autres.values()) envoyer(r.c);
+        prevenir();
+        return Promise.resolve();
+      },
+      onPeers(fn) { abonnes.push(fn); setTimeout(() => fn({ peers: liste() }), 0); return () => { abonnes = abonnes.filter(x => x !== fn); }; },
+      close() { try { peer.destroy(); } catch (e) {} },
+    };
+    const echec = e => { if (!fini) { fini = true; try { peer.destroy(); } catch (x) {} reject(e); } };
+    setTimeout(() => echec({ type: "timeout" }), 12000);
+    peer.on("error", e => echec(e));
+    peer.on("disconnected", () => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) {} });
+    peer.on("connection", c => { if (hote) brancher(c); else c.close(); });
+    peer.on("open", () => {
+      if (hote) { fini = true; resolve(api); return; }
+      const c = peer.connect(idHote, { reliable: true });
+      brancher(c);
+      c.on("open", () => { if (!fini) { fini = true; resolve(api); } });
+    });
+  });
+}
+function messageErreurReseau(e) {
+  if (e && e.type === "peer-unavailable") return "Aucune partie ouverte avec ce code. Vérifiez le code donné par l'hôte.";
+  if (e && e.type === "timeout") return "Pas de réponse. Vérifiez le code et votre connexion internet, puis réessayez.";
+  if (e && e.type === "rtc") return "Ce navigateur ne permet pas le jeu en réseau.";
+  return HORS_LIGNE;
+}
+// Noms au hasard
+const NOMS_HASARD = ["Roi du Dico", "Boule Noire", "Lettre Rouge", "Mot de Passe", "Prof de Français", "Capitaine Voyelle",
+  "Super Consonne", "Champion du Mot", "Petit Robert", "Docteur Larousse", "Madame Orthographe", "Ninja des Lettres",
+  "Turbo Syllabe", "Mister Accent", "Reine du Motus", "Point-Virgule", "Plume d'Or", "Chasseur de Mots"];
+function nomHasard(sauf) {
+  let n, k = 0;
+  do { n = NOMS_HASARD[Math.floor(Math.random() * NOMS_HASARD.length)]; } while (n === sauf && k++ < 20);
+  return n;
 }
 function genererCode() {
   const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -543,6 +630,7 @@ function quitterReseau() {
   desabonner.forEach(f => { try { f(); } catch (e) {} });
   desabonner = [];
   if (salle) salle.presence({ jeu: null, code: null, role: null, s: null, saisie: null, cpt: null, nom: null }).catch(() => {});
+  if (salle && salle.kind === "code") { const sa = salle; setTimeout(() => sa.close(), 300); salle = null; }
   invitePeer = null; hotePeer = null; compteursVus = null;
 }
 function infoReseau(txt, ok) {
@@ -552,15 +640,20 @@ function infoReseau(txt, ok) {
   const s = document.createElement("span"); s.className = "pastille" + (ok ? " ok" : ""); el.appendChild(s);
   el.appendChild(document.createTextNode(txt));
 }
-const HORS_LIGNE = "Le jeu en réseau n'est pas disponible ici : ouvrez la page sur claude.ai et partagez-la avec l'autre joueur.";
+const HORS_LIGNE = "Connexion impossible. Vérifiez votre connexion internet et réessayez.";
 
 // ---------- Hôte ----------
 async function lancerHote(n) {
-  $("accueil-msg").textContent = "Connexion…";
-  salle = await obtenirSalle();
-  if (!salle) { $("accueil-msg").textContent = HORS_LIGNE; return; }
+  $("accueil-msg").textContent = "Création de la partie…";
+  salle = null;
+  let erreur = null;
+  for (let k = 0; k < 4 && !salle; k++) {
+    codePartie = genererCode();
+    try { salle = await obtenirSalle(codePartie, true); }
+    catch (e) { erreur = e; if (!(e && e.type === "unavailable-id")) break; }
+  }
+  if (!salle) { $("accueil-msg").textContent = messageErreurReseau(erreur); return; }
   $("accueil-msg").textContent = "";
-  codePartie = genererCode();
   S = nouvelEtat(2, [nomJoueur(1), "En attente…"]);
   S.N = n; S.attente = true;
   S.msg = "Code de la partie : " + codePartie + " — donnez-le à l'autre joueur.";
@@ -617,9 +710,9 @@ function nettoyerSaisie(x) {
 async function lancerInvite() {
   const code = $("code-saisi").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length !== 4) { $("accueil-msg").textContent = "Entrez le code à 4 caractères donné par l'hôte."; return; }
-  $("accueil-msg").textContent = "Connexion…";
-  salle = await obtenirSalle();
-  if (!salle) { $("accueil-msg").textContent = HORS_LIGNE; return; }
+  $("accueil-msg").textContent = "Connexion à la partie " + code + "…";
+  try { salle = await obtenirSalle(code, false); }
+  catch (e) { salle = null; $("accueil-msg").textContent = messageErreurReseau(e); return; }
   $("accueil-msg").textContent = "";
   codePartie = code; monNom = nomJoueur(1);
   cpt = { valider: 0, aide: 0, solution: 0 }; saisieLoc = "";
@@ -886,6 +979,7 @@ function majClavier(s) {
 function placerCurseur(c) {
   const cur = $("curseur");
   if (!cur) return;
+  curseurCase = c || null;
   if (!c) { cur.style.display = "none"; return; }
   cur.style.width = c.offsetWidth + "px"; cur.style.height = c.offsetHeight + "px";
   cur.style.left = c.offsetLeft + "px"; cur.style.top = c.offsetTop + "px";
@@ -926,7 +1020,198 @@ function boucleChrono(now) {
     if (mode !== "invite") tempsEcoule();
     return;
   }
-  chronoRAF = requestAnimationFrame(boucleChrono);
+  cancelAnimationFrame(chronoRAF); chronoRAF = requestAnimationFrame(boucleChrono);
+}
+
+/* ======================================================================
+   MODE VR (WebXR — Meta Quest) : la grille en grand devant soi et un
+   clavier virtuel qu'on vise avec les manettes (gâchette = appuyer).
+   Tout le reste (sons, chrono, réseau) est le jeu normal.
+   ====================================================================== */
+const VR = { pret: false, actif: false, dernier: 0, survol: [null, null], cleClavier: "" };
+let curseurCase = null;
+function chargerScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+if (navigator.xr && navigator.xr.isSessionSupported) {
+  navigator.xr.isSessionSupported("immersive-vr").then(ok => { if (ok) $("btn-vr").style.display = ""; }).catch(() => {});
+}
+$("btn-vr").addEventListener("click", async () => {
+  initAudio();
+  try {
+    if (!window.THREE) await chargerScript("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js");
+    if (!VR.pret) construireVR();
+    const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] });
+    VR.renderer.xr.setReferenceSpaceType("local-floor");
+    await VR.renderer.xr.setSession(session);
+    VR.actif = true; VR.cleClavier = "";
+    VR.renderer.setAnimationLoop(imageVR);
+    session.addEventListener("end", () => { VR.actif = false; VR.renderer.setAnimationLoop(null); });
+  } catch (e) {
+    messageLocal("Le mode VR n'est pas disponible ici : ouvrez la page dans le navigateur du casque.");
+  }
+});
+
+// Clavier virtuel : [libellé, action, largeur]
+const CLAVIER_VR = [
+  [..."AZERTYUIOP"].map(l => [l, l, 1]),
+  [..."QSDFGHJKLM"].map(l => [l, l, 1]),
+  [["⌫", "Retour", 1.5], ...[..."WXCVBN"].map(l => [l, l, 1]), ["VALIDER", "Entree", 2.5]],
+  [["💡 AIDE", "aide", 2.5], ["SOLUTION", "solution", 2.5], ["NOUVEAU", "rejouer", 2.5], ["SORTIR", "sortir", 2.5]],
+];
+function zonesClavier() {
+  const W = 1024, H = 420, m = 14, kh = (H - m * 5) / 4, zones = [];
+  CLAVIER_VR.forEach((rang, r) => {
+    const total = rang.reduce((a, k) => a + k[2], 0), unite = (W - m * (rang.length + 1)) / Math.max(total, 10);
+    const largeur = rang.reduce((a, k) => a + k[2] * unite, 0) + m * (rang.length - 1);
+    let x = (W - largeur) / 2;
+    rang.forEach(([lib, act, w]) => { zones.push({ lib, act, x, y: m + r * (kh + m), w: w * unite, h: kh }); x += w * unite + m; });
+  });
+  return zones;
+}
+
+function construireVR() {
+  const T = THREE;
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(1); renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = T.sRGBEncoding; renderer.xr.enabled = true;
+  renderer.domElement.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
+  document.body.appendChild(renderer.domElement);
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x071a3a); scene.fog = new T.Fog(0x071a3a, 6, 18);
+  const camera = new T.PerspectiveCamera(70, 1, 0.01, 40);
+  scene.add(new T.HemisphereLight(0xcfe0ff, 0x0d2048, 1));
+  // Plateau de télé : sol, estrade et projecteurs
+  const sol = new T.Mesh(new T.CircleGeometry(10, 48), new T.MeshLambertMaterial({ color: 0x0b2552 }));
+  sol.rotation.x = -Math.PI / 2; scene.add(sol);
+  const estrade = new T.Mesh(new T.CylinderGeometry(1.2, 1.3, 0.12, 40), new T.MeshLambertMaterial({ color: 0xd8262c }));
+  estrade.position.y = 0.06; scene.add(estrade);
+  for (let i = 0; i < 14; i++) {
+    const a = i / 14 * Math.PI * 2, s = new T.Mesh(new T.SphereGeometry(0.12, 12, 8),
+      new T.MeshBasicMaterial({ color: i % 2 ? 0xf4c20d : 0x5aa5ff }));
+    s.position.set(Math.cos(a) * 6, 3.2 + Math.sin(i) * 0.3, Math.sin(a) * 6); scene.add(s);
+  }
+  const plan = (w, h, pw, ph) => {
+    const c = document.createElement("canvas"); c.width = pw; c.height = ph;
+    const tex = new T.CanvasTexture(c); tex.encoding = T.sRGBEncoding;
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true }));
+    m.userData = { c, tex }; return m;
+  };
+  // Grand écran (grille) et clavier en pupitre
+  const ecran = plan(1.5, 1.5, 1024, 1024); ecran.position.set(0, 1.75, -1.7); scene.add(ecran);
+  const clavier = plan(1.0, 0.41, 1024, 420); clavier.position.set(0, 1.0, -0.55); clavier.rotation.x = -0.95; scene.add(clavier);
+  const ray = new T.Raycaster(), tmp = new T.Matrix4();
+  const manettes = [0, 1].map(i => {
+    const c = renderer.xr.getController(i);
+    const ligne = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0, 0, 0), new T.Vector3(0, 0, -1)]),
+      new T.LineBasicMaterial({ color: 0xffffff }));
+    ligne.scale.z = 1.2; c.add(ligne); scene.add(c);
+    c.addEventListener("selectstart", () => { const z = toucheVisee(i); if (z) actionVR(z.act); });
+    return { c, ligne };
+  });
+  Object.assign(VR, { renderer, scene, camera, ecran, clavier, ray, tmp, manettes, zones: zonesClavier(), pret: true });
+}
+function toucheVisee(i) {
+  const m = VR.manettes[i].c;
+  VR.tmp.identity().extractRotation(m.matrixWorld);
+  VR.ray.ray.origin.setFromMatrixPosition(m.matrixWorld);
+  VR.ray.ray.direction.set(0, 0, -1).applyMatrix4(VR.tmp);
+  const hit = VR.ray.intersectObject(VR.clavier)[0];
+  VR.manettes[i].ligne.scale.z = hit ? hit.distance : 1.2;
+  if (!hit || !hit.uv) return null;
+  const x = hit.uv.x * 1024, y = (1 - hit.uv.y) * 420;
+  return VR.zones.find(z => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) || null;
+}
+function actionVR(act) {
+  if (act === "sortir") { const s = VR.renderer.xr.getSession(); if (s) s.end().catch(() => {}); return; }
+  if (act === "aide" || act === "solution" || act === "rejouer") { $(act).click(); return; }
+  entree(act);
+}
+
+// ---------- Dessin des panneaux (lu depuis la page : animations comprises) ----------
+function arrondi(x, X, Y, W, H, r) {
+  x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r);
+  x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath();
+}
+function dessinerEcranVR() {
+  const { c, tex } = VR.ecran.userData, x = c.getContext("2d"), W = 1024;
+  x.clearRect(0, 0, W, W);
+  x.fillStyle = "rgba(7,26,58,.94)"; arrondi(x, 0, 0, W, W, 30); x.fill();
+  x.textAlign = "center"; x.textBaseline = "middle";
+  // Joueurs + chrono
+  const joueurs = [...document.querySelectorAll("#joueurs .joueur")];
+  joueurs.forEach((j, i) => {
+    const w = 330, X = joueurs.length === 1 ? 60 : 40 + i * (w + 20);
+    x.fillStyle = j.classList.contains("actif") ? "#f4c20d" : "#24467e"; arrondi(x, X, 24, w, 96, 14); x.fill();
+    x.fillStyle = j.classList.contains("actif") ? "#071a3a" : "#fff";
+    x.font = "bold 34px Archivo, sans-serif"; x.fillText(j.querySelector(".nom").textContent, X + w / 2, 56, w - 20);
+    x.font = "bold 36px 'Archivo Black', sans-serif"; x.fillText(j.querySelector(".score").textContent, X + w / 2, 98);
+  });
+  const reste = $("chrono-txt").textContent, urgent = $("chrono").classList.contains("urgent");
+  x.fillStyle = urgent ? "#d8262c" : "#f4f6fb"; x.beginPath(); x.arc(W - 90, 72, 56, 0, Math.PI * 2); x.fill();
+  x.fillStyle = urgent ? "#fff" : "#0d3f86"; x.font = "bold 50px 'Archivo Black', sans-serif"; x.fillText(reste, W - 90, 76);
+  // Grille
+  const N = vue.N || 0;
+  if (N) {
+    const cellules = [...$("grille").querySelectorAll(".case")], zone = 700, t = Math.floor(zone / N), g = 6;
+    const X0 = (W - t * N) / 2, Y0 = 150;
+    x.fillStyle = "#04122b"; arrondi(x, X0 - 10, Y0 - 10, t * N + 20, t * N + 20, 12); x.fill();
+    cellules.forEach((el, k) => {
+      const col = k % N, row = Math.floor(k / N), X = X0 + col * t, Y = Y0 + row * t, cl = el.classList;
+      x.globalAlpha = cl.contains("passee") ? 0.7 : 1;
+      x.fillStyle = cl.contains("rouge") ? "#c81e24" : "#1f6fd1"; x.fillRect(X + g / 2, Y + g / 2, t - g, t - g);
+      if (cl.contains("jaune")) { x.fillStyle = "#f4c20d"; x.beginPath(); x.arc(X + t / 2, Y + t / 2, t * 0.4, 0, Math.PI * 2); x.fill(); }
+      if (cl.contains("active")) { x.fillStyle = "#fff"; x.fillRect(X + g, Y + t - 12, t - 2 * g, 6); }
+      if (el === curseurCase) { x.strokeStyle = "#fff"; x.lineWidth = 8; x.strokeRect(X + 4, Y + 4, t - 8, t - 8); }
+      const l = el.textContent;
+      if (l) { x.globalAlpha = cl.contains("indice") ? 0.35 : 1; x.fillStyle = "#fff"; x.font = `bold ${Math.floor(t * 0.6)}px 'Archivo Black', sans-serif`; x.fillText(l, X + t / 2, Y + t / 2 + 3); }
+      x.globalAlpha = 1;
+    });
+  }
+  // Message
+  const msg = $("message");
+  x.fillStyle = msg.classList.contains("gagne") ? "#7dffa0" : msg.classList.contains("perdu") ? "#ff9ea1" : "#fff";
+  x.font = "bold 34px Archivo, sans-serif"; x.fillText(msg.textContent, W / 2, 920, W - 40);
+  x.fillStyle = "#8fb3e8"; x.font = "26px Archivo, sans-serif";
+  x.fillText("Visez le clavier et appuyez sur la gâchette", W / 2, 980);
+  tex.needsUpdate = true;
+}
+function dessinerClavierVR() {
+  const etat = {};
+  document.querySelectorAll("#clavier .touche").forEach(b => { etat[b.dataset.k] = b.className; });
+  const inactif = $("clavier").classList.contains("inactif");
+  const cle = JSON.stringify(etat) + inactif + VR.survol.map(z => z && z.act).join() + $("aide").disabled + $("rejouer").style.display;
+  if (cle === VR.cleClavier) return;
+  VR.cleClavier = cle;
+  const { c, tex } = VR.clavier.userData, x = c.getContext("2d");
+  x.clearRect(0, 0, 1024, 420);
+  x.fillStyle = "rgba(4,18,43,.92)"; arrondi(x, 0, 0, 1024, 420, 24); x.fill();
+  x.textAlign = "center"; x.textBaseline = "middle";
+  VR.zones.forEach(z => {
+    const cls = etat[z.act] || "", vise = VR.survol.some(s => s && s.act === z.act);
+    let fond = "#2a4a7d";
+    if (cls.includes("rouge")) fond = "#d8262c"; else if (cls.includes("jaune")) fond = "#d9a600"; else if (cls.includes("absente")) fond = "#1a2740";
+    if (z.act === "Retour") fond = "#e07b16"; if (z.act === "Entree") fond = "#1f9d4c";
+    if (z.act === "aide") fond = $("aide").disabled ? "#4a4a3a" : "#d9a600";
+    if (z.act === "solution") fond = "#5b6b8a"; if (z.act === "sortir") fond = "#8a2b3a";
+    if (z.act === "rejouer") fond = $("rejouer").style.display === "none" ? "#333c50" : "#d8262c";
+    x.globalAlpha = inactif && z.act.length === 1 ? 0.5 : 1;
+    x.fillStyle = vise ? "#ffffff" : fond; arrondi(x, z.x, z.y, z.w, z.h, 12); x.fill();
+    x.fillStyle = vise ? "#071a3a" : cls.includes("absente") ? "#6b7fa3" : "#fff";
+    x.font = `bold ${z.lib.length > 2 ? 30 : 46}px Archivo, sans-serif`; x.fillText(z.lib, z.x + z.w / 2, z.y + z.h / 2 + 2);
+    x.globalAlpha = 1;
+  });
+  tex.needsUpdate = true;
+}
+function imageVR(t) {
+  if (chronoActif) boucleChrono(performance.now());   // le chrono continue dans le casque
+  VR.survol = [0, 1].map(toucheVisee);
+  const s = VR.renderer.xr.getSession();
+  if (s) for (const src of s.inputSources) {             // bouton B/Y : sortir de la VR
+    const gp = src.gamepad, b = gp && gp.buttons[5];
+    if (b && b.pressed) { s.end().catch(() => {}); break; }
+  }
+  if (t - VR.dernier > 60) { VR.dernier = t; dessinerEcranVR(); }
+  dessinerClavierVR();
+  VR.renderer.render(VR.scene, VR.camera);
 }
 
 choisirMode("solo");

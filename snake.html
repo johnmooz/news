@@ -52,6 +52,10 @@ h2{font-family:'Press Start 2P',monospace;font-size:clamp(18px,3.5vw,28px);margi
 .fields label{display:flex;flex-direction:column;gap:4px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--mut);text-align:left}
 .fields input{background:#0d142b;border:2px solid var(--line);border-radius:8px;color:var(--txt);font:600 15px Inter,sans-serif;padding:8px 10px;width:210px;outline:none}
 .fields input:focus{border-color:var(--p1)}
+.namebox{display:flex;gap:6px;align-items:center}
+.namebox input{width:168px}
+.dice{background:#0d142b;border:2px solid var(--line);border-radius:8px;font-size:20px;line-height:1;padding:6px 8px;cursor:pointer}
+.dice:hover{border-color:var(--p1)}
 .err{color:#fda4af;font-size:13px;min-height:1px;max-width:520px}
 .play{font-family:'Press Start 2P',monospace;font-size:13px;background:var(--p1);color:#052e16;border:0;border-radius:10px;padding:13px 22px;cursor:pointer;box-shadow:0 5px 0 #15803d}
 .play:active{transform:translateY(3px);box-shadow:0 2px 0 #15803d}
@@ -141,12 +145,13 @@ body.dpad .wrap{width:min(100%,920px,max(300px,calc((100vh - 300px) * 1.38)))}
         </div>
       </div>
       <div class="fields hidden" id="netBox">
-        <label>Pseudo<input id="inName" maxlength="12" placeholder="Ton pseudo" autocomplete="off"></label>
+        <label>Pseudo<span class="namebox"><input id="inName" maxlength="12" placeholder="Ton pseudo (ou 🎲)" autocomplete="off"><button type="button" class="dice" id="btnDice" title="Nom au hasard" aria-label="Nom au hasard">🎲</button></span></label>
         <label id="addrLbl"><span id="addrTxt">Adresse de l'hôte</span><input id="inAddr" placeholder="192.168.1.23:47822" autocomplete="off" inputmode="url"></label>
       </div>
       <div class="opts hidden" id="gameList"></div>
       <div class="err" id="menuErr"></div>
       <button class="play" id="btnPlay">JOUER</button>
+      <button class="play alt vrbtn hidden" id="btnVR" title="Mode VR (casque Meta Quest)">🥽 VR</button>
       <div class="keys">
         <span id="keysP1"></span>
         <span id="keysP2"></span>
@@ -175,6 +180,7 @@ body.dpad .wrap{width:min(100%,920px,max(300px,calc((100vh - 300px) * 1.38)))}
       <div class="err" id="lobbyErr"></div>
       <div class="opts">
         <button class="play" id="btnLaunch">LANCER</button>
+        <button class="play alt vrbtn hidden" title="Mode VR (casque Meta Quest)">🥽 VR</button>
         <button class="play alt" id="btnLeave">QUITTER</button>
       </div>
     </div>
@@ -487,7 +493,7 @@ function updateMenu(){
   renderControls();
   $('btnPlay').textContent=p==='host'?'CRÉER LE SALON':p==='join'?'REJOINDRE':'JOUER';
   $('hostNote').textContent=canHost?'Créer une partie · 4 max':'Indisponible ici';
-  const room=T&&T.kind==='room';
+  const room=T&&T.kind!=='lan';
   $('addrTxt').textContent=room?'Code de la partie':"Adresse de l'hôte";
   inAddr.placeholder=room?'ex. K7MP':'192.168.1.23:47822';
   inAddr.maxLength=room?4:60;
@@ -509,12 +515,13 @@ document.querySelectorAll('.opts[data-group]').forEach(g=>{
 function menuGo(){
   ac();
   if(cfg.play==='solo'||cfg.play==='duo')return startLocal();
-  const name=inName.value.trim().slice(0,12);
-  if(!name){$('menuErr').textContent='Choisis un pseudo.';inName.focus();return}
+  if(!inName.value.trim())inName.value=randName();
+  const name=cleanName(inName.value);
   save('snake_name',name);
   if(cfg.play==='host')hostCreate(name);else clientJoin(name);
 }
 $('btnPlay').onclick=menuGo;
+$('btnDice').onclick=()=>{inName.value=randName();save('snake_name',inName.value)};
 $('btnAgain').onclick=again;$('btnBack').onclick=back;
 $('btnLaunch').onclick=()=>hostLaunch();
 $('btnLeave').onclick=()=>NET.role==='host'?hostQuit():clientQuit();
@@ -751,6 +758,112 @@ const roomT={
   }
 };
 
+/* ---- transport « code » (internet, gratuit, sans compte : PeerJS / WebRTC) ---- */
+// Marche depuis le GitHub, un fichier ouvert sur l'ordinateur ou le navigateur du casque VR.
+// L'hôte ouvre un « point de rendez-vous » nommé d'après le code ; les invités s'y connectent.
+function loadPeerJS(){
+  return new Promise((res,rej)=>{
+    if(window.Peer)return res();
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    s.onload=()=>res();s.onerror=()=>rej(new Error('script'));
+    document.head.appendChild(s);
+  });
+}
+const PEER_CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const peerId=code=>'jm-snake-'+code.toLowerCase();
+const peerT={
+  kind:'peer',
+  async host(name){
+    await loadPeerJS();
+    if(typeof RTCPeerConnection==='undefined')throw new Error('rtc');
+    let last=null;
+    for(let k=0;k<4;k++){
+      const code=Array.from({length:4},()=>PEER_CH[Math.random()*PEER_CH.length|0]).join('');
+      try{await this.openHost(code);return{code}}
+      catch(e){last=e;if(!(e&&e.type==='unavailable-id'))break}
+    }
+    throw last||new Error('host');
+  },
+  openHost(code){
+    return new Promise((res,rej)=>{
+      const peer=new Peer(peerId(code),{debug:0});
+      Object.assign(this,{peer,code,open:true,conns:new Map()});
+      let done=false;
+      const fail=e=>{if(!done){done=true;try{peer.destroy()}catch(x){}rej(e)}};
+      setTimeout(()=>fail({type:'timeout'}),12000);
+      peer.on('open',()=>{if(!done){done=true;res()}});
+      peer.on('error',e=>{if(!done)fail(e)});
+      peer.on('disconnected',()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}});
+      peer.on('connection',c=>{
+        c.on('data',d=>{
+          if(!d||typeof d!=='object')return;
+          const known=this.conns.get(c.peer);
+          if(d.t==='hello'&&!known){
+            const used=new Set([...this.conns.values()].map(x=>x.id));
+            let id=0;for(let i=1;i<MAXP;i++)if(!used.has(i)){id=i;break}
+            if(!this.open||!id){try{c.send({t:'full'})}catch(e){}setTimeout(()=>c.close(),300);return}
+            this.conns.set(c.peer,{c,id});
+            c.send({t:'acc',id});
+            hostMsg({t:'join',id,name:cleanName(d.name)});
+          }else if(d.t==='in'&&known){hostMsg({t:'in',id:known.id,d:+d.d})}
+        });
+        c.on('close',()=>{const k=this.conns.get(c.peer);if(k){this.conns.delete(c.peer);hostMsg({t:'leave',id:k.id})}});
+      });
+    });
+  },
+  hostSend(m){
+    if(!this.conns)return;
+    for(const {c} of this.conns.values())if(c.open){try{c.send(m)}catch(e){}}
+  },
+  setOpen(v){this.open=v},
+  closeHost(){
+    this.hostSend({t:'closed'});
+    const p=this.peer;this.peer=null;this.conns=new Map();
+    setTimeout(()=>{try{p&&p.destroy()}catch(e){}},300);
+  },
+  async join(name,target){
+    const code=String(target||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(code.length!==4)return{err:"Entre le code de la partie (4 caractères) donné par l'hôte."};
+    save('snake_addr',code);
+    try{await loadPeerJS()}catch(e){return{err:"Impossible de charger le module réseau. Vérifie ta connexion internet."}}
+    if(typeof RTCPeerConnection==='undefined')return{err:"Ce navigateur ne permet pas le jeu en réseau."};
+    return new Promise(resolve=>{
+      const peer=new Peer({debug:0});
+      let done=false;
+      const end=r=>{if(done)return;done=true;if(r.err){try{peer.destroy()}catch(e){}}resolve(r)};
+      setTimeout(()=>end({err:'Aucune réponse de la partie '+code+'. Vérifie le code et que l\'hôte est dans son salon.'}),12000);
+      peer.on('error',e=>{
+        if(!done)end({err:e&&e.type==='peer-unavailable'?'Aucune partie ouverte avec le code '+code+'.':'Connexion impossible. Réessaie dans un instant.'});
+        else if(NET.role==='client'&&T===this&&(e.type==='network'||e.type==='disconnected'))lost("Connexion perdue avec l'hôte.");
+      });
+      peer.on('open',()=>{
+        const c=peer.connect(peerId(code),{reliable:true});
+        Object.assign(this,{peer,c,code});
+        c.on('open',()=>c.send({t:'hello',name}));
+        c.on('data',d=>{
+          if(!d||typeof d!=='object')return;
+          if(!done){
+            if(d.t==='acc')end({id:+d.id||1,where:'code '+code});
+            else if(d.t==='full')end({err:'Partie pleine (4 joueurs maximum) ou déjà commencée.'});
+            return;
+          }
+          if(NET.role==='client'&&T===this)clientMsg(d);
+        });
+        c.on('close',()=>{if(done&&NET.role==='client'&&T===this&&this.c===c)lost("Connexion perdue avec l'hôte.")});
+      });
+    });
+  },
+  input(d){if(this.c&&this.c.open){try{this.c.send({t:'in',d})}catch(e){}}},
+  leave(){const p=this.peer;this.peer=null;this.c=null;try{p&&p.destroy()}catch(e){}}
+};
+
+/* ---- noms au hasard ---- */
+const RNAMES=['Serpentin','Zigzag','Croque-Œuf','Ver Luisant','Cobra Turbo','Python Pressé','Anaconda','Boa Rigolo',
+  'Mamba Éclair','Vipère Sage','Couleuvre','Spaghetti','Nouille Folle','Tortillon','Tuyau Agile','Slalom',
+  'Roi Cobra','Ninja Glissant','Lombric','Capitaine Écaille','Sifflette','Ruban Vert','Zébulon','Lasso'];
+function randName(){return RNAMES[Math.random()*RNAMES.length|0]}
+
 /* ---- liste des parties ouvertes (page claude.ai) ---- */
 function renderGameList(){
   const box=$('gameList');
@@ -777,8 +890,8 @@ async function hostCreate(name){
     sendLobby();showLobby();
   }catch(e){
     $('menuErr').textContent=!canHost
-      ?"Le jeu en réseau n'est pas disponible ici. Ouvre la page SNAKE publiée sur claude.ai (connecté à ton compte), ou lance SNAKE.exe sur un PC."
-      :"Impossible de créer la partie réseau. Réessaie dans un instant.";
+      ?"Le jeu en réseau n'est pas disponible ici."
+      :"Impossible de créer la partie réseau. Vérifie ta connexion internet et réessaie.";
   }finally{btn.disabled=false}
 }
 function hostMsg(m){
@@ -869,10 +982,12 @@ function renderLobby(){
   $('btnLaunch').classList.toggle('hidden',!host);
   $('lobbyGuest').classList.toggle('hidden',host);
   if(host){
-    if(T.kind==='room'){
+    if(T.kind!=='lan'){
       $('lobbyLbl').textContent='Code de la partie';
       $('lobbyAddr').textContent=NET.info.code.toUpperCase();
-      $('lobbyHint').innerHTML="Les autres joueurs ouvrent cette même page SNAKE (partagée avec eux), choisissent « Réseau (rejoindre) », puis cliquent sur ta partie ou tapent ce code. Garde cette page au premier plan pendant la partie.";
+      $('lobbyHint').innerHTML=T.kind==='room'
+        ?"Les autres joueurs ouvrent cette même page SNAKE (partagée avec eux), choisissent « Réseau (rejoindre) », puis cliquent sur ta partie ou tapent ce code. Garde cette page au premier plan pendant la partie."
+        :"Les autres joueurs ouvrent la page SNAKE (sur ordinateur, téléphone ou casque VR), choisissent « Réseau (rejoindre) » et tapent ce code. Gratuit, sans compte. Garde cette page ouverte pendant la partie.";
     }else{
       const a=NET.info.addrs||[];
       $('lobbyLbl').textContent='Adresse à donner aux autres joueurs';
@@ -1076,7 +1191,7 @@ function updateHud(){
 
 /* =================== boucle =================== */
 let lastT=0;
-function frame(t){
+function tick(t){
   const dt=Math.min(100,t-(lastT||t));lastT=t;
   if(G&&!G.remote){
     if(G.state==='banner'){G.bannerT-=dt;if(G.bannerT<=0){G.state='play';G.acc=0;G.bannerSub=null;G.dirty=true}}
@@ -1091,11 +1206,180 @@ function frame(t){
     }
   }
   draw(t,dt);updateHud();
+}
+function frame(t){
+  if(!VR.active)tick(t);
   requestAnimationFrame(frame);
 }
 
+/* =================== mode VR (WebXR — Meta Quest) =================== */
+// Le plateau devient une grande table inclinée devant le joueur. Le jeu reste le même :
+// solo, 2 joueurs (manette gauche = J2) ou réseau. On choisit sa partie sur la page,
+// puis « VR » ; dans le casque, la gâchette valide et les sticks dirigent.
+const VR={ready:false,active:false,panelKey:'',stick:[{},{}],btn:[{},{}]};
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+if(navigator.xr&&navigator.xr.isSessionSupported){
+  navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)document.querySelectorAll('.vrbtn').forEach(b=>b.classList.remove('hidden'))}).catch(()=>{});
+}
+document.querySelectorAll('.vrbtn').forEach(b=>b.addEventListener('click',enterVR));
+async function enterVR(){
+  ac();
+  try{
+    if(!window.THREE)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');
+    if(!VR.ready)buildVR();
+    const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    VR.renderer.xr.setReferenceSpaceType('local-floor');
+    await VR.renderer.xr.setSession(session);
+    VR.active=true;VR.panelKey='';
+    VR.renderer.setAnimationLoop(vrFrame);
+    session.addEventListener('end',()=>{VR.active=false;VR.renderer.setAnimationLoop(null);lastT=0});
+  }catch(e){
+    $('menuErr').textContent="Le mode VR n'est pas disponible ici : ouvre la page dans le navigateur du casque.";
+  }
+}
+const VCELL=0.042,BW=COLS*VCELL,BH=ROWS*VCELL,MAXI=COLS*ROWS;
+function buildVR(){
+  const T=THREE;
+  const renderer=new T.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(1);renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.outputEncoding=T.sRGBEncoding;renderer.xr.enabled=true;
+  renderer.domElement.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(renderer.domElement);
+  const scene=new T.Scene();
+  scene.background=new T.Color(0x070b17);scene.fog=new T.Fog(0x070b17,5,16);
+  const camera=new T.PerspectiveCamera(70,1,0.01,40);
+  scene.add(new T.HemisphereLight(0xc8d4ff,0x101830,0.9));
+  const sun=new T.DirectionalLight(0xffffff,0.7);sun.position.set(0.5,3,1.5);scene.add(sun);
+  // Sol quadrillé et étoiles
+  const grid=new T.GridHelper(30,60,0x3b4a8a,0x1b2550);scene.add(grid);
+  const sg=new T.BufferGeometry(),sp=[];
+  for(let i=0;i<600;i++){const a=Math.random()*Math.PI*2,e=Math.random()*1.2+0.1,r=15;sp.push(Math.cos(a)*Math.cos(e)*r,Math.sin(e)*r,Math.sin(a)*Math.cos(e)*r)}
+  sg.setAttribute('position',new T.Float32BufferAttribute(sp,3));
+  scene.add(new T.Points(sg,new T.PointsMaterial({color:0xffffff,size:0.06})));
+
+  // Plateau incliné (comme un pupitre) devant le joueur
+  const board=new T.Group();board.position.set(0,1.0,-0.95);board.rotation.x=-0.75;scene.add(board);
+  const frame=new T.Mesh(new T.BoxGeometry(BW+0.08,BH+0.08,0.04),new T.MeshLambertMaterial({color:0x3b4a8a}));
+  frame.position.z=-0.025;board.add(frame);
+  const cc=document.createElement('canvas');cc.width=COLS*16;cc.height=ROWS*16;
+  const cx=cc.getContext('2d');
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){cx.fillStyle=(x+y)%2?'#0f1833':'#0d152d';cx.fillRect(x*16,y*16,16,16)}
+  const ctex=new T.CanvasTexture(cc);ctex.encoding=T.sRGBEncoding;
+  board.add(new T.Mesh(new T.PlaneGeometry(BW,BH),new T.MeshBasicMaterial({map:ctex})));
+  // Pieds de la table
+  const legM=new T.MeshLambertMaterial({color:0x1b2550});
+  for(const sx of[-1,1]){const leg=new T.Mesh(new T.BoxGeometry(0.06,1.0,0.06),legM);leg.position.set(sx*(BW/2-0.1),0.5,-0.85);scene.add(leg)}
+
+  const mk=(geo,mat)=>{const m=new T.InstancedMesh(geo,mat,MAXI);m.count=0;m.instanceMatrix.setUsage(T.DynamicDrawUsage);board.add(m);return m};
+  VR.seg=mk(new T.BoxGeometry(VCELL*0.86,VCELL*0.86,VCELL*0.7),new T.MeshLambertMaterial({color:0xffffff}));
+  VR.seg.instanceColor=new T.InstancedBufferAttribute(new Float32Array(MAXI*3),3);
+  VR.wall=mk(new T.BoxGeometry(VCELL*0.96,VCELL*0.96,VCELL*0.9),new T.MeshLambertMaterial({color:0x5865a8}));
+  VR.egg=mk(new T.SphereGeometry(VCELL*0.36,14,10),new T.MeshLambertMaterial({color:0xfff4d6,emissive:0x5a4a20}));
+  VR.eye=mk(new T.SphereGeometry(VCELL*0.13,8,6),new T.MeshBasicMaterial({color:0x111111}));
+  VR.m4=new T.Matrix4();VR.col=new T.Color();VR.q=new T.Quaternion();VR.one=new T.Vector3(1,1,1);VR.v=new T.Vector3();
+
+  // Panneau d'informations au-dessus du plateau
+  const pc=document.createElement('canvas');pc.width=1024;pc.height=256;
+  const ptex=new T.CanvasTexture(pc);ptex.encoding=T.sRGBEncoding;
+  const panel=new T.Mesh(new T.PlaneGeometry(1.5,0.375),new T.MeshBasicMaterial({map:ptex,transparent:true}));
+  panel.position.set(0,1.95,-1.45);panel.rotation.x=0.12;scene.add(panel);
+  VR.pc=pc;VR.ptex=ptex;
+
+  // Manettes (rayons)
+  for(let i=0;i<2;i++){
+    const c=renderer.xr.getController(i);
+    const line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(0,0,-0.5)]),new T.LineBasicMaterial({color:i?0x4ade80:0x60a5fa}));
+    c.add(line);scene.add(c);
+  }
+  Object.assign(VR,{renderer,scene,camera,board,ready:true});
+}
+function vrPos(x,y,z){return VR.v.set((x+0.5)*VCELL-BW/2,BH/2-(y+0.5)*VCELL,z)}
+function vrPut(mesh,i,x,y,z,color){
+  VR.m4.compose(vrPos(x,y,z),VR.q,VR.one);mesh.setMatrixAt(i,VR.m4);
+  if(color)mesh.setColorAt(i,VR.col.set(color));
+}
+function vrScene(t){
+  let ns=0,nw=0,ne=0,ny=0;
+  if(G){
+    for(const k of G.walls){const[x,y]=k.split(',');if(nw<MAXI)vrPut(VR.wall,nw++,+x,+y,VCELL*0.45)}
+    for(const e of G.eggs){if(ne<MAXI){vrPut(VR.egg,ne++,e.x,e.y,VCELL*0.4+Math.sin(t/300+e.x)*0.004)}}
+    for(const s of G.snakes){
+      const c=COLORS[s.id]||COLORS[0],n=s.body.length;
+      s.body.forEach((p,i)=>{if(ns<MAXI)vrPut(VR.seg,ns++,p.x,p.y,VCELL*(i?0.35:0.45),i===0?c.head:(i%2?c.body:c.dark))});
+      const h=s.body[0];
+      if(h&&ny<MAXI-1){
+        const[dx,dy]=DIRS[s.dir],px=-dy,py=dx;
+        for(const sg of[-1,1])vrPut(VR.eye,ny++,h.x+dx*0.2+px*0.2*sg,h.y+dy*0.2+py*0.2*sg,VCELL*0.82);
+      }
+    }
+  }
+  VR.seg.count=ns;VR.wall.count=nw;VR.egg.count=ne;VR.eye.count=ny;
+  for(const m of[VR.seg,VR.wall,VR.egg,VR.eye])m.instanceMatrix.needsUpdate=true;
+  if(VR.seg.instanceColor)VR.seg.instanceColor.needsUpdate=true;
+}
+// Texte du panneau : scores + ce que montre l'écran (menu, salon, pause, fin…)
+function vrPanel(){
+  let l1='',l2='',l3='';
+  const sn=G?G.snakes:[];
+  if(screen==='menu'){l1='SNAKE';l2='Gâchette : JOUER';l3='Choisis ta partie sur la page avant d\'entrer en VR'}
+  else if(screen==='lobby'){l1='SALON'+(NET.info&&NET.info.code?' · code '+NET.info.code.toUpperCase():'');
+    l2=(NET.roster||[]).map(p=>p.name).join(' · ');l3=NET.role==='host'?'Gâchette : LANCER':'En attente de l\'hôte…'}
+  else if(screen==='pause'){l1='PAUSE';l2='Bouton A/X : reprendre'}
+  else if(screen==='over'){l1='PARTIE TERMINÉE';l2=sn.map(s=>s.name+' '+s.score).join('   ');l3=NET.role==='client'?'En attente de l\'hôte…':'Gâchette : REJOUER'}
+  else if(G){
+    l1=G.state==='banner'?(G.banner||''):cfg.mode==='classic'?'NIVEAU '+G.level:fmtTime(G.time);
+    l2=sn.map(s=>`${s.name} ${'♥'.repeat(Math.max(0,s.lives))} ${s.score}`).join('   ');
+    l3=cfg.play==='duo'&&!NET.role?'Manette droite : J1 · gauche : J2':'Stick ou gâchettes pour tourner · B/Y : quitter la VR';
+  }
+  const key=l1+'|'+l2+'|'+l3;if(key===VR.panelKey)return;VR.panelKey=key;
+  const x=VR.pc.getContext('2d'),W=1024,H=256;
+  x.clearRect(0,0,W,H);x.fillStyle='rgba(18,26,51,.92)';x.beginPath();
+  x.moveTo(20,0);x.arcTo(W,0,W,H,20);x.arcTo(W,H,0,H,20);x.arcTo(0,H,0,0,20);x.arcTo(0,0,W,0,20);x.fill();
+  x.textAlign='center';x.fillStyle='#fde68a';x.font='bold 64px Inter, sans-serif';x.fillText(l1,W/2,80);
+  x.fillStyle='#e6ecff';x.font='600 40px Inter, sans-serif';x.fillText(l2,W/2,150,W-40);
+  x.fillStyle='#8b97c7';x.font='30px Inter, sans-serif';x.fillText(l3,W/2,215,W-40);
+  VR.ptex.needsUpdate=true;
+}
+// Manettes : gâchette = action principale (ou tourner en jeu), stick = diriger, A/X = pause, B/Y = quitter
+function vrAction(){
+  if(screen==='menu')menuGo();
+  else if(screen==='lobby'){if(NET.role==='host')hostLaunch()}
+  else if(screen==='over')again();
+  else if(screen==='pause'){if(NET.role!=='client')togglePause()}
+}
+function vrInput(){
+  const s=VR.renderer.xr.getSession();if(!s)return;
+  for(const src of s.inputSources){
+    const gp=src.gamepad;if(!gp)continue;
+    const hand=src.handedness==='left'?1:0;
+    const who=cfg.play==='duo'&&!NET.role?hand:0;
+    const beg=cfg['ctl'+who]==='beginner';
+    const ax=gp.axes[2]||0,ay=gp.axes[3]||0,st=VR.stick[hand],b=VR.btn[hand];
+    const dirn=Math.hypot(ax,ay)>0.7?(Math.abs(ax)>Math.abs(ay)?(ax>0?'r':'l'):(ay>0?'d':'u')):'';
+    if(dirn&&dirn!==st.d&&G&&G.state==='play'){
+      if(beg)localTurn(who,{u:10,r:11,d:12,l:13}[dirn]);
+      else if(dirn==='l')localTurn(who,-1);else if(dirn==='r')localTurn(who,1);
+    }
+    st.d=dirn;
+    const trig=!!(gp.buttons[0]&&gp.buttons[0].pressed),a=!!(gp.buttons[4]&&gp.buttons[4].pressed),bb=!!(gp.buttons[5]&&gp.buttons[5].pressed);
+    if(trig&&!b.t){
+      if(screen===null&&G&&G.state==='play'){if(!beg)localTurn(who,hand?-1:1)}
+      else vrAction();
+    }
+    if(a&&!b.a){if(NET.role!=='client'&&G)togglePause()}
+    if(bb&&!b.b){s.end().catch(()=>{})}
+    b.t=trig;b.a=a;b.b=bb;
+  }
+}
+function vrFrame(t){
+  tick(performance.now());
+  vrInput();vrScene(t);vrPanel();
+  VR.renderer.render(VR.scene,VR.camera);
+}
+
 /* =================== démarrage =================== */
-T=lanT;
+// Par défaut : jeu en réseau par internet avec un code (gratuit, sans compte).
+T=peerT;canHost=true;
 // Page publiée sur claude.ai : jeu en réseau par internet (code de partie).
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('room').then(r=>{
@@ -1110,7 +1394,7 @@ if(window.claude&&typeof window.claude.use==='function'){
 fetchTimeout('/net/info',{},2000).then(r=>r.json()).then(j=>{
   if(j.app!=='snake'||ROOM)return;
   const loop=['127.0.0.1','localhost','[::1]','::1'].includes(location.hostname);
-  canHost=loop;
+  T=lanT;canHost=loop;
   if(!loop&&screen==='menu'){inAddr.value=location.host;selectOpt('play','join')}
   updateMenu();
 }).catch(()=>{});
