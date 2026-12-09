@@ -106,9 +106,12 @@ button:focus-visible{outline:3px solid #ffb199;outline-offset:2px}
    <div class="field"><span class="lab">Niveau de l'ordinateur</span><div class="seg" id="diffSeg"><button data-v="0">Facile</button><button data-v="1" class="on">Moyen</button><button data-v="2">Expert</button></div></div>
    <div class="field"><span class="lab">Trous</span><div class="seg" id="holesSeg"><button data-v="18" class="on">Les 18</button><button data-v="f9">1 à 9</button><button data-v="b9">10 à 18</button></div></div>
   </div>
-  <div class="field"><span class="lab">Aide à la visée</span><div class="seg" id="helpSeg" style="max-width:260px"><button data-v="1" class="on">Oui</button><button data-v="0">Non</button></div></div>
+  <div class="row2">
+   <div class="field"><span class="lab">Aide à la visée</span><div class="seg" id="helpSeg"><button data-v="1" class="on">Oui</button><button data-v="0">Non</button></div></div>
+   <div class="field"><span class="lab">En VR, jouer avec</span><div class="seg" id="vrSeg"><button data-v="0">Pointeur</button><button data-v="1">Club de golf</button></div></div>
+  </div>
   <div class="actions"><button id="playBtn" class="big">Jouer</button><button id="vrPlay" class="big alt" hidden>Jouer en VR</button></div>
-  <p class="how">Tire vers l'arrière (souris ou doigt) pour viser et doser, relâche pour taper. En VR, pointe la manette là où la balle doit s'arrêter, puis appuie sur la gâchette.</p>
+  <p class="how">Tire vers l'arrière (souris ou doigt) pour viser et doser, relâche pour taper. En VR : pointe la manette là où la balle doit s'arrêter puis appuie sur la gâchette, ou choisis le club de golf et frappe vraiment la balle.</p>
   <p id="best" class="best"></p>
  </div>
 </div>
@@ -1115,7 +1118,7 @@ $('bFast').onclick=()=>{game.fast=!game.fast;$('bFast').textContent=game.fast?'V
 syncAudioBtns();
 
 /* ================= VR ================= */
-const vr={on:false,session:null,over:false,yawOff:0,place:0,ctrls:[],active:null,msg:'',msgT:0,card:false,final:false,aim:null,stickLatch:false};
+const vr={club:store.get('vrClub',false),clubLen:store.get('clubLen',.9),prevHead:null,prevCtrl:null,hitCd:0,on:false,session:null,over:false,yawOff:0,place:0,ctrls:[],active:null,msg:'',msgT:0,card:false,final:false,aim:null,stickLatch:false};
 const panelC=document.createElement('canvas');panelC.width=1024;panelC.height=512;const panelT=new THREE.CanvasTexture(panelC);panelT.colorSpace=THREE.SRGBColorSpace;
 const panel=new THREE.Mesh(new THREE.PlaneGeometry(.9,.45),new THREE.MeshBasicMaterial({map:panelT,transparent:true}));panel.visible=false;scene.add(panel);
 function vrPanel(){
@@ -1125,8 +1128,8 @@ function vrPanel(){
  g.font='600 30px "Baloo 2",sans-serif';g.fillStyle='#6b6a5e';g.fillText(`${THEMES[game.theme].name} · trou ${game.hi+1} sur ${game.holes.length}`,50,130);
  game.players.forEach((p,i)=>{const y=190+i*(game.players.length>2?56:78);g.fillStyle=p.col;g.beginPath();g.arc(70,y-12,22,0,TAU);g.fill();g.strokeStyle='#0003';g.lineWidth=3;g.stroke();g.fillStyle='#17251b';g.font=(i===game.cur&&!vr.card?'800 ':'600 ')+'44px "Baloo 2",sans-serif';g.fillText(p.name,110,y);g.font='600 38px "Baloo 2",sans-serif';g.fillText(`${p.strokes[game.hi]||0} coup${(p.strokes[game.hi]||0)>1?'s':''} · total ${total(p)}`,500,y)});
  g.fillStyle='#ff5a36';g.font='800 40px "Baloo 2",sans-serif';
- const m=vr.card?(NET.on&&!NET.host?"En attente de l'hôte…":vr.final?'Gâchette : rejouer':`Trou suivant dans ${Math.max(0,Math.ceil(game.autoT||0))} s · gâchette`):(vr.msgT>0?vr.msg:(game.players[game.cur]?.ai?"L'ordinateur joue…":'Vise et appuie sur la gâchette'));g.fillText(m,48,450);
- g.fillStyle='#6b6a5e';g.font='500 24px "Baloo 2",sans-serif';g.fillText('Stick : tourner · Poignée : vue d\'ensemble · Maintenir A/X : trou suivant',300,490);
+ const m=vr.card?(NET.on&&!NET.host?"En attente de l'hôte…":vr.final?'Gâchette : rejouer':`Trou suivant dans ${Math.max(0,Math.ceil(game.autoT||0))} s · gâchette`):(vr.msgT>0?vr.msg:(game.players[game.cur]?.ai?"L'ordinateur joue…":vr.club?'Frappe la balle avec le club':'Vise et appuie sur la gâchette'));g.fillText(m,48,450);
+ g.fillStyle='#6b6a5e';g.font='500 24px "Baloo 2",sans-serif';g.font='500 21px "Baloo 2",sans-serif';g.fillText(vr.club?'Stick : tourner / longueur du club · Clic stick : pointeur · Poignée : vue d\'ensemble · A/X maintenu : trou suivant':'Stick : tourner · Clic stick : club de golf · Poignée : vue d\'ensemble · A/X maintenu : trou suivant',40,492);
  panelT.needsUpdate=true;
 }
 function vrHead(){const h=new V3().setFromMatrixPosition(camera.matrixWorld),f=new V3(0,0,-1).transformDirection(camera.matrixWorld);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();return{h,f}}
@@ -1134,7 +1137,7 @@ function vrPlace(){
  if(!vr.on)return;const{h,f}=vrHead(),p=game.players[game.cur];if(!p)return;
  let S,pt,dirL,Q;
  if(vr.over){S=.045;pt=game.info.ctr.clone();dirL=new V3().subVectors(WP[WP.length-1],WP[0]);Q=h.clone().addScaledVector(f,1);Q.y=.8}
- else{S=VRS;pt=p.phys.p.clone();pt.y-=R;const la=lookAhead(p.phys.p);dirL=new V3().subVectors(la,p.phys.p);Q=h.clone().addScaledVector(f,.55);Q.y=0}
+ else{S=VRS;pt=p.phys.p.clone();pt.y-=R;const la=lookAhead(p.phys.p);dirL=new V3().subVectors(la,p.phys.p);Q=h.clone().addScaledVector(f,vr.club?.4:.55);Q.y=0}
  dirL.y=0;if(dirL.lengthSq()<1e-4)dirL.set(0,0,1);
  const th=Math.atan2(f.x,f.z)-Math.atan2(dirL.x,dirL.z)+vr.yawOff;
  world.scale.setScalar(S);world.rotation.set(0,th,0);world.position.copy(Q).sub(pt.multiplyScalar(S).applyAxisAngle(new V3(0,1,0),th));world.updateMatrixWorld(true);
@@ -1147,11 +1150,32 @@ for(let i=0;i<2;i++){
  const c=renderer.xr.getController(i);scene.add(c);vr.ctrls.push(c);
  const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(),new V3(0,0,-1)]),new THREE.LineBasicMaterial({color:'#ffd43b'}));ln.scale.z=3;c.add(ln);c.userData.line=ln;
  const tip=new THREE.Mesh(new THREE.SphereGeometry(.012,8,6),new THREE.MeshBasicMaterial({color:'#ffd43b'}));c.add(tip);
+ const club=new THREE.Group();club.visible=false;c.add(club);c.userData.club=club;
+ const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,1,8),new THREE.MeshStandardMaterial({color:'#d9dde3',metalness:.8,roughness:.3}));shaft.rotation.x=Math.PI/2;club.add(shaft);
+ const grip=new THREE.Mesh(new THREE.CylinderGeometry(.014,.012,.22,10),new THREE.MeshStandardMaterial({color:'#1b1b1b',roughness:.9}));grip.rotation.x=Math.PI/2;grip.position.z=-.06;club.add(grip);
+ const headM=new THREE.Mesh(new THREE.BoxGeometry(.11,.032,.045),new THREE.MeshStandardMaterial({color:'#b8bec6',metalness:.85,roughness:.25}));club.add(headM);
+ const face=new THREE.Mesh(new THREE.BoxGeometry(.1,.026,.004),new THREE.MeshStandardMaterial({color:'#ff5a36'}));face.position.z=-.024;headM.add(face);
+ c.userData.shaft=shaft;c.userData.head=headM;
  c.addEventListener('connected',e=>{c.userData.src=e.data;if(e.data.handedness==='right'||!vr.active)vr.active=c});
  c.addEventListener('disconnected',()=>{c.userData.src=null});
  c.addEventListener('selectstart',()=>{vr.active=c});
  c.addEventListener('select',()=>vrSelect(c));
  c.addEventListener('squeezestart',()=>{vr.over=!vr.over;vrPlace()});
+}
+function setClubLen(L){vr.clubLen=clamp(L,.45,1.4);for(const c of vr.ctrls){const u=c.userData;u.shaft.scale.y=vr.clubLen;u.shaft.position.z=-vr.clubLen/2;u.head.position.z=-vr.clubLen}}
+setClubLen(vr.clubLen);
+function clubSwing(c,p,dt){
+ const u=c.userData,hp=new V3();c.updateMatrixWorld(true);u.head.getWorldPosition(hp);
+ const prev=vr.prevCtrl===c?vr.prevHead:null;vr.prevHead=hp;vr.prevCtrl=c;
+ if(!prev||dt<=0||game.state!=='aim'||!p||p.ai||p.remote||vr.over||performance.now()<vr.hitCd)return;
+ const bw=world.localToWorld(p.phys.p.clone()),seg=hp.clone().sub(prev),l2=seg.lengthSq();
+ const t=l2>1e-10?clamp(bw.clone().sub(prev).dot(seg)/l2,0,1):1,q=prev.clone().addScaledVector(seg,t);
+ const vel=seg.clone().divideScalar(dt),hs=Math.hypot(vel.x,vel.z);
+ if(q.distanceTo(bw)>.05+R*world.scale.x||hs<.12)return;
+ const to=bw.clone().sub(q);to.y=0;const hv=vel.clone();hv.y=0;if(to.lengthSq()>1e-6&&hv.dot(to)<0)return;
+ const a=world.worldToLocal(q.clone()),lv=world.worldToLocal(q.clone().add(hv)).sub(a);lv.y=0;lv.multiplyScalar(1.15);
+ if(lv.length()<.3)return;if(lv.length()>MAXP)lv.setLength(MAXP);
+ vr.hitCd=performance.now()+900;fire(p,lv);vrHaptic(1,70);
 }
 const ring=new THREE.Mesh(new THREE.RingGeometry(.03,.045,24),new THREE.MeshBasicMaterial({color:'#ffd43b',side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.visible=false;scene.add(ring);
 function vrSelect(c){
@@ -1165,8 +1189,12 @@ function vrFrame(dt){
  for(const c of vr.ctrls){const gp=c.userData.src&&c.userData.src.gamepad;if(!gp)continue;const x=gp.axes.length>2?gp.axes[2]:gp.axes[0];
   if(Math.abs(x)>.7&&!c.userData.latch){c.userData.latch=true;vr.yawOff-=Math.sign(x)*Math.PI/6;vrPlace()}else if(Math.abs(x)<.3)c.userData.latch=false;
   const ax=gp.buttons[4];if(ax&&ax.pressed&&!(NET.on&&!NET.host)){c.userData.hold=(c.userData.hold||0)+dt;if(c.userData.hold>1.5&&!c.userData.hl){c.userData.hl=true;gotoHole(game.hi+1)}}else{c.userData.hold=0;c.userData.hl=false}
+  const sc=gp.buttons[3];if(sc&&sc.pressed&&!c.userData.sl){c.userData.sl=true;vr.club=!vr.club;store.set('vrClub',vr.club);vr.prevHead=null;aimVis(false);toast(vr.club?'Mode club de golf':'Mode pointeur',1.6)}else if(sc&&!sc.pressed)c.userData.sl=false;
+  if(vr.club&&c===vr.active){const y=gp.axes.length>3?gp.axes[3]:gp.axes[1];if(Math.abs(y)>.5){setClubLen(vr.clubLen-y*dt*.35);c.userData.lenT=1}else if(c.userData.lenT){c.userData.lenT=0;store.set('clubLen',vr.clubLen);toast(`Club : ${Math.round(vr.clubLen*100)} cm`,1.2)}}
   const by=gp.buttons[5];if(by&&by.pressed&&!c.userData.bl){c.userData.bl=true;vr.yawOff=0;vrPlace()}else if(by&&!by.pressed)c.userData.bl=false}
  const p=game.players[game.cur],c=vr.active;
+ for(const k of vr.ctrls){k.userData.club.visible=vr.club&&k===c;k.userData.line.visible=!vr.club}
+ if(vr.club){ring.visible=false;if(c)clubSwing(c,p,dt);return}
  if(game.state==='aim'&&p&&!p.ai&&!p.remote&&c&&!vr.over){
   c.updateMatrixWorld(true);const o=new V3().setFromMatrixPosition(c.matrixWorld),d=new V3(0,0,-1).transformDirection(c.matrixWorld);
   const bw=world.localToWorld(p.phys.p.clone());
@@ -1275,7 +1303,7 @@ $('lbCopy').onclick=()=>{const web=/^https?:$/.test(location.protocol)&&!/claude
  try{navigator.clipboard.writeText(txt).then(()=>{$('lbCopy').textContent='Copié !';setTimeout(()=>$('lbCopy').textContent='Copier',1500)}).catch(()=>{})}catch(e){}};
 {const m=location.hash.match(/^#join-([A-Za-z0-9]{5})$/);if(m){game.opp='online';seg('oppSeg','online',v=>{game.opp=v;modeUI()});$('codeIn').value=m[1].toUpperCase()}}
 modeUI();
-seg('diffSeg',game.diff,v=>game.diff=+v);seg('holesSeg','18',v=>game.hsel=v);seg('helpSeg',game.help?1:0,v=>game.help=v==='1');
+seg('vrSeg',vr.club?1:0,v=>{vr.club=v==='1';store.set('vrClub',vr.club)});seg('diffSeg',game.diff,v=>game.diff=+v);seg('holesSeg','18',v=>game.hsel=v);seg('helpSeg',game.help?1:0,v=>game.help=v==='1');
 function pickCourse(v){game.theme=v;document.body.dataset.course=v;$('courses').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));showBest()}
 $('courses').querySelectorAll('button').forEach(b=>b.onclick=()=>pickCourse(b.dataset.v));
 function showBest(){const b=store.get('best_'+game.theme,null);$('best').textContent=b!=null?`Ton record sur ${THEMES[game.theme].name} : ${b} coups (18 trous)`:''}
