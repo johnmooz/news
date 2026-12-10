@@ -281,6 +281,10 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
 #lobbyList .rm{margin-left:auto;border:none;background:none;font-size:20px;cursor:pointer;color:#a33;line-height:1}
 .tag{font-size:11px;background:#2f6fe0;color:#fff;border-radius:10px;padding:2px 7px;font-weight:normal}
 .tag.grey{background:#777}
+.tag.loc{background:#22a14a}
+.addbox{background:#f5ead9;border-radius:10px;padding:2px 10px 10px;margin:8px 0}
+.addbox .label{margin-top:8px}
+.addbox .addbot{background:#fff}
 .addbot{width:100%;padding:9px;border:2px dashed #c9b49b;border-radius:8px;background:none;color:#5a4030;font-weight:bold;cursor:pointer;font-size:14px;margin-top:2px}
 .wait{text-align:center;color:#7a6250;margin-top:10px;font-size:14px}
 .badge.you{background:#2f6fe0}
@@ -345,7 +349,7 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
       <p><b>SkyJo Action</b> : pouvoir Skyjo élargi — 3 cartes identiques en colonne <i>ou</i> 4 en ligne sont éliminées, mais une seule fois par manche. Les <b>Étoiles</b> valent 0 et servent de joker ; révéler ou piocher une Étoile donne une carte Action gratuite. Une colonne d'Étoiles gardée vaut −10, une ligne −15. À ton tour, tu peux aussi <b>prendre</b> une carte Action (rangée ou pioche Action) ou <b>jouer</b> une carte Action que tu as depuis au moins un tour. Chaque carte Action encore en main en fin de manche vaut +10 points. Plus de carte Action jouable une fois le dernier tour lancé.</p>
       <p>Cartes Action : 🔍 Regard · 🔄 Permutation · 🤝 Échange · ✋ Vol · 🛡️ Bouclier · ⏩ Rejouer · 🃏 Pioche 3 (passe la souris sur une carte pour son effet).</p>
       <p><b>Ordinateur</b> : chaque joueur peut être un humain ou l'ordinateur (tête de robot). L'ordinateur joue tout seul, à son tour.</p>
-      <p><b>En ligne</b> : un joueur choisit « En ligne – créer » et donne le code à 4 caractères aux autres, qui choisissent « En ligne – rejoindre ». Chacun joue sur son appareil (ordinateur, téléphone ou casque VR). Si un joueur se déconnecte, l'ordinateur prend sa place.</p>
+      <p><b>En ligne</b> : un joueur choisit « En ligne – créer » et donne le code à 4 caractères aux autres, qui choisissent « En ligne – rejoindre ». Chacun joue sur son appareil (ordinateur, téléphone ou casque VR). Dans la salle d'attente, on peut ajouter des joueurs qui jouent à tour de rôle sur le même appareil, et l'hôte peut ajouter des ordinateurs. Si un appareil se déconnecte, l'ordinateur prend la place de ses joueurs.</p>
       <p><b>VR</b> : sur un casque (Meta Quest…), le bouton 🥽 VR pendant la partie installe les joueurs autour d'une table ronde. Vise une carte ou un bouton avec la manette et appuie sur la gâchette.</p>
     </details>
     </div>
@@ -356,6 +360,15 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
       <div class="lobby-info" id="lobbyInfo"></div>
       <div class="label">Joueurs</div>
       <ul id="lobbyList"></ul>
+      <div class="addbox hidden" id="addLocalBox">
+        <div class="label">Ajouter un joueur qui joue sur cet appareil</div>
+        <div class="prow">
+          <button class="avbtn" id="locAvBtn" title="Choisir un personnage"></button>
+          <input class="txt" id="locName" maxlength="16" placeholder="Prénom (ou 🎲)">
+          <button class="dice" id="locRoll" title="Prénom au hasard">🎲</button>
+        </div>
+        <button class="addbot" id="addLocal">+ Ajouter ce joueur</button>
+      </div>
       <button class="addbot hidden" id="addBot">+ Ajouter un ordinateur</button>
       <div class="wait" id="lobbyWait"></div>
       <button class="primary" id="lobbyStart">Lancer la partie</button>
@@ -633,7 +646,7 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
     if(!isHost() || !d || typeof d !== 'object') return;
     if(d.t === 'hello'){
       if(S){ refuse(conn, 'La partie a déjà commencé.'); return; }
-      const known = net.lobby.find(p => p.peer === conn.peer);
+      const known = net.lobby.find(p => p.peer === conn.peer && !p.extra);
       if(!known && net.lobby.length >= MAX_PLAYERS){ refuse(conn, `La partie est complète (${MAX_PLAYERS} joueurs maximum).`); return; }
       const name = cleanName(d.name) || randomName();
       const avatar = AVATARS.includes(d.avatar) ? d.avatar : AVATARS[0];
@@ -641,24 +654,43 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
       if(known){ known.name = name; known.avatar = avatar; }
       else net.lobby.push({peer:conn.peer, name, avatar, bot:false});
       broadcastLobby(); showLobby();
+    } else if(d.t === 'addLocal'){
+      if(S || !net.conns.has(conn.peer)) return;
+      addLocalPlayer(conn.peer, d.name, d.avatar);
+    } else if(d.t === 'removeLocal'){
+      if(S) return;
+      const i = d.i|0, p = net.lobby[i];
+      if(p && p.extra && p.peer === conn.peer){ net.lobby.splice(i, 1); broadcastLobby(); showLobby(); }
     } else if(d.t === 'act'){
-      if(!S) return;
-      const seat = S.players.findIndex(p => p.peer === conn.peer);
-      if(seat >= 0) applyAction(seat, d.a);
+      // Un appareil peut avoir plusieurs joueurs : il joue pour celui dont c'est le tour
+      if(!S || S.players[S.current].peer !== conn.peer) return;
+      applyAction(S.current, d.a);
     }
+  }
+  function addLocalPlayer(peer, name, avatar){
+    if(net.lobby.length >= MAX_PLAYERS) return;
+    name = cleanName(name) || randomName();
+    avatar = AVATARS.includes(avatar) ? avatar : AVATARS[Math.floor(Math.random()*AVATARS.length)];
+    // place le joueur juste après les autres joueurs du même appareil
+    let at = -1;
+    net.lobby.forEach((q,i) => { if(q.peer === peer) at = i; });
+    net.lobby.splice(at < 0 ? net.lobby.length : at + 1, 0, {peer, name, avatar, bot:false, extra:true});
+    broadcastLobby(); showLobby();
   }
   function hostOnClose(conn){
     if(!isHost() || !net.conns.has(conn.peer)) return;
     net.conns.delete(conn.peer);
     if(S){
-      // Joueur parti en cours de partie : l'ordinateur prend sa place
-      const pi = S.players.findIndex(q => q.peer === conn.peer);
-      if(pi < 0) return;
-      const p = S.players[pi];
-      p.peer = null; p.bot = true;
-      p.color = BOT_COLORS.find(c => !S.players.some(q => q.color === c)) || BOT_COLORS[0];
-      if(pi === S.current && S.peek && S.peek.shown){ notify(`${p.name} s'est déconnecté : l'ordinateur joue à sa place`); peekDone(); return; }
-      notify(`${p.name} s'est déconnecté : l'ordinateur joue à sa place`);
+      // Appareil parti en cours de partie : l'ordinateur prend la place de ses joueurs
+      const gone = S.players.filter(q => q.peer === conn.peer);
+      if(!gone.length) return;
+      const wasCurrent = S.players[S.current].peer === conn.peer;
+      gone.forEach(p => {
+        p.peer = null; p.bot = true;
+        p.color = BOT_COLORS.find(c => !S.players.some(q => q.color === c)) || BOT_COLORS[0];
+      });
+      notify(`${gone.map(p => p.name).join(', ')} : déconnecté, l'ordinateur joue à sa place`);
+      if(wasCurrent && S.peek && S.peek.shown){ peekDone(); return; }
       update();
     } else {
       net.lobby = net.lobby.filter(p => p.peer !== conn.peer);
@@ -668,7 +700,7 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
   function broadcastLobby(){
     colorBots(net.lobby);
     broadcast({t:'lobby', code:net.code, kind:net.kind, ext:net.ext,
-      players: net.lobby.map(p => ({name:p.name, avatar:p.avatar, bot:p.bot, color:p.color, peer:p.peer}))});
+      players: net.lobby.map(p => ({name:p.name, avatar:p.avatar, bot:p.bot, color:p.color, peer:p.peer, extra:!!p.extra}))});
   }
 
   // ----- Joueur qui rejoint -----
@@ -722,12 +754,16 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
     const ver = net.kind==='action' ? 'SkyJo Action' : (net.ext ? 'SkyJo Classique + extension' : 'SkyJo Classique');
     $('#lobbyInfo').textContent = `${ver} · jusqu'à ${MAX_PLAYERS} joueurs`;
     colorBots(net.lobby);
+    const ownerName = peer => (net.lobby.find(q => q.peer === peer && !q.extra) || {}).name || '?';
     $('#lobbyList').innerHTML = net.lobby.map((p,i) => `<li>${avatarHTML(p)}<span>${esc(p.name)}</span>`
       + (i===0 ? '<span class="tag">hôte</span>' : '')
-      + (p.peer && p.peer===me ? '<span class="tag">toi</span>' : '')
+      + (p.peer && p.peer===me ? `<span class="tag">${p.extra ? 'sur ton appareil' : 'toi'}</span>` : '')
+      + (p.extra && p.peer!==me ? `<span class="tag loc">chez ${esc(ownerName(p.peer))}</span>` : '')
       + (p.bot ? '<span class="tag grey">ordinateur</span>' : '')
-      + (host && p.bot ? `<button class="rm" data-i="${i}" title="Retirer">×</button>` : '') + '</li>').join('');
-    $('#addBot').classList.toggle('hidden', !host || net.lobby.length >= MAX_PLAYERS);
+      + ((host && (p.bot || p.extra)) || (p.extra && p.peer===me) ? `<button class="rm" data-i="${i}" title="Retirer">×</button>` : '') + '</li>').join('');
+    const full = net.lobby.length >= MAX_PLAYERS;
+    $('#addBot').classList.toggle('hidden', !host || full);
+    $('#addLocalBox').classList.toggle('hidden', full || !net.lobby.length);
     $('#lobbyStart').classList.toggle('hidden', !host);
     $('#lobbyStart').disabled = net.lobby.length < 2;
     $('#lobbyWait').textContent = host
@@ -741,9 +777,25 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
     broadcastLobby(); showLobby();
   });
   $('#lobbyList').addEventListener('click', e => {
-    const b = e.target.closest('.rm'); if(!b || !isHost()) return;
-    net.lobby.splice(+b.dataset.i, 1);
+    const b = e.target.closest('.rm'); if(!b) return;
+    const i = +b.dataset.i;
+    if(isGuest()){ netSend({t:'removeLocal', i}); return; }
+    if(!isHost()) return;
+    net.lobby.splice(i, 1);
     broadcastLobby(); showLobby();
+  });
+  // Joueur supplémentaire sur cet appareil (chacun son tour, sur le même écran)
+  let locAvatar = AVATARS[Math.floor(Math.random()*AVATARS.length)];
+  function renderLocAv(){ $('#locAvBtn').innerHTML = avatarHTML({avatar:locAvatar}, 'lg'); }
+  renderLocAv();
+  $('#locAvBtn').addEventListener('click', () => pickAvatar(locAvatar, av => { locAvatar = av; renderLocAv(); }));
+  $('#locRoll').addEventListener('click', () => { $('#locName').value = randomName(); });
+  $('#addLocal').addEventListener('click', () => {
+    const name = cleanName($('#locName').value) || randomName();
+    if(isHost()) addLocalPlayer('HOST', name, locAvatar);
+    else if(isGuest()) netSend({t:'addLocal', name, avatar:locAvatar});
+    $('#locName').value = '';
+    locAvatar = AVATARS[Math.floor(Math.random()*AVATARS.length)]; renderLocAv();
   });
   $('#lobbyStart').addEventListener('click', () => {
     if(!isHost() || net.lobby.length < 2) return;
@@ -1209,7 +1261,7 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
   function act(a){
     if(isGuest()){ netSend({t:'act', a}); return; }
     if(!S) return;
-    if(isHost()){ applyAction(S.players.findIndex(p => p.peer==='HOST'), a); return; }
+    if(isHost()){ if(cur().peer === 'HOST') applyAction(S.current, a); return; }
     if(!cur().bot) applyAction(S.current, a);
   }
 
@@ -1425,8 +1477,14 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
   function actionBackHTML(extra=''){ return `<div class="card actback ${extra}"><span class="aw">ACTION</span></div>`; }
 
   // Siège du joueur devant l'écran : en ligne, le sien ; sur un seul écran, le joueur humain dont c'est le tour
+  const myPeer = () => isHost() ? 'HOST' : net.myId;
   function mySeat(v){
-    if(net.role){ const me = isHost() ? 'HOST' : net.myId; return v.players.findIndex(p => p.peer === me); }
+    if(net.role){
+      const me = myPeer();
+      // plusieurs joueurs sur cet appareil : celui dont c'est le tour, sinon le premier
+      if(v.players[v.current] && v.players[v.current].peer === me) return v.current;
+      return v.players.findIndex(p => p.peer === me);
+    }
     return v.players[v.current].bot ? -1 : v.current;
   }
 
@@ -1511,7 +1569,7 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
       const totalTxt = v.players.length>1 || v.round>1 ? ` · total ${p.total}` : '';
       const badges = (pi===v.finisher ? '<span class="badge">a fini</span>' : '')
         + (isAction && p.powerUsed ? '<span class="badge pw" title="Pouvoir Skyjo déjà utilisé cette manche">⚡</span>' : '')
-        + (net.role && pi===seat ? '<span class="badge you">toi</span>' : '');
+        + (net.role && p.peer && p.peer===myPeer() ? '<span class="badge you">ici</span>' : '');
       b.innerHTML = `<div class="board-head"><span class="name">${avatarHTML(p)}${esc(p.name)}${badges}</span>
         <span class="pts">${p.visible} pts visibles${totalTxt}</span></div>`;
       const g = document.createElement('div'); g.className = 'grid';
@@ -1924,7 +1982,7 @@ table.scores tr.win td{font-weight:bold;color:#22a14a}
 
   // Le joueur qui porte le casque : son siège est face à la table
   function vrMe(v){
-    if(net.role) return Math.max(0, mySeat(v));
+    if(net.role) return Math.max(0, v.players.findIndex(p => p.peer === myPeer()));
     const h = v.players.findIndex(p => !p.bot);
     return h < 0 ? 0 : h;
   }
