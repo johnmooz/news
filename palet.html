@@ -117,7 +117,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
       <div class="row">
         <label>Manches <select id="nMan"><option>1</option><option selected>3</option><option>5</option><option>7</option></select></label>
         <label>Palets par joueur et par manche <select id="nPal"><option>1</option><option selected>2</option><option>3</option></select></label>
-        <label>Les palets se touchent <select id="coll"><option value="1" selected>Oui, ils se poussent</option><option value="0">Non, ils se traversent</option></select></label>
+        <label>Chocs entre palets <select id="coll"><option value="all" selected>Pousser tous les palets</option><option value="own">Pousser seulement les siens</option><option value="none">Ne pousser aucun palet</option></select></label>
       </div>
     </div>
     </div>
@@ -556,7 +556,7 @@ function renderRemotes(){
   const r=Object.values(net.remotes);
   $('remoteList').innerHTML=r.length?r.map(p=>`<span class="chip"><span class="dot" style="background:${p.color}"></span>${esc(p.name)} · en ligne</span>`).join(''):'<span class="st" style="margin:0">Personne pour l’instant.</span>';
 }
-function lobbyState(){const l=uniqColors([...cfgPlayers.map(p=>({name:p.name,color:p.color,ai:p.ai?1:0})),...Object.values(net.remotes).map(p=>({name:p.name,color:p.color,ai:0}))]);return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,coll:$('coll').value==='1'?1:0,lob:l.map(p=>[p.name,p.color,p.ai])}}
+function lobbyState(){const l=uniqColors([...cfgPlayers.map(p=>({name:p.name,color:p.color,ai:p.ai?1:0})),...Object.values(net.remotes).map(p=>({name:p.name,color:p.color,ai:0}))]);return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,coll:$('coll').value,lob:l.map(p=>[p.name,p.color,p.ai])}}
 function netLobbyPush(){if(net.role==='host'&&net.t&&phase==='menu')net.t.send(lobbyState());if(net.role==='guest')guestPush(true)}
 async function joinGame(){
   const code=$('codeIn').value.trim().toUpperCase();if(code.length<4){$('joinSt').textContent='Le code fait 5 caractères.';return}
@@ -578,7 +578,7 @@ function guestOnMsg(peer,d){
   if(!d||d.r!=='h')return;net.hostPeer=peer;net.lastHost=d;
   if(d.ph==='lobby'){
     if(phase!=='menu')toMenu(true);
-    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, palets ${d.coll?'qui se touchent':'qui se traversent'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
+    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, chocs : ${d.coll==='own'?'on ne pousse que ses palets':d.coll==='none'?'aucun palet poussé':'tous les palets se poussent'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
     $('lobbyList').innerHTML=(d.lob||[]).map(p=>`<span class="chip"><span class="dot" style="background:${COLORS.includes(p[1])?p[1]:'#fff'}"></span>${esc(String(p[0]).slice(0,18))}${p[2]?' · ordi':''}</span>`).join('');
     return;
   }
@@ -598,7 +598,7 @@ function startGame(){
   const pl=cfgPlayers.map((p,i)=>({...p,id:'h'+i,remote:null}));
   if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
   uniqColors(pl);
-  game={coll:$('coll').value==='1',players:pl.map(p=>({...p,T:TYPES[p.type],total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
+  game={coll:$('coll').value,players:pl.map(p=>({...p,T:TYPES[p.type],total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
   showGameUI();initAudio();nextManche();
 }
 function showGameUI(){$('menu').classList.add('hide');$('hud').classList.remove('hide');$('over').classList.add('hide');$('sum').classList.add('hide')}
@@ -778,7 +778,7 @@ $('newCode').onclick=startHosting;
 $('copyCode').onclick=()=>{try{navigator.clipboard.writeText(net.code).then(()=>$('copyCode').textContent='Copié !',()=>{})}catch(e){}};
 $('joinBtn').onclick=joinGame;
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')joinGame()});
-if(store.coll)$('coll').value=store.coll;
+if(['all','own','none'].includes(store.coll))$('coll').value=store.coll;else if(store.coll==='0')$('coll').value='none';
 setMode('local');renderLevels();
 
 /* ---------- VR ---------- */
@@ -847,7 +847,7 @@ renderer.setAnimationLoop(()=>{
   if(!guest){acc+=dt;
     while(acc>=DT){acc-=DT;
       pucks.forEach(p=>step(p,DT));
-      if(game&&game.coll)for(let i=0;i<pucks.length;i++)for(let j=i+1;j<pucks.length;j++){const a=pucks[i],b=pucks[j];if((a.state==='move'||a.state==='rest')&&(b.state==='move'||b.state==='rest')&&(a.state==='move'||b.state==='move'))collide(a,b)}
+      if(game&&game.coll!=='none')for(let i=0;i<pucks.length;i++)for(let j=i+1;j<pucks.length;j++){const a=pucks[i],b=pucks[j];if((game.coll==='all'||a.player===b.player)&&(a.state==='move'||a.state==='rest')&&(b.state==='move'||b.state==='rest')&&(a.state==='move'||b.state==='move'))collide(a,b)}
     }
   }
   const kk=Math.min(1,dt*14);
