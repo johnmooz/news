@@ -190,6 +190,36 @@
   .tab.ai::before{content:"🤖 "}
   .thinking{display:inline-block;animation:blink 1s infinite}
   @keyframes blink{50%{opacity:.35}}
+
+  /* Onglets de l'écran de départ, noms au hasard */
+  .stabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+  .stabs button{font-family:inherit;font-size:15px;border:2px solid #c9d7bd;background:#fff;color:#4d7a2e;border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:500}
+  .stabs button.on{background:#4d7a2e;color:#fff;border-color:#4d7a2e}
+  .prow{grid-template-columns:34px 1fr 44px auto}
+  @media(max-width:520px){.prow{grid-template-columns:34px 1fr 44px}.seg{grid-column:2 / 4}}
+  .dicebtn{font-size:20px;width:44px;height:42px;border:2px solid #d5dccd;border-radius:10px;background:#fff;cursor:pointer}
+  .dicebtn:hover{background:#fffbe0}
+  .namerow{display:grid;grid-template-columns:1fr 44px;gap:8px}
+  .namerow input,.setup .codein{font-family:inherit;font-size:16px;width:100%;padding:9px 12px;border:2px solid #d5dccd;border-radius:10px}
+  .setup .codein{text-transform:uppercase;letter-spacing:6px;font-size:24px;font-weight:600;text-align:center}
+  .info{background:#f1f5ec;border-radius:12px;padding:10px 14px;font-size:14px;color:#4b5a40;margin-top:14px;line-height:1.4}
+  /* Réseau */
+  .netcode{font-size:52px;font-weight:700;letter-spacing:10px;color:#4d7a2e;text-align:center;margin:6px 0}
+  .lobby ul{list-style:none;padding:0;margin:8px 0 14px}
+  .lobby li{padding:8px 12px;border-radius:10px;background:#f1f5ec;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .lobby li button{font-family:inherit;border:none;background:#fff;border-radius:8px;padding:4px 9px;cursor:pointer;color:#c0392b}
+  .notice{background:#fff4d6;border:2px solid #f3b600;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:15px}
+  .actionbar .notice{grid-column:1 / -1;margin:0;font-size:13px;padding:6px 10px}
+  .tab.gone{opacity:.45;text-decoration:line-through}
+  /* Table 3D / VR */
+  #stage3d{position:relative;height:calc(100vh - 200px);min-height:360px;border-radius:16px;overflow:hidden;background:#182030;touch-action:none}
+  #stage3d[hidden]{display:none}
+  #stage3d canvas{display:block;width:100%;height:100%}
+  .vrbar{position:absolute;left:0;right:0;bottom:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
+  .vrbar .btn{pointer-events:auto}
+  .stagemsg{position:absolute;bottom:64px;left:50%;transform:translateX(-50%);max-width:90%;background:rgba(0,0,0,.55);color:#e8eef7;font-size:13px;text-align:center;pointer-events:none;border-radius:10px;padding:6px 12px;transition:opacity .6s}
+  .stagemsg.fade{opacity:0}
+  @media(max-width:700px){#stage3d{height:calc(100vh - 230px);border-radius:12px}}
 </style>
 </head>
 <body>
@@ -200,7 +230,15 @@
     <button class="btn light" id="newBtn">Nouvelle partie</button>
   </div>
 </header>
-<main id="app"></main>
+<main>
+  <div id="app"></div>
+  <div id="stage3d" hidden>
+    <div class="stagemsg" id="stageMsg">Glisse pour regarder autour de la table · clique sur une ligne en pointillés pour inscrire</div>
+    <div class="vrbar">
+      <button class="btn" id="enterVR" hidden>🥽 Entrer en VR</button>
+    </div>
+  </div>
+</main>
 
 <script>
 const COLORS = [
@@ -226,21 +264,42 @@ const MAX_SUM = 6 + DICE_FACES.reduce((a,d)=>a+Math.max(...d.map(x=>x.v)),0); //
 const MAX_PLAYERS = 5;
 let AI_DELAY = 1000;   // temps de réflexion de l'ordinateur (ms)
 
+
 let S = null;            // partie en cours
 let screen = 'setup';    // 'setup' | 'game'
+let setupTab = 'local';  // 'local' | 'host' | 'join'
 let setupPlayers = null; // [{name, ai}] sur l'écran de départ
+let netNameDraft = null, netCodeDraft = '';
 let editRow = null;      // feuille de score : ligne en cours de saisie
 let sheetErr = '';
 let lastRaw = '';
 let aiTimer = null, rolling = false;
+let view3D = false;
 const cleanText = x => String(x ?? '').replace(/[<>&"]/g, '').slice(0, 160);
 const cleanName = (x, i) => cleanText(x).trim().slice(0, 20) || `Joueur ${i+1}`;
 const $ = s => document.querySelector(s);
 const app = $('#app');
+function stored(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function store(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 
-function save(){ try{ localStorage.setItem('qwantum', JSON.stringify(S)); }catch(e){} }
-function load(){ try{ return JSON.parse(localStorage.getItem('qwantum')); }catch(e){ return null; } }
+function save(){
+  if (isNet()){ if (NET && NET.role === 'host') broadcast(); return; }
+  store('qwantum', JSON.stringify(S));
+}
+function load(){ try{ return JSON.parse(stored('qwantum')); }catch(e){ return null; } }
 const emptyRows = () => [0,1,2,3].map(()=>Array(6).fill(null));
+
+/* Noms au hasard */
+const FUN_NAMES = ['Capitaine Dé','Lucky Luc','Mme Chance','Dédé le Dé','Super Six','La Comète','Max Atout','Hugo Hasard',
+  'Rita Risque','Gaston Gagnant','Lili Lancer','Paco Pépite','Nina Ninja','Bob Bonus','Fifi Fortune','Jojo Jackpot',
+  'Titi Triple','Momo Malin','Zoé Zigzag','Toto Turbo','Léon Lancer','Kiki Koala','Sam Sapristi','Bella Bingo',
+  'Oscar Osé','Mimi Magie','Rémi Rebond','Vivi Veinarde','Gégé Génie','Lulu Lune'];
+function randomName(exclude){
+  const ex = (exclude||[]).map(String);
+  const pool = FUN_NAMES.filter(n=>!ex.includes(n));
+  const list = pool.length ? pool : FUN_NAMES;
+  return list[Math.floor(Math.random()*list.length)];
+}
 
 /* =================== Sons (synthétisés, aucun fichier) =================== */
 const Sound = (() => {
@@ -299,12 +358,13 @@ const Sound = (() => {
 })();
 function completedColumns(p){ let n = 0; for (let j=0;j<6;j++) if (columnValue(p,j)!==null) n++; return n; }
 
+
 /* =================== Écran de départ =================== */
 function defaultName(i, ai){ return ai ? `Ordi ${i+1}` : `Joueur ${i+1}`; }
 const isDefaultName = (n, i) => n === defaultName(i, true) || n === defaultName(i, false);
 function loadSetup(){
   try{
-    const s = JSON.parse(localStorage.getItem('qwantum-setup'));
+    const s = JSON.parse(stored('qwantum-setup'));
     if (Array.isArray(s) && s.length >= 1 && s.length <= MAX_PLAYERS)
       return s.map((p,i)=>({name:cleanName(p.name, i), ai:!!p.ai}));
   }catch(e){}
@@ -312,12 +372,12 @@ function loadSetup(){
 }
 function renderSetup(){
   if (!setupPlayers) setupPlayers = loadSetup();
-  const n = setupPlayers.length;
-  const canResume = S && !S.over;
-  app.innerHTML = `
-  <div class="setup wide">
-    <h2>Nouvelle partie</h2>
-    ${canResume ? `<div class="resume"><button class="btn light" id="resume">▶ Reprendre la partie en cours</button></div>` : ''}
+  const canResume = S && !S.over && (!isNet() || NET);
+  const tabs = [['local','🏠 Sur cet appareil'], ['host','📡 Créer en réseau'], ['join','🔗 Rejoindre']];
+  let body = '';
+  if (setupTab === 'local'){
+    const n = setupPlayers.length;
+    body = `
     <label>Nombre de joueurs</label>
     <div class="count">${[1,2,3,4,5].map(k=>`<button data-count="${k}" class="${k===n?'on':''}">${k}</button>`).join('')}</div>
     <label>Joueurs</label>
@@ -325,48 +385,296 @@ function renderSetup(){
       <div class="prow">
         <span class="pnum">${i+1}</span>
         <input data-name="${i}" value="${cleanText(p.name)}" maxlength="20" aria-label="Nom du joueur ${i+1}">
+        <button class="dicebtn" data-rand="${i}" title="Nom au hasard">🎲</button>
         <div class="seg" role="group" aria-label="Type du joueur ${i+1}">
           <button data-type="${i}" data-ai="0" class="${p.ai?'':'on'}">🧑 Humain</button>
           <button data-type="${i}" data-ai="1" class="${p.ai?'on':''}">🤖 Ordinateur</button>
         </div>
       </div>`).join('')}
     <div style="margin-top:18px"><button class="btn" id="start">🎲 Commencer la partie</button></div>
-    <div class="alt">Tu joues avec de vrais dés ? Ouvre plutôt la <button class="linkbtn" id="sheetStart">📝 feuille de score</button> : tu notes les chiffres et elle vérifie les règles (sans joueur ordinateur).</div>
+    <div class="alt">Tu joues avec de vrais dés ? Ouvre plutôt la <button class="linkbtn" id="sheetStart">📝 feuille de score</button> : tu notes les chiffres et elle vérifie les règles (sans joueur ordinateur).</div>`;
+  } else {
+    if (netNameDraft === null) netNameDraft = cleanName(stored('qwantum-name') || randomName(), 0);
+    body = `
+    ${netNotice ? `<div class="notice">${netNotice}</div>` : ''}
+    <label>Ton nom</label>
+    <div class="namerow"><input id="netName" maxlength="20" value="${cleanText(netNameDraft)}"><button class="dicebtn" id="randName" title="Nom au hasard">🎲</button></div>
+    ${setupTab === 'join' ? `<label>Code de la partie</label><input class="codein" id="netCode" maxlength="6" autocomplete="off" placeholder="ex. 7KQ2M" value="${cleanText(netCodeDraft)}">` : ''}
+    <div style="margin-top:18px"><button class="btn" id="netGo">${setupTab === 'host' ? '📡 Créer la partie' : '🔗 Rejoindre la partie'}</button></div>
+    <div class="info">${setupTab === 'host'
+      ? 'Gratuit et sans compte : la page crée un code à donner aux autres joueurs. Chacun joue sur son appareil (ordinateur, téléphone ou casque VR). Tu pourras aussi ajouter des joueurs ordinateur. Il faut une connexion Internet.'
+      : 'Tape le code donné par la personne qui a créé la partie. Gratuit et sans compte ; il faut une connexion Internet.'}</div>`;
+  }
+  app.innerHTML = `
+  <div class="setup wide">
+    <h2>Nouvelle partie</h2>
+    ${canResume ? `<div class="resume"><button class="btn light" id="resume">▶ Reprendre la partie en cours</button></div>` : ''}
+    <div class="stabs">${tabs.map(([k,l])=>`<button data-tab="${k}" class="${setupTab===k?'on':''}">${l}</button>`).join('')}</div>
+    ${body}
   </div>`;
+
   const r = $('#resume'); if (r) r.onclick = ()=>{ Sound.unlock(); screen = 'game'; render(); };
-  document.querySelectorAll('[data-name]').forEach(inp=>inp.oninput = ()=>{ setupPlayers[+inp.dataset.name].name = inp.value; });
-  document.querySelectorAll('[data-count]').forEach(b=>b.onclick = ()=>{
-    const k = +b.dataset.count;
-    while (setupPlayers.length < k){ const i = setupPlayers.length; setupPlayers.push({name:defaultName(i, i>0), ai:i>0}); }
-    setupPlayers.length = k;
-    Sound.unlock(); Sound.click(); render();
-  });
-  document.querySelectorAll('[data-type]').forEach(b=>b.onclick = ()=>{
-    const i = +b.dataset.type, ai = b.dataset.ai === '1', p = setupPlayers[i];
-    if (isDefaultName(p.name.trim(), i) || !p.name.trim()) p.name = defaultName(i, ai);
-    p.ai = ai; Sound.unlock(); Sound.click(); render();
-  });
-  const players = () => setupPlayers.map((p,i)=>({name:cleanName(p.name, i), ai:p.ai}));
-  const remember = list => { try{ localStorage.setItem('qwantum-setup', JSON.stringify(list)); }catch(e){} };
-  $('#start').onclick = ()=>{
-    Sound.unlock();
-    const list = players(); remember(list);
-    newGame('auto', list); screen = 'game'; save(); Sound.turn(); render();
-  };
-  $('#sheetStart').onclick = ()=>{
-    Sound.unlock();
-    const list = players().map(p=>({name:p.name, ai:false}));
-    newGame('sheet', list); screen = 'game'; save(); Sound.click(); render();
-  };
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick = ()=>{ setupTab = b.dataset.tab; netNotice = ''; Sound.unlock(); Sound.click(); render(); });
+  if (setupTab === 'local'){
+    document.querySelectorAll('[data-name]').forEach(inp=>inp.oninput = ()=>{ setupPlayers[+inp.dataset.name].name = inp.value; });
+    document.querySelectorAll('[data-rand]').forEach(b=>b.onclick = ()=>{
+      const i = +b.dataset.rand;
+      setupPlayers[i].name = randomName(setupPlayers.map(p=>p.name));
+      Sound.unlock(); Sound.click(); render();
+    });
+    document.querySelectorAll('[data-count]').forEach(b=>b.onclick = ()=>{
+      const k = +b.dataset.count;
+      while (setupPlayers.length < k){ const i = setupPlayers.length; setupPlayers.push({name:defaultName(i, i>0), ai:i>0}); }
+      setupPlayers.length = k;
+      Sound.unlock(); Sound.click(); render();
+    });
+    document.querySelectorAll('[data-type]').forEach(b=>b.onclick = ()=>{
+      const i = +b.dataset.type, ai = b.dataset.ai === '1', p = setupPlayers[i];
+      if (isDefaultName(p.name.trim(), i) || !p.name.trim()) p.name = defaultName(i, ai);
+      p.ai = ai; Sound.unlock(); Sound.click(); render();
+    });
+    const players = () => setupPlayers.map((p,i)=>({name:cleanName(p.name, i), ai:p.ai}));
+    $('#start').onclick = ()=>{
+      Sound.unlock(); leaveNet();
+      const list = players(); store('qwantum-setup', JSON.stringify(list));
+      newGame('auto', list); screen = 'game'; save(); Sound.turn(); render();
+    };
+    $('#sheetStart').onclick = ()=>{
+      Sound.unlock(); leaveNet();
+      newGame('sheet', players().map(p=>({name:p.name, ai:false}))); screen = 'game'; save(); Sound.click(); render();
+    };
+  } else {
+    const ni = $('#netName'); ni.oninput = ()=>{ netNameDraft = ni.value; };
+    $('#randName').onclick = ()=>{ netNameDraft = randomName([netNameDraft]); Sound.unlock(); Sound.click(); render(); };
+    const ci = $('#netCode'); if (ci) ci.oninput = ()=>{ netCodeDraft = ci.value.toUpperCase().replace(/[^A-Z0-9]/g,''); };
+    $('#netGo').onclick = ()=>{
+      Sound.unlock();
+      const name = cleanName(netNameDraft, 0); store('qwantum-name', name);
+      if (setupTab === 'host'){ $('#netGo').disabled = true; hostGame(name); return; }
+      const code = (netCodeDraft||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+      if (code.length < 4){ netNotice = 'Tape le code donné par la personne qui a créé la partie.'; Sound.error(); render(); return; }
+      $('#netGo').disabled = true; joinGame(code, name);
+    };
+  }
 }
-function newGame(mode, players){
+function newGame(mode, players, extra){
   clearTimeout(aiTimer); aiTimer = null; rolling = false;
-  S = { mode,
+  S = Object.assign({ mode,
         players: players.map(p=>({name:p.name, ai:!!p.ai, rows:emptyRows(), pen:0})),
         cur:0, view:0, dice:null, phase:'roll', usedColor:null, wrote:[], done:[], history:[],
-        over:false, dismissed:false, msg:'', rollN:0 };
+        over:false, dismissed:false, msg:'', rollN:0 }, extra||{});
   editRow = null; sheetErr = '';
-  if (mode === 'auto') S.view = firstHumanView();
+}
+
+/* =================== Jeu en réseau (gratuit, par code, via PeerJS) =================== */
+// PeerJS met les appareils en relation grâce à un service public gratuit (sans compte),
+// puis les données passent directement d'un appareil à l'autre (WebRTC).
+const PEER_PREFIX = 'qwantum-jmooz-';
+const PEERJS_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+let NET = null;          // {role:'host'|'guest', code, peer, conns(Map), conn, myId, name}
+let netNotice = '';
+let peerLibP = null;
+const isNet = () => !!(S && S.mode === 'net');
+
+function loadPeerJS(){
+  if (window.Peer) return Promise.resolve();
+  if (!peerLibP) peerLibP = new Promise((res, rej)=>{
+    const s = document.createElement('script');
+    s.src = PEERJS_URL; s.onload = res;
+    s.onerror = ()=>{ peerLibP = null; rej(new Error('load')); };
+    document.head.appendChild(s);
+  });
+  return peerLibP;
+}
+function genCode(){
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return Array.from({length:5},()=>A[Math.floor(Math.random()*A.length)]).join('');
+}
+function netErrorText(err){
+  const t = err && err.type;
+  if (t === 'peer-unavailable') return 'Aucune partie trouvée avec ce code. Vérifie le code avec la personne qui a créé la partie.';
+  if (t === 'browser-incompatible') return 'Ce navigateur ne permet pas le jeu en réseau.';
+  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed')
+    return 'Le service de connexion ne répond pas. Vérifie la connexion Internet et réessaie.';
+  return 'Erreur réseau' + (t ? ` (${cleanText(t)})` : '') + '. Réessaie.';
+}
+async function netReady(){
+  try{ await loadPeerJS(); }
+  catch(e){ netNotice = 'Impossible de charger le module réseau. Vérifie la connexion Internet.'; render(); return false; }
+  if (!window.RTCPeerConnection){
+    netNotice = 'Le jeu en réseau ne marche pas dans cette page intégrée. Ouvre le fichier qwantum.html directement dans ton navigateur (ou depuis ton site).';
+    render(); return false;
+  }
+  return true;
+}
+function myIndex(){
+  if (!isNet() || !NET) return -1;
+  if (NET.role === 'host') return 0;
+  return NET.myId ? S.players.findIndex(p=>p.peer===NET.myId) : -1;
+}
+function leaveNet(){
+  if (NET){
+    clearTimeout(NET.timer);
+    try{ if (NET.conn) NET.conn.close(); }catch(e){}
+    try{ if (NET.peer) NET.peer.destroy(); }catch(e){}
+  }
+  NET = null;
+  if (isNet()) S = null;
+}
+
+/* ----- Hôte : garde la partie et l'envoie à tout le monde ----- */
+function hostGame(name){
+  netNotice = ''; leaveNet();
+  netReady().then(ok=>{
+    if (!ok) return;
+    const tryOpen = attempt => {
+      const code = genCode();
+      const peer = new Peer(PEER_PREFIX + code, {debug:0});
+      NET = {role:'host', code, peer, conns:new Map(), myId:'host'};
+      peer.on('open', ()=>{
+        if (!NET || NET.peer !== peer) return;
+        newGame('net', [{name, ai:false}], {code, phase:'lobby'});
+        S.players[0].peer = 'host';
+        screen = 'game'; Sound.turn(); save(); render();
+      });
+      peer.on('connection', conn => hostAccept(conn));
+      peer.on('disconnected', ()=>{ try{ if (NET && NET.peer === peer) peer.reconnect(); }catch(e){} });
+      peer.on('error', err => {
+        if (!NET || NET.peer !== peer) return;
+        if (err && err.type === 'unavailable-id' && attempt < 4){ try{ peer.destroy(); }catch(e){} tryOpen(attempt+1); return; }
+        if (!S){ netNotice = netErrorText(err); NET = null; try{ peer.destroy(); }catch(e){} render(); }
+      });
+    };
+    tryOpen(0);
+  });
+}
+function hostAccept(conn){
+  conn.on('open', ()=>{ if (NET) NET.conns.set(conn.peer, conn); });
+  conn.on('data', msg => hostMsg(conn, msg));
+  conn.on('close', ()=> hostDrop(conn.peer));
+  conn.on('error', ()=> hostDrop(conn.peer));
+}
+function sendTo(conn, msg){ try{ if (conn && conn.open) conn.send(msg); }catch(e){} }
+function hostMsg(conn, msg){
+  if (!isNet() || !NET || NET.role !== 'host' || !msg || typeof msg !== 'object') return;
+  NET.conns.set(conn.peer, conn);
+  if (msg.t === 'hello'){
+    const name = cleanName(msg.name, S.players.length);
+    let i = S.players.findIndex(p=>p.peer===conn.peer);
+    if (i === -1){
+      if (S.phase === 'lobby'){
+        if (S.players.length < MAX_PLAYERS){ S.players.push({name, ai:false, peer:conn.peer, rows:emptyRows(), pen:0}); Sound.click(); }
+        else sendTo(conn, {t:'notice', text:'La partie est complète (5 joueurs maximum) : tu la regardes sans jouer.'});
+      } else {
+        const g = S.players.findIndex(p=>p.gone && !p.ai && p.name===name);
+        if (g >= 0){ S.players[g].peer = conn.peer; S.players[g].gone = false; S.msg = `${name} est de retour.`; }
+        else sendTo(conn, {t:'notice', text:'La partie a déjà commencé : tu la regardes sans jouer.'});
+      }
+    }
+    save(); render();
+  } else if (msg.t === 'act'){
+    const i = S.players.findIndex(p=>p.peer===conn.peer);
+    if (i > 0 && !S.players[i].gone) applyAction(i, msg.a);
+  }
+}
+function hostDrop(peerId){
+  if (!isNet() || !NET || NET.role !== 'host') return;
+  NET.conns.delete(peerId);
+  const i = S.players.findIndex(p=>p.peer===peerId);
+  if (i <= 0 || S.players[i].gone) return;
+  if (S.phase === 'lobby') S.players.splice(i, 1);
+  else { S.players[i].gone = true; S.msg = `${S.players[i].name} a quitté la partie.`; handleGone(); }
+  save(); render();
+}
+function packState(){
+  return { code:S.code, mode:'net',
+    players:S.players.map(p=>({name:p.name, ai:!!p.ai, peer:p.peer, rows:p.rows, pen:p.pen, gone:!!p.gone})),
+    cur:S.cur, dice:S.dice, phase:S.phase, usedColor:S.usedColor, wrote:S.wrote, done:S.done,
+    over:S.over, msg:S.msg, rollN:S.rollN };
+}
+function broadcast(){
+  if (!NET || !NET.conns) return;
+  const msg = {t:'state', st:packState()};
+  NET.conns.forEach(c=>sendTo(c, msg));
+}
+function handleGone(){
+  if (S.phase === 'lobby' || S.over) return;
+  if (S.players[S.cur].gone && (S.phase === 'roll' || S.phase === 'active')) advanceTurn();
+  else checkAutoEnd();
+}
+
+/* ----- Invité : reçoit la partie de l'hôte et lui envoie ses actions ----- */
+function joinGame(code, name){
+  netNotice = ''; leaveNet(); S = null;
+  netReady().then(ok=>{
+    if (!ok) return;
+    const peer = new Peer({debug:0});
+    NET = {role:'guest', code, peer, conn:null, myId:null, name};
+    screen = 'game'; render();
+    NET.timer = setTimeout(()=>{ if (NET && NET.role==='guest' && !S){ netNotice = `Pas de réponse de la partie ${code}. Vérifie le code et que la personne qui l’a créée a toujours la page ouverte.`; render(); } }, 15000);
+    peer.on('open', id => {
+      if (!NET || NET.peer !== peer) return;
+      NET.myId = id;
+      const conn = peer.connect(PEER_PREFIX + code, {reliable:true, serialization:'json'});
+      NET.conn = conn;
+      conn.on('open', ()=> sendTo(conn, {t:'hello', name}));
+      conn.on('data', msg => guestMsg(msg));
+      conn.on('close', ()=>{ if (NET && NET.conn === conn){ netNotice = 'La connexion avec la personne qui a créé la partie est coupée : la partie ne peut pas continuer.'; Sound.error(); render(); } });
+    });
+    peer.on('error', err => {
+      if (!NET || NET.peer !== peer) return;
+      netNotice = netErrorText(err);
+      if (!S){ screen = 'setup'; setupTab = 'join'; }
+      render();
+    });
+  });
+}
+const int = (x, lo, hi, d) => Number.isInteger(x) && x >= lo && x <= hi ? x : d;
+function sanitize(st){
+  const players = (Array.isArray(st.players) ? st.players : []).slice(0, MAX_PLAYERS).map((p,i)=>({
+    name: cleanName(p && p.name, i), ai: !!(p && p.ai), peer: String(p && p.peer || '').slice(0, 80), gone: !!(p && p.gone),
+    pen: int(p && p.pen, 0, 5, 0),
+    rows: [0,1,2,3].map(r=>[0,1,2,3,4,5].map(k=>{ const v = p && p.rows && p.rows[r] && p.rows[r][k]; return Number.isInteger(v) ? v : null; }))
+  }));
+  const d = st.dice;
+  const dice = d && typeof d === 'object' ? {
+    white: int(d.white, 1, 6, 1),
+    colored: [0,1,2,3,4,5].map(i=>{ const c = d.colored && d.colored[i]; return face(i, int(c && c.f, 0, 5, 0)); })
+  } : null;
+  const ints = a => Array.isArray(a) ? a.filter(x=>Number.isInteger(x)).slice(0, 10) : [];
+  return { mode:'net', code: cleanText(st.code).slice(0, 8), players,
+    cur: int(st.cur, 0, Math.max(0, players.length-1), 0), dice,
+    phase: ['lobby','roll','active','others'].includes(st.phase) ? st.phase : 'lobby',
+    usedColor: int(st.usedColor, 0, 3, null), wrote: ints(st.wrote), done: ints(st.done),
+    over: !!st.over, msg: cleanText(st.msg), rollN: int(st.rollN, 0, 1e9, 0), history: [], view: 0, dismissed:false };
+}
+function guestMsg(msg){
+  if (!NET || NET.role !== 'guest' || !msg || typeof msg !== 'object') return;
+  if (msg.t === 'notice'){ netNotice = cleanText(msg.text); render(); return; }
+  if (msg.t !== 'state' || !msg.st || typeof msg.st !== 'object') return;
+  clearTimeout(NET.timer);
+  const prev = S;
+  S = sanitize(msg.st);
+  const me = myIndex();
+  if (prev && prev.cur === S.cur && prev.phase === S.phase && prev.view < S.players.length) S.view = prev.view;
+  else S.view = me >= 0 ? me : S.cur;
+  S.dismissed = !!(prev && prev.over && S.over && prev.dismissed);
+  if (me >= 0 && /déjà commencé|complète/.test(netNotice)) netNotice = '';
+  guestSounds(prev, S);
+  if (screen === 'game') render();
+}
+function guestSounds(a, b){
+  if (!a || a.phase === 'lobby' && b.phase === 'lobby'){ if (a && b.players.length > a.players.length) Sound.click(); return; }
+  const filled = s => s.players.reduce((n,p)=>n + p.rows.flat().filter(v=>v!==null).length, 0);
+  const cols = s => s.players.reduce((n,p)=>n + completedColumns(p), 0);
+  const pens = s => s.players.reduce((n,p)=>n + p.pen, 0);
+  if (b.rollN > a.rollN) Sound.roll();
+  if (filled(b) > filled(a)) Sound.write();
+  if (cols(b) > cols(a)) Sound.column();
+  if (pens(b) > pens(a)) Sound.penalty();
+  else if (b.done.length > a.done.length) Sound.pass();
+  if (b.over && !a.over) Sound.end();
+  else if (b.cur !== a.cur) Sound.turn();
 }
 
 /* ---------- Calculs communs ---------- */
@@ -395,7 +703,8 @@ function isFinished(){
   return S.players.some(q => q.pen>=5 || [0,1,2,3,4,5].every(j=>columnValue(q,j)!==null));
 }
 
-/* =================== Partie avec dés automatiques =================== */
+
+/* =================== Partie avec dés (sur cet appareil ou en réseau) =================== */
 function colorSum(c){
   if (!S.dice) return null;
   const ds = S.dice.colored.filter(d=>d.c===c);
@@ -403,9 +712,9 @@ function colorSum(c){
   return { total: S.dice.white + ds.reduce((a,d)=>a+d.v,0), parts:[S.dice.white, ...ds.map(d=>d.v)] };
 }
 function candidate(pi, r){
-  if (!S.dice || S.over || pi < 0) return null;
+  if (!S.dice || S.over || pi < 0 || pi >= S.players.length) return null;
   if (pi === S.cur){ if (S.phase !== 'active') return null; }
-  else if (S.phase !== 'others' || S.wrote.includes(pi) || S.done.includes(pi) || r === S.usedColor) return null;
+  else if (S.phase !== 'others' || S.wrote.includes(pi) || S.done.includes(pi) || r === S.usedColor || S.players[pi].gone) return null;
   const p = S.players[pi];
   const sum = colorSum(r); if (!sum) return null;
   const row = p.rows[r];
@@ -414,31 +723,34 @@ function candidate(pi, r){
   return {k, s:sum.total};
 }
 function othersPending(){
-  return S.players.map((p,i)=>i).filter(i=>i!==S.cur && !S.wrote.includes(i) && !S.done.includes(i));
+  return S.players.map((p,i)=>i).filter(i=>i!==S.cur && !S.players[i].gone && !S.wrote.includes(i) && !S.done.includes(i));
 }
-function firstHumanView(){
-  if (!S.players[S.cur].ai) return S.cur;
-  return S.cur;   // on regarde jouer l'ordinateur
+// Ce téléphone / ordinateur / casque peut-il jouer pour le joueur i ?
+function controllable(i){
+  if (!S || i < 0 || i >= S.players.length) return false;
+  const p = S.players[i];
+  if (p.ai || p.gone) return false;
+  return isNet() ? i === myIndex() : true;
 }
 function randomDice(){
   return { white: 1+Math.floor(Math.random()*6),
     colored: Array.from({length:6},(_,d)=>face(d, Math.floor(Math.random()*6))) };
 }
+function startTurnWith(dice){
+  S.dice = dice; S.phase = 'active'; S.usedColor = null; S.wrote = []; S.done = []; S.msg = '';
+  S.rollN = (S.rollN||0) + 1;
+  if (!isNet()) S.view = S.cur;
+}
 function roll(){
   if (S.phase !== 'roll' || S.over || rolling) return;
-  rolling = true; clearTimeout(aiTimer);
   Sound.roll();
   const final = randomDice();
+  if (isNet() || view3D){ startTurnWith(final); save(); render(); return; }   // l'animation se joue chez chacun / sur la table 3D
+  rolling = true; clearTimeout(aiTimer);
   let t = 0;
   const tick = setInterval(()=>{
     S.dice = randomDice(); renderDice(true);
-    if (++t > 7){
-      clearInterval(tick); rolling = false;
-      S.dice = final; S.phase = 'active'; S.usedColor = null; S.wrote = []; S.done = []; S.msg = '';
-      S.rollN = (S.rollN||0) + 1;
-      S.view = S.cur;
-      save(); render();
-    }
+    if (++t > 7){ clearInterval(tick); rolling = false; startTurnWith(final); save(); render(); }
   }, 70);
 }
 function write(pi, r){
@@ -467,22 +779,60 @@ function passOther(i){
   save(); render(); checkAutoEnd();
 }
 function goOthers(){
-  if (S.players.length === 1){ endTurn(); return; }
+  if (S.players.length === 1 || !othersPending().length){ endTurn(); return; }
   S.phase = 'others';
-  const human = othersPending().find(i=>!S.players[i].ai);
-  if (human !== undefined) S.view = human;
+  if (!isNet()){ const h = othersPending().find(i=>!S.players[i].ai); if (h !== undefined) S.view = h; }
   save(); render();
 }
 function checkAutoEnd(){
-  if (S.phase === 'others' && !othersPending().length) setTimeout(()=>{ if (S && S.phase==='others' && !othersPending().length) endTurn(); }, 450);
+  if (S.phase === 'others' && !othersPending().length)
+    setTimeout(()=>{ if (S && S.phase==='others' && !othersPending().length) endTurn(); }, 450);
 }
 function endTurn(){
   if (!S.dice || S.over) return;
+  advanceTurn();
+}
+function advanceTurn(){
   if (isFinished()){ S.over = true; S.dismissed = false; save(); render(); Sound.end(); return; }
-  S.cur = (S.cur+1) % S.players.length; S.view = S.cur;
+  let n = S.cur;
+  for (let k=0; k<S.players.length; k++){ n = (n+1) % S.players.length; if (!S.players[n].gone) break; }
+  S.cur = n; S.view = isNet() ? Math.max(0, myIndex()) : n;
   S.dice = null; S.phase = 'roll'; S.usedColor = null; S.wrote = []; S.done = [];
   Sound.turn();
   save(); render();
+}
+function restartSame(){
+  S.players = S.players.filter(p=>!p.gone);
+  S.players.forEach(p=>{ p.rows = emptyRows(); p.pen = 0; });
+  Object.assign(S, {cur:0, dice:null, phase:'roll', usedColor:null, wrote:[], done:[], over:false, dismissed:false, msg:'Nouvelle partie !'});
+  S.view = 0;
+  Sound.turn(); save(); render();
+}
+// Toutes les actions passent par ici : sur cet appareil on les applique, en réseau l'invité les envoie à l'hôte.
+function act(a){
+  if (isNet() && NET && NET.role === 'guest'){
+    if (myIndex() < 0) return;
+    sendTo(NET.conn, {t:'act', a});
+    return;
+  }
+  applyAction(isNet() ? 0 : null, a);
+}
+// pi : joueur qui agit en réseau (null = cet appareil joue pour tous ses joueurs humains)
+function applyAction(pi, a){
+  if (!S || !a || typeof a !== 'object') return;
+  const who = pi === null ? a.p : pi;
+  if (a.t === 'again'){ if (S.over && (pi === null || pi === 0)) restartSame(); return; }
+  if (S.over || S.phase === 'lobby') return;
+  if (a.t === 'roll'){ if (pi === null ? !S.players[S.cur].ai : pi === S.cur) roll(); }
+  else if (a.t === 'write'){
+    const r = a.r;
+    if (Number.isInteger(r) && r >= 0 && r < 4 && Number.isInteger(who) && who >= 0 && who < S.players.length && !S.players[who].ai) write(who, r);
+  }
+  else if (a.t === 'pass'){
+    if (!Number.isInteger(who) || who < 0 || who >= S.players.length || S.players[who].ai) return;
+    if (who === S.cur) passActive(); else passOther(who);
+  }
+  else if (a.t === 'next'){ if (pi === null || pi === S.cur) endTurn(); }
 }
 
 /* ----- Joueur ordinateur ----- */
@@ -515,7 +865,8 @@ function aiBest(pi){
 }
 function scheduleAI(){
   clearTimeout(aiTimer); aiTimer = null;
-  if (screen !== 'game' || !S || S.mode !== 'auto' || S.over || rolling) return;
+  if (screen !== 'game' || !S || S.mode === 'sheet' || S.over || rolling || S.phase === 'lobby') return;
+  if (isNet() && (!NET || NET.role !== 'host')) return;      // en réseau, c'est l'hôte qui fait jouer les ordinateurs
   const cur = S.players[S.cur];
   let fn = null;
   if (S.phase === 'roll' && cur.ai) fn = ()=>roll();
@@ -588,6 +939,7 @@ function sheetPenalty(n){
   save(); render();
 }
 
+
 /* =================== Affichage =================== */
 function dieHTML(v, colorHex, white, rollingNow){
   return `<div class="die ${white?'white':''} ${rollingNow?'rolling':''}">
@@ -617,12 +969,13 @@ function sheetHTML(view, cellFn, readonly, extraCls){
     </div>`;
 }
 function tabsHTML(markCur){
+  const me = myIndex();
   return `<div class="tabs">${S.players.map((p,i)=>
-    `<button class="tab ${i===S.view?'active':''} ${markCur&&i===S.cur?'cur':''} ${p.ai?'ai':''}" data-view="${i}">${p.name}${S.mode==='auto'&&S.dice&&S.wrote.includes(i)?' ✓':''}</button>`).join('')}</div>`;
+    `<button class="tab ${i===S.view?'active':''} ${markCur&&i===S.cur?'cur':''} ${p.ai?'ai':''} ${p.gone?'gone':''}" data-view="${i}">${p.name}${isNet()&&i===me?' (toi)':''}${S.mode!=='sheet'&&S.dice&&S.wrote.includes(i)?' ✓':''}</button>`).join('')}</div>`;
 }
 function scoresHTML(){
   return `<div class="scores" style="margin-top:14px"><h3>Scores</h3>
-    <table>${S.players.map(p=>`<tr><td>${p.ai?'🤖 ':''}${p.name}</td><td>${score(p)}</td></tr>`).join('')}</table></div>`;
+    <table>${S.players.map(p=>`<tr><td>${p.ai?'🤖 ':''}${p.name}${p.gone?' (parti)':''}</td><td>${score(p)}</td></tr>`).join('')}</table></div>`;
 }
 function rulesHTML(){
   const common = `
@@ -634,7 +987,7 @@ function rulesHTML(){
     <li>7 dés : un dé blanc (1 à 6) et six dés de couleur, chacun avec ses 6 faces réelles (chiffre + couleur).</li>
     <li>Le joueur en cours inscrit dans la ligne d'une couleur : <b>dé blanc + tous les dés de cette couleur</b>. S'il n'inscrit rien, il prend une pénalité.</li>
     <li>Ensuite, chaque autre joueur peut inscrire <b>une</b> des combinaisons restantes (plusieurs joueurs peuvent prendre la même), sans pénalité s'il n'inscrit rien. Le tour passe tout seul quand tout le monde a choisi.</li>
-    <li>Les joueurs 🤖 sont joués par l'ordinateur.</li>`;
+    <li>Les joueurs 🤖 sont joués par l'ordinateur. Le bouton 🥽 affiche la table ronde en 3D (et en VR avec un casque).</li>`;
   const sheet = `
     <li>Règle les 7 dés comme tes vrais dés : clic sur un dé = face suivante (blanc de 1 à 6 ; dés de couleur : leurs 6 vraies faces, chiffre et couleur). Les sommes « dé blanc + dés de la couleur » se calculent toutes seules.</li>
     <li>Clique sur « Inscrire » à côté d'une somme, ou sur la case en pointillés d'une ligne pour taper le nombre que tu veux. La feuille refuse un nombre qui ne respecte pas l'ordre.</li>
@@ -642,13 +995,98 @@ function rulesHTML(){
   return `<details class="rules"><summary>Rappel des règles</summary><ul>${S.mode==='sheet'?sheet:auto}${common}</ul></details>`;
 }
 
+// Boutons et message du moment, partagés par l'écran 2D et la table 3D / VR
+function computeUI(){
+  const net = isNet(), me = myIndex(), cur = S.players[S.cur];
+  const nm = i => S.players[i].name;
+  const pending = S.phase === 'others' ? othersPending() : [];
+  const pendCtl = pending.filter(controllable);
+  const buttons = [];
+  let hint = S.msg ? S.msg + ' ' : '';
+  if (S.over){
+    hint = 'Partie terminée !';
+    if (!net || (NET && NET.role === 'host')) buttons.push({label:'🔁 Rejouer', cls:'', on:true, run:()=>act({t:'again'})});
+    else hint += ' La personne qui a créé la partie peut la relancer.';
+  } else {
+    buttons.push({label:'🎲 Lancer les dés', cls:'', on: S.phase === 'roll' && controllable(S.cur) && !rolling, run:()=>act({t:'roll'})});
+    if (S.phase === 'active')
+      buttons.push({label:`✕ Ne rien inscrire (−${Math.min(5, cur.pen+1)})`, cls:'danger', on: controllable(S.cur), run:()=>act({t:'pass', p:S.cur})});
+    if (S.phase === 'others'){
+      pendCtl.forEach(i=>buttons.push({label: net ? '✕ Je n’inscris rien' : `✕ ${nm(i)} n’inscrit rien`, cls:'light', on:true, run:()=>act({t:'pass', p:i})}));
+      const canSkip = net ? (controllable(S.cur) && pending.length > 0) : pendCtl.length >= 2;
+      if (canSkip) buttons.push({label:'Tour suivant ▶', cls:'', on:true, run:()=>act({t:'next'})});
+    }
+    if (S.phase === 'roll')
+      hint += cur.ai ? `🤖 ${cur.name} lance les dés…` : controllable(S.cur) ? `${net ? 'À toi' : cur.name} : lance les dés !` : `${cur.name} va lancer les dés…`;
+    else if (S.phase === 'active'){
+      if (cur.ai) hint += `🤖 ${cur.name} réfléchit…`;
+      else if (!controllable(S.cur)) hint += `${cur.name} choisit sa combinaison…`;
+      else hint += [0,1,2,3].some(r=>candidate(S.cur, r))
+        ? `${net ? 'À toi' : cur.name} : choisis une case en pointillés pour inscrire la somme.`
+        : 'Aucune case possible : il faut prendre une pénalité.';
+    } else if (S.phase === 'others'){
+      hint += 'Les autres joueurs peuvent prendre une combinaison restante. ';
+      if (pendCtl.length){
+        if (net) hint += [0,1,2,3].some(r=>candidate(me, r)) ? 'Choisis une case en pointillés ou « Je n’inscris rien ».' : 'Aucune case possible pour toi : clique sur « Je n’inscris rien ».';
+        else hint += `À choisir : ${pendCtl.map(nm).join(', ')}.`;
+      }
+      const wait = pending.filter(i=>!S.players[i].ai && !controllable(i));
+      if (wait.length) hint += ` En attente de : ${wait.map(nm).join(', ')}.`;
+      const ai = pending.filter(i=>S.players[i].ai);
+      if (ai.length) hint += ` 🤖 ${nm(ai[0])} réfléchit…`;
+    }
+  }
+  const title = S.players.length === 1 ? 'Partie solo'
+    : `Tour de ${cur.ai?'🤖 ':''}${cur.name}${net && S.cur === me ? ' (toi)' : ''}`;
+  return {buttons, hint:hint.trim(), title};
+}
+
+function renderNetWaiting(){
+  app.innerHTML = `<div class="setup lobby">
+    <h2>🔗 Partie ${NET.code}</h2>
+    ${netNotice ? `<div class="notice">${netNotice}</div>` : '<p class="msg">Connexion à la partie…</p>'}
+    <button class="btn light" id="leaveNet">Quitter</button></div>`;
+  $('#leaveNet').onclick = ()=>{ leaveNet(); netNotice=''; screen='setup'; render(); };
+}
+function renderLobby(){
+  const host = NET && NET.role === 'host', me = myIndex();
+  app.innerHTML = `<div class="setup lobby">
+    <h2>📡 Salle d'attente</h2>
+    ${netNotice ? `<div class="notice">${netNotice}</div>` : ''}
+    <div class="msg">Code de la partie à donner aux autres joueurs :</div>
+    <div class="netcode">${S.code}</div>
+    <div style="text-align:center"><button class="btn light" id="copyCode">📋 Copier le code</button></div>
+    <p class="msg">Ils ouvrent cette même page Qwantum, choisissent « 🔗 Rejoindre » et tapent ce code.</p>
+    <h3>Joueurs (${S.players.length}/${MAX_PLAYERS})</h3>
+    <ul>${S.players.map((p,i)=>`<li><span>${p.ai?'🤖 ':'🧑 '}${p.name}${i===me?' (toi)':''}${i===0?' · hôte':''}</span>
+      ${host && p.ai ? `<button data-kick="${i}" title="Retirer">✕</button>` : ''}</li>`).join('')}</ul>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      ${host ? `<button class="btn light" id="addBot" ${S.players.length>=MAX_PLAYERS?'disabled':''}>＋ Ajouter un ordinateur</button>
+                <button class="btn" id="startNet">▶ Lancer la partie</button>`
+             : '<span class="msg" style="align-self:center">En attente du lancement par la personne qui a créé la partie…</span>'}
+      <button class="btn light" id="leaveNet">Quitter</button>
+    </div></div>`;
+  $('#leaveNet').onclick = ()=>{ leaveNet(); netNotice=''; screen='setup'; render(); };
+  const cc = $('#copyCode');
+  cc.onclick = ()=>{ try{ navigator.clipboard.writeText(S.code).then(()=>{ cc.textContent='✓ Code copié'; }, ()=>{}); }catch(e){} };
+  const ab = $('#addBot');
+  if (ab) ab.onclick = ()=>{
+    if (S.players.length >= MAX_PLAYERS) return;
+    S.players.push({name:randomName(S.players.map(p=>p.name)), ai:true, peer:'ai-'+Date.now(), rows:emptyRows(), pen:0});
+    Sound.click(); save(); render();
+  };
+  document.querySelectorAll('[data-kick]').forEach(b=>b.onclick = ()=>{ S.players.splice(+b.dataset.kick, 1); Sound.click(); save(); render(); });
+  const st = $('#startNet');
+  if (st) st.onclick = ()=>{ S.phase = 'roll'; S.cur = 0; S.msg = ''; Sound.turn(); save(); render(); };
+}
+
+let lastUI = null;
 function renderAuto(){
+  if (S.phase === 'lobby'){ renderLobby(); return; }
   if (S.view >= S.players.length) S.view = 0;
-  const cur = S.players[S.cur], view = S.players[S.view];
-  const vi = S.view;
-  const humanCan = i => !S.players[i].ai;
-  const canPlayView = humanCan(vi) && ((vi === S.cur && S.phase === 'active') ||
-                      (vi !== S.cur && S.phase === 'others' && !S.wrote.includes(vi) && !S.done.includes(vi)));
+  const UI = computeUI(); lastUI = UI;
+  const cur = S.players[S.cur], vi = S.view, view = S.players[vi];
+  const canPlayView = controllable(vi);
 
   const sums = COLORS.map((c,i)=>{
     const s = colorSum(i);
@@ -656,64 +1094,29 @@ function renderAuto(){
     return `<div class="sum ${s && !taken?'':'off'}" style="background:${c.hex}">
       <span>${c.name}${s?` : ${s.parts.join(' + ')}`:''}${taken?` — prise par ${cur.name}`:''}</span><b>${s?s.total:'–'}</b></div>`;
   }).join('');
-
-  const cands = [0,1,2,3].map(r=>candidate(vi, r));
+  const cands = [0,1,2,3].map(r=>canPlayView ? candidate(vi, r) : null);
   const cellFn = (row,r,v,k)=>{
-    const cand = cands[r]; const isC = canPlayView && cand && cand.k===k;
+    const cand = cands[r]; const isC = cand && cand.k===k;
     return `<div class="cell ${isC?'cand':''}" ${isC?`data-write="${r}"`:''}>
       <div class="circle">${v!==null?v:(isC?cand.s:'')}</div></div>`;
   };
-  const anyCand = cands.some(Boolean);
-  const pending = S.phase === 'others' ? othersPending() : [];
-  const pendingHumans = pending.filter(humanCan);
-  const thinking = n => `<span class="thinking">🤖 ${n} réfléchit…</span>`;
-
-  // Boutons
-  const rollOk = S.phase === 'roll' && !S.over && !cur.ai && !rolling;
-  let endLabel = 'Tour suivant ▶', endCls = '', endOk = false, endAct = ()=>endTurn();
-  if (S.phase === 'active'){
-    endLabel = `✕ Ne rien inscrire (−${Math.min(5,cur.pen+1)})`; endCls = 'danger'; endAct = ()=>passActive();
-    endOk = !cur.ai && !S.over;
-  } else if (S.phase === 'others'){
-    endOk = !S.over && pendingHumans.length > 0;
-    endLabel = 'Tour suivant ▶';
-  }
-  const showPass = S.phase === 'others' && vi !== S.cur && pendingHumans.includes(vi);
-
-  // Message d'aide
-  let hint = S.msg ? S.msg + ' ' : '';
-  const names = ids => ids.map(i=>S.players[i].name).join(', ');
-  if (S.over) hint = 'Partie terminée.';
-  else if (S.phase === 'roll') hint += cur.ai ? thinking(cur.name).replace('réfléchit…','lance les dés…') : `${cur.name}, lance les dés !`;
-  else if (S.phase === 'active'){
-    if (cur.ai) hint += thinking(cur.name);
-    else hint += S.view !== S.cur ? `Retourne sur la feuille de ${cur.name} pour jouer.`
-              : anyCand ? `${cur.name} : clique sur une case en pointillés pour inscrire la somme.`
-              : `Aucune case possible pour ${cur.name} : il faut prendre une pénalité.`;
-  } else if (S.phase === 'others'){
-    hint += 'Les autres joueurs peuvent inscrire une combinaison restante. ';
-    if (showPass) hint += anyCand ? `${view.name} : clique sur une case en pointillés, ou sur « ${view.name} n’inscrit rien ».`
-                                  : `Aucune case possible pour ${view.name}.`;
-    else if (pendingHumans.length) hint += `À choisir : ${names(pendingHumans)} (onglets au-dessus de la feuille).`;
-    const aiPending = pending.filter(i=>S.players[i].ai);
-    if (aiPending.length) hint += ' ' + thinking(S.players[aiPending[0]].name);
-  }
-
   const rollingNow = S.dice && S.rollN !== renderAuto.shownRoll; renderAuto.shownRoll = S.rollN;
 
   app.innerHTML = `
   <div class="actionbar">
+    ${netNotice ? `<div class="notice">${netNotice}</div>` : ''}
     <div class="abtop">
-      <div class="abtitle">${S.players.length === 1 ? 'Partie solo' : `Tour de <b>${cur.ai?'🤖 ':''}${cur.name}</b>`}</div>
+      <div class="abtitle">${isNet() ? `<span class="netcodesm">Partie ${S.code} · </span>` : ''}<b>${UI.title}</b></div>
       <div class="dice small" id="dice"></div>
     </div>
     <div class="actions">
-      <button class="btn" id="rollBtn" ${rollOk?'':'disabled'}>🎲 Lancer les dés</button>
-      ${showPass ? `<button class="btn light" id="passBtn">✕ ${view.name} n’inscrit rien</button>` : ''}
-      ${S.phase === 'others' && (!endOk || (showPass && pendingHumans.length === 1)) ? '' : `<button class="btn ${endCls}" id="endBtn" ${endOk?'':'disabled'}>${endLabel}</button>`}
+      ${UI.buttons.map((b,i)=>`<button class="btn ${b.cls}" data-ui="${i}" ${b.on?'':'disabled'}>${b.label}</button>`).join('')}
+      <button class="btn light" id="toggle3D" title="Table ronde en 3D / VR">${view3D ? '📄 Feuille' : '🥽 Table 3D'}</button>
+      ${isNet() ? `<button class="btn light" id="leaveNet" title="Quitter la partie">🚪</button>` : ''}
     </div>
-    <div class="msg">${hint}</div>
+    <div class="msg">${UI.hint}</div>
   </div>
+  ${view3D ? '' : `
   <div class="game">
     <section>${tabsHTML(true)}${sheetHTML(view, cellFn, !canPlayView)}${rulesHTML()}</section>
     <aside class="panel">
@@ -721,14 +1124,14 @@ function renderAuto(){
       <div class="sums">${sums}</div>
       ${scoresHTML()}
     </aside>
-  </div>
-  ${S.over && !S.dismissed ? endModal() : ''}`;
+  </div>`}
+  ${S.over && !S.dismissed && !view3D ? endModal() : ''}`;
 
   renderDice(rollingNow);
-  document.querySelectorAll('[data-write]').forEach(el=>el.onclick=()=>write(S.view, +el.dataset.write));
-  $('#rollBtn').onclick = ()=>roll();
-  const eb = $('#endBtn'); if (eb) eb.onclick = endAct;
-  const pb = $('#passBtn'); if (pb) pb.onclick = ()=>passOther(S.view);
+  document.querySelectorAll('[data-ui]').forEach(b=>b.onclick = ()=>{ Sound.unlock(); const x = UI.buttons[+b.dataset.ui]; if (x && x.on) x.run(); });
+  document.querySelectorAll('[data-write]').forEach(el=>el.onclick = ()=>act({t:'write', r:+el.dataset.write, p:S.view}));
+  $('#toggle3D').onclick = ()=>{ Sound.unlock(); setView3D(!view3D); render(); };
+  const ln = $('#leaveNet'); if (ln) ln.onclick = ()=>{ leaveNet(); netNotice=''; setView3D(false); screen='setup'; render(); };
 }
 
 function renderSheet(){
@@ -801,48 +1204,542 @@ function renderSheet(){
 
 function render(){
   $('#soundBtn').textContent = Sound.isOn() ? '🔊' : '🔇';
-  if (screen === 'setup' || !S){ screen = 'setup'; clearTimeout(aiTimer); renderSetup(); return; }
+  if (screen === 'game' && !S && NET && NET.role === 'guest'){ setView3D(false); renderNetWaiting(); return; }
+  if (screen === 'setup' || !S){ screen = 'setup'; clearTimeout(aiTimer); setView3D(false); renderSetup(); return; }
+  if (S.mode === 'sheet' || S.phase === 'lobby') setView3D(false);
   if (S.mode === 'sheet') renderSheet(); else renderAuto();
   document.querySelectorAll('[data-view]').forEach(el=>{
-    el.onclick=()=>{ S.view = +el.dataset.view; if (S.mode==='sheet') S.msg=''; editRow=null; sheetErr=''; render(); };
+    el.onclick = ()=>{ S.view = +el.dataset.view; if (S.mode==='sheet') S.msg=''; editRow=null; sheetErr=''; render(); };
   });
-  const again = $('#again');
-  if (again) again.onclick = ()=>{   // même joueurs, nouvelle partie
-    newGame(S.mode, S.players.map(p=>({name:p.name, ai:p.ai}))); save(); Sound.turn(); render();
+  const again = $('#again'); if (again) again.onclick = ()=>{
+    if (S.mode === 'sheet'){ newGame('sheet', S.players.map(p=>({name:p.name, ai:false}))); save(); Sound.turn(); render(); }
+    else act({t:'again'});
   };
-  const toMenu = $('#toMenu'); if (toMenu) toMenu.onclick = ()=>{ screen='setup'; setupPlayers = null; render(); };
+  const toMenu = $('#toMenu'); if (toMenu) toMenu.onclick = ()=>{ leaveNet(); screen='setup'; setupPlayers = null; render(); };
   const look = $('#look'); if (look) look.onclick = ()=>{ S.dismissed = true; save(); render(); };
+  if (view3D) T3.update();
   scheduleAI();
 }
 function endModal(){
   const ranked = [...S.players].sort((a,b)=>score(b)-score(a));
+  const canAgain = !isNet() || (NET && NET.role === 'host');
   return `<div class="overlay"><div class="modal">
     <h2>🏆 Fin de partie</h2>
     <ol>${ranked.map(p=>`<li><b>${p.ai?'🤖 ':''}${p.name}</b> — ${score(p)} points</li>`).join('')}</ol>
     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
       <button class="btn light" id="look">Voir les feuilles</button>
       <button class="btn light" id="toMenu">Nouvelle partie</button>
-      <button class="btn" id="again">Rejouer</button>
+      ${canAgain ? `<button class="btn" id="again">Rejouer</button>` : ''}
     </div>
+    ${canAgain ? '' : '<p class="msg">La personne qui a créé la partie peut la relancer avec les mêmes joueurs.</p>'}
   </div></div>`;
 }
 
-$('#newBtn').onclick = ()=>{ Sound.unlock(); editRow=null; sheetErr=''; setupPlayers = null; screen='setup'; render(); };
+/* =================== Table ronde en 3D / VR (three.js + WebXR) =================== */
+const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const stage = $('#stage3d');
+let stageMsgTimer = null;
+function stageMsg(t, keep){ const m = $('#stageMsg'); m.textContent = t; m.classList.remove('fade'); clearTimeout(stageMsgTimer); if (!keep) stageMsgTimer = setTimeout(()=>m.classList.add('fade'), 7000); }
+function setView3D(on){
+  if (on === view3D && (on ? !stage.hidden : stage.hidden)) return;
+  view3D = on;
+  stage.hidden = !on;
+  if (on){
+    stageMsg('Chargement de la table 3D…', true);
+    T3.ensure().then(()=>{ if (view3D){ T3.start(); T3.update(); } });
+  } else T3.stop();
+}
+
+const T3 = {
+  ready:false, loading:null, running:false,
+  ensure(){
+    if (this.ready) return Promise.resolve();
+    if (!this.loading) this.loading = import(THREE_URL).then(mod=>{ this.init(mod); this.ready = true; })
+      .catch(()=>{ this.loading = null; stageMsg('Impossible de charger la 3D (three.js). Vérifie la connexion Internet.', true); });
+    return this.loading;
+  },
+
+  /* ----- Mise en place de la scène ----- */
+  init(THREE){
+    this.THREE = THREE;
+    const R = this.renderer = new THREE.WebGLRenderer({antialias:true});
+    R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    R.outputColorSpace = THREE.SRGBColorSpace;
+    R.xr.enabled = true;
+    R.xr.setReferenceSpaceType('local-floor');
+    stage.prepend(R.domElement);
+
+    const scene = this.scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x182030);
+    scene.fog = new THREE.Fog(0x182030, 5, 12);
+    this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 50);
+    this.camera.rotation.order = 'YXZ';
+    this.rig = new THREE.Group();                // la place du joueur autour de la table
+    this.rig.position.set(0, 0, 1.35);
+    this.rig.add(this.camera);
+    scene.add(this.rig);
+    this.resetCamera();
+
+    scene.add(new THREE.HemisphereLight(0xfff4e0, 0x303848, 1.1));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(1.5, 4, 2); scene.add(sun);
+    const bulb = new THREE.PointLight(0xffe2a8, 18, 6, 2); bulb.position.set(0, 2.3, 0); scene.add(bulb);
+
+    // Sol, table ronde, lampe
+    this.TY = 0.74; this.RT = 1.0;
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(8, 48), new THREE.MeshStandardMaterial({color:0x4a3b33, roughness:0.9}));
+    floor.rotation.x = -Math.PI/2; scene.add(floor);
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), new THREE.MeshStandardMaterial({color:0x6b2e2e, roughness:1}));
+    rug.rotation.x = -Math.PI/2; rug.position.y = 0.005; scene.add(rug);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(this.RT, this.RT, 0.04, 64), new THREE.MeshStandardMaterial({color:0x2f6b3c, roughness:0.95}));
+    top.position.y = this.TY - 0.02; scene.add(top);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(this.RT, 0.035, 12, 64), new THREE.MeshStandardMaterial({color:0x7a4a26, roughness:0.6}));
+    rim.rotation.x = Math.PI/2; rim.position.y = this.TY; scene.add(rim);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, this.TY - 0.04, 20), new THREE.MeshStandardMaterial({color:0x5b3a1f}));
+    leg.position.y = (this.TY - 0.04)/2; scene.add(leg);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.04, 32), new THREE.MeshStandardMaterial({color:0x5b3a1f}));
+    foot.position.y = 0.02; scene.add(foot);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.25, 32, 1, true), new THREE.MeshStandardMaterial({color:0x2d5a3a, side:THREE.DoubleSide}));
+    shade.position.y = 2.45; scene.add(shade);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshBasicMaterial({color:0xfff1c8}));
+    glow.position.y = 2.36; scene.add(glow);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.5), new THREE.MeshBasicMaterial({color:0x222222}));
+    cord.position.y = 3.3; scene.add(cord);
+
+    this.makeDice();
+
+    // Tableau au-dessus du centre (tour, sommes, message) : visible par tous
+    this.infoCanvas = this.canvas(1024, 680);
+    this.infoTex = this.tex(this.infoCanvas);
+    this.info = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial({map:this.infoTex, transparent:true, toneMapped:false}));
+    this.info.position.set(0, this.TY + 0.45, 0);
+    scene.add(this.info);
+
+    this.seats = null;    // construit selon les joueurs (rebuild)
+    this.clickables = [];
+    this.raycaster = new THREE.Raycaster();
+
+    this.setupPointer();
+    this.setupXR();
+    new ResizeObserver(()=>this.resize()).observe(stage);
+    this.resize();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ this.makeDiceTextures(); this.update(); });
+  },
+  canvas(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; },
+  tex(c){ const t = new this.THREE.CanvasTexture(c); t.colorSpace = this.THREE.SRGBColorSpace; t.anisotropy = 4; return t; },
+  resetCamera(){ this.camera.position.set(0, 1.22, 0); this.camera.rotation.set(-0.4, 0, 0); this.baseFov(); this.camera.updateProjectionMatrix(); },
+  baseFov(){ const a = this.camera.aspect || 1; this.camera.fov = a < 0.6 ? 88 : a < 0.9 ? 74 : 60; },
+  resize(){
+    if (!this.renderer || this.renderer.xr.isPresenting) return;
+    const w = stage.clientWidth || 1, h = stage.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.baseFov(); this.camera.updateProjectionMatrix();
+  },
+  start(){
+    if (!this.ready || this.running) return;
+    this.running = true;
+    this.resize();
+    this.renderer.setAnimationLoop(t=>this.frame(t));
+    stageMsg(matchMedia('(pointer:coarse)').matches
+      ? 'Glisse pour regarder autour de la table · touche une ligne en pointillés pour inscrire'
+      : 'Glisse pour regarder autour de la table · clique sur une ligne en pointillés pour inscrire');
+    if (navigator.xr && navigator.xr.isSessionSupported){
+      navigator.xr.isSessionSupported('immersive-vr').then(ok=>{ $('#enterVR').hidden = !ok; }).catch(()=>{});
+    }
+  },
+  stop(){
+    if (!this.ready) return;
+    const s = this.renderer.xr.getSession && this.renderer.xr.getSession();
+    if (s) s.end().catch(()=>{});
+    this.running = false;
+    this.renderer.setAnimationLoop(null);
+  },
+
+  /* ----- Dés : 7 gros cubes au centre de la table ----- */
+  makeDiceTextures(){
+    const THREE = this.THREE;
+    const draw = (v, hex, white) => {
+      const c = this.canvas(256, 256), g = c.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
+      if (white){ g.strokeStyle = '#222'; g.lineWidth = 14; g.strokeRect(10, 10, 236, 236); }
+      else { g.fillStyle = hex; g.beginPath(); g.arc(128, 128, 98, 0, Math.PI*2); g.fill(); }
+      g.fillStyle = white ? '#111' : '#fff';
+      g.font = `700 ${white ? 150 : 128}px Fredoka, system-ui, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(v), 128, 138);
+      if (v === 6){ g.fillRect(white ? 150 : 145, 200, 14, 14); }   // repère sous le 6
+      return this.tex(c);
+    };
+    this.diceMats = [];
+    // dé blanc : face f = chiffre f+1
+    this.diceMats.push([0,1,2,3,4,5].map(f=>new THREE.MeshStandardMaterial({map:draw(f+1, null, true), roughness:0.4})));
+    for (let d=0; d<6; d++)
+      this.diceMats.push(DICE_FACES[d].map(x=>new THREE.MeshStandardMaterial({map:draw(x.v, COLORS[x.c].hex, false), roughness:0.4})));
+    if (this.dice) this.dice.forEach((m,i)=>{ m.material = this.diceMats[i]; });
+  },
+  makeDice(){
+    const THREE = this.THREE;
+    this.makeDiceTextures();
+    this.DS = 0.12;   // taille d'un dé : 12 cm, lisible depuis toutes les places
+    const geo = new THREE.BoxGeometry(this.DS, this.DS, this.DS);
+    this.dice = [];
+    for (let i=0; i<7; i++){
+      const m = new THREE.Mesh(geo, this.diceMats[i]);
+      const a = i === 0 ? 0 : (i-1) * Math.PI/3;
+      m.position.set(i === 0 ? 0 : Math.sin(a)*0.22, this.TY + this.DS/2, i === 0 ? 0 : Math.cos(a)*0.22);
+      this.scene.add(m); this.dice.push(m);
+    }
+    this.NORMALS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map(n=>new THREE.Vector3(...n));
+    this.shownRoll = null; this.anim = null;
+  },
+  diceTargets(){
+    const THREE = this.THREE, up = new THREE.Vector3(0,1,0);
+    const faces = [S.dice.white - 1, ...S.dice.colored.map(d=>d.f)];
+    const start = Math.random() * Math.PI*2;
+    return faces.map((f,i)=>{
+      const a = start + (i-1) * Math.PI/3 + (Math.random()-0.5)*0.35;
+      const rad = i === 0 ? Math.random()*0.04 : 0.2 + Math.random()*0.05;
+      const p = new THREE.Vector3(Math.sin(a)*rad, this.TY + this.DS/2, Math.cos(a)*rad);
+      const q = new THREE.Quaternion().setFromUnitVectors(this.NORMALS[f], up);
+      q.premultiply(new THREE.Quaternion().setFromAxisAngle(up, Math.random()*Math.PI*2));
+      return {p, q};
+    });
+  },
+  throwDice(){
+    const THREE = this.THREE;
+    const to = this.diceTargets();
+    this.anim = { t0: performance.now(), dur: 1300, to,
+      from: to.map(()=>new THREE.Vector3((Math.random()-0.5)*0.15, this.TY + 0.55 + Math.random()*0.2, (Math.random()-0.5)*0.15)),
+      axis: to.map(()=>new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).normalize()),
+      spin: to.map(()=>Math.PI*(3 + Math.random()*3)),
+      bounce: to.map(()=>0.12 + Math.random()*0.1) };
+  },
+  placeDiceNow(){
+    this.diceTargets().forEach((t,i)=>{ this.dice[i].position.copy(t.p); this.dice[i].quaternion.copy(t.q); });
+  },
+  animateDice(now){
+    const A = this.anim; if (!A) return;
+    const THREE = this.THREE;
+    const t = Math.min(1, (now - A.t0) / A.dur), e = 1 - Math.pow(1-t, 3);
+    const q = new THREE.Quaternion();
+    this.dice.forEach((m,i)=>{
+      const to = A.to[i], from = A.from[i];
+      m.position.set(from.x + (to.p.x - from.x)*e, 0, from.z + (to.p.z - from.z)*e);
+      const fall = Math.max(0, (from.y - to.p.y) * (1 - t*3));                      // la chute
+      const hop = t > 0.33 ? A.bounce[i] * Math.pow(1-t, 1.6) * Math.abs(Math.sin((t-0.33) * Math.PI * 3)) : 0;  // les rebonds
+      m.position.y = to.p.y + fall + hop;
+      q.setFromAxisAngle(A.axis[i], A.spin[i] * Math.pow(1-t, 2));
+      m.quaternion.copy(to.q).multiply(q);
+    });
+    if (t >= 1) this.anim = null;
+  },
+
+  /* ----- Places, feuilles de score, étiquettes ----- */
+  viewerSeat(){
+    if (isNet()) return Math.max(0, myIndex());
+    const h = S.players.findIndex(p=>!p.ai);
+    return h >= 0 ? h : 0;
+  },
+  seatAngle(i){ const n = S.players.length; return ((i - this.viewerSeat() + n) % n) * Math.PI*2 / n; },
+  rebuild(){
+    const THREE = this.THREE;
+    if (this.seats) this.seats.forEach(s=>{ this.scene.remove(s.group); s.group.traverse(o=>{ if (o.geometry) o.geometry.dispose(); }); });
+    this.seats = []; this.clickables = [];
+    const n = S.players.length, vs = this.viewerSeat();
+    const palette = [0xe67e22, 0x3498db, 0x9b59b6, 0x1abc9c, 0xe74c3c];
+    S.players.forEach((p,i)=>{
+      const group = new THREE.Group();
+      group.rotation.y = this.seatAngle(i);
+      this.scene.add(group);
+      // feuille de score posée sur la table, un peu relevée vers son joueur
+      const W = 0.38, H = W * 940/1200, tilt = 0.35;   // feuille plus petite : on voit les dés derrière
+      const cv = this.canvas(1200, 940), tx = this.tex(cv);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({map:tx, toneMapped:false}));
+      sheet.rotation.x = -Math.PI/2 + tilt;
+      sheet.position.set(0, this.TY + 0.006 + (H/2)*Math.sin(tilt), 0.7);
+      sheet.userData = {kind:'sheet', pi:i};
+      group.add(sheet); this.clickables.push(sheet);
+      const seat = {group, sheet, cv, tx, pi:i};
+      if (i !== vs){
+        // un personnage simple à sa place, avec son nom au-dessus
+        const col = palette[i % palette.length];
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.55, 20), new THREE.MeshStandardMaterial({color:col, roughness:0.7}));
+        body.position.set(0, 0.95, 1.38); group.add(body);
+        const head = p.ai
+          ? new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.22), new THREE.MeshStandardMaterial({color:0xb8c2cc, metalness:0.6, roughness:0.3}))
+          : new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 16), new THREE.MeshStandardMaterial({color:0xf1c9a5, roughness:0.8}));
+        head.position.set(0, 1.36, 1.38); group.add(head);
+        const eyeM = new THREE.MeshBasicMaterial({color: p.ai ? 0x36e0ff : 0x222222});
+        [-0.05, 0.05].forEach(x=>{ const e = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), eyeM); e.position.set(x, 1.38, 1.38 - (p.ai ? 0.112 : 0.12)); group.add(e); });
+        if (p.ai){ const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1), new THREE.MeshBasicMaterial({color:0x888888})); ant.position.set(0, 1.52, 1.38); group.add(ant); }
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.45), new THREE.MeshStandardMaterial({color:0x5b3a1f}));
+        chair.position.set(0, 0.46, 1.42); group.add(chair);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.05), new THREE.MeshStandardMaterial({color:0x5b3a1f}));
+        back.position.set(0, 0.78, 1.66); group.add(back);
+        const tcv = this.canvas(640, 160), ttx = this.tex(tcv);
+        const tag = new THREE.Sprite(new THREE.SpriteMaterial({map:ttx, transparent:true, depthTest:false, toneMapped:false}));
+        tag.scale.set(0.6, 0.15, 1);
+        tag.position.set(0, 1.7, 1.38); tag.renderOrder = 10;
+        group.add(tag);
+        Object.assign(seat, {tag, tcv, ttx, head});
+      } else {
+        // panneau de boutons au bord de la table, devant le joueur (indispensable en VR)
+        const ccv = this.canvas(1200, 220), ctx2 = this.tex(ccv);
+        const ctl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5*220/1200), new THREE.MeshBasicMaterial({map:ctx2, transparent:true, toneMapped:false}));
+        ctl.rotation.x = -Math.PI/2 + 0.85;
+        ctl.position.set(0, this.TY + 0.04, 0.94);
+        ctl.userData = {kind:'ctl'};
+        group.add(ctl); this.clickables.push(ctl);
+        Object.assign(seat, {ctl, ccv, ctx2});
+      }
+      this.seats.push(seat);
+    });
+    this.sig = this.signature();
+  },
+  signature(){ return S.players.map(p=>p.name+'|'+p.ai).join(',') + '#' + this.viewerSeat(); },
+
+  /* ----- Dessin des textures ----- */
+  drawSheet(seat){
+    const p = S.players[seat.pi], g = seat.cv.getContext('2d');
+    const W = 1200, H = 940;
+    const cands = controllable(seat.pi) ? [0,1,2,3].map(r=>candidate(seat.pi, r)) : [null,null,null,null];
+    g.clearRect(0, 0, W, H);
+    round(g, 0, 0, W, H, 40); g.fillStyle = '#b9d99a'; g.fill();
+    // en-tête : nom et score
+    const isCur = seat.pi === S.cur && !S.over;
+    g.fillStyle = isCur ? '#f3b600' : '#4d7a2e'; round(g, 20, 14, W-40, 64, 18); g.fill();
+    g.fillStyle = isCur ? '#2b2b2b' : '#fff';
+    g.font = '600 40px Fredoka, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillText(`${p.ai?'🤖 ':''}${p.name}${isCur?'  🎲':''}${p.gone?' (parti)':''}`, 44, 48);
+    g.textAlign = 'right'; g.fillText(`${score(p)} pts`, W-44, 48);
+    // 4 lignes de couleur
+    for (let r=0; r<4; r++){
+      const y = 96 + r*158;
+      g.fillStyle = COLORS[r].hex; round(g, 24, y, 930, 146, 16); g.fill();
+      for (let k=0; k<6; k++){
+        const cx = 24 + 77.5 + k*155, cy = y + 73;
+        const v = p.rows[r][k], cand = cands[r] && cands[r].k === k;
+        g.beginPath(); g.arc(cx, cy, 58, 0, Math.PI*2);
+        g.fillStyle = cand ? '#fffbe0' : '#f4f4f8'; g.fill();
+        if (cand){ g.setLineDash([16, 10]); g.lineWidth = 9; g.strokeStyle = '#222'; g.stroke(); g.setLineDash([]); }
+        if (k === 4){ g.fillStyle = '#fff'; g.fillRect(cx - 80, y + 26, 9, 94); }
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        if (v !== null){ g.fillStyle = '#222'; g.font = '600 62px Fredoka, system-ui, sans-serif'; g.fillText(String(v), cx, cy + 3); }
+        else if (cand){ g.fillStyle = '#9a8f60'; g.font = '600 58px Fredoka, system-ui, sans-serif'; g.fillText(String(cands[r].s), cx, cy + 3); }
+      }
+    }
+    // pénalités
+    g.fillStyle = '#c0392b'; g.font = '700 54px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('✕', 1075, 122);
+    for (let n=1; n<=5; n++){
+      const y = 168 + (n-1)*104;
+      g.fillStyle = '#2b2b2b'; g.font = '500 40px Fredoka, system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(`−${n}`, 1040, y + 38);
+      g.fillStyle = '#dfe3ea'; round(g, 1056, y, 76, 76, 12); g.fill(); g.lineWidth = 5; g.strokeStyle = '#555'; g.stroke();
+      if (p.pen >= n){ g.fillStyle = '#c0392b'; g.font = '700 60px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('✕', 1094, y + 41); }
+    }
+    // bas : 3ᵉ nombre de chaque colonne complète, total
+    g.fillStyle = '#f4f1df'; round(g, 0, 744, W, 196, 40); g.fill(); g.fillRect(0, 744, W, 40);
+    for (let j=0; j<6; j++){
+      const x = 24 + 77.5 + j*155 - 60, v = columnValue(p, j);
+      g.fillStyle = '#fff'; round(g, x, 780, 120, 120, 16); g.fill(); g.lineWidth = 5; g.strokeStyle = '#777'; g.stroke();
+      if (v !== null){ g.fillStyle = '#222'; g.font = '600 60px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(String(v), x + 60, 843); }
+    }
+    g.fillStyle = '#666'; g.font = '500 60px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('=', 985, 840);
+    g.fillStyle = '#fff'; round(g, 1020, 780, 150, 120, 16); g.fill(); g.strokeStyle = '#777'; g.stroke();
+    g.fillStyle = '#222'; g.font = '700 64px Fredoka, system-ui, sans-serif'; g.fillText(String(score(p)), 1095, 843);
+    seat.tx.needsUpdate = true;
+  },
+  drawTag(seat){
+    const p = S.players[seat.pi], g = seat.tcv.getContext('2d');
+    const isCur = seat.pi === S.cur && !S.over;
+    g.clearRect(0, 0, 640, 160);
+    round(g, 6, 6, 628, 148, 40); g.fillStyle = isCur ? 'rgba(243,182,0,.95)' : 'rgba(255,255,255,.9)'; g.fill();
+    g.fillStyle = '#2b2b2b'; g.font = '600 56px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(`${p.ai?'🤖 ':''}${p.name} · ${score(p)}${p.gone?' (parti)':''}`, 320, 84, 600);
+    seat.ttx.needsUpdate = true;
+  },
+  drawInfo(){
+    const g = this.infoCanvas.getContext('2d'), W = 1024, H = 680;
+    g.clearRect(0, 0, W, H);
+    round(g, 0, 0, W, H, 44); g.fillStyle = 'rgba(255,255,255,.93)'; g.fill();
+    g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#2b2b2b';
+    if (S.over){
+      g.font = '700 64px Fredoka, system-ui, sans-serif'; g.fillText('🏆 Fin de partie', W/2, 70);
+      const ranked = [...S.players].sort((a,b)=>score(b)-score(a));
+      g.font = '500 50px Fredoka, system-ui, sans-serif'; g.textAlign = 'left';
+      ranked.forEach((p,i)=>g.fillText(`${i+1}. ${p.ai?'🤖 ':''}${p.name} — ${score(p)} pts`, 90, 170 + i*90, W-160));
+    } else {
+      const UI = lastUI || computeUI();
+      g.font = '700 52px Fredoka, system-ui, sans-serif'; g.fillText(UI.title, W/2, 56, W-60);
+      for (let c=0; c<4; c++){
+        const s = colorSum(c), taken = S.phase === 'others' && S.usedColor === c, y = 112 + c*84;
+        g.globalAlpha = s && !taken ? 1 : 0.3;
+        g.fillStyle = COLORS[c].hex; round(g, 40, y, W-80, 70, 18); g.fill();
+        g.fillStyle = '#fff'; g.font = '500 40px Fredoka, system-ui, sans-serif'; g.textAlign = 'left';
+        g.fillText(`${COLORS[c].name}${s ? ' : ' + s.parts.join(' + ') : ''}${taken ? ' (prise)' : ''}`, 66, y + 37, W-260);
+        g.textAlign = 'right'; g.font = '700 50px Fredoka, system-ui, sans-serif'; g.fillText(s ? String(s.total) : '–', W-70, y + 37);
+        g.globalAlpha = 1;
+      }
+      g.fillStyle = '#333'; g.textAlign = 'center'; g.font = '500 36px Fredoka, system-ui, sans-serif';
+      wrap(g, UI.hint.replace(/\s+/g,' '), W/2, 490, W-80, 46, 4);
+    }
+    this.infoTex.needsUpdate = true;
+  },
+  drawControls(seat){
+    const g = seat.ccv.getContext('2d'), W = 1200, H = 220;
+    const UI = lastUI || computeUI();
+    const btns = UI.buttons.slice(0, 4);
+    g.clearRect(0, 0, W, H);
+    const n = Math.max(1, btns.length), bw = (W - 20*(n+1)) / n;
+    this.ctlButtons = btns.map((b,i)=>{
+      const x = 20 + i*(bw + 20);
+      round(g, x, 20, bw, H-40, 36);
+      g.fillStyle = !b.on ? 'rgba(160,175,150,.85)' : b.cls === 'danger' ? '#c0392b' : b.cls === 'light' ? '#ffffff' : '#4d7a2e';
+      g.fill();
+      g.fillStyle = b.on && b.cls === 'light' ? '#4d7a2e' : '#fff';
+      g.font = `600 ${n > 2 ? 44 : 54}px Fredoka, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(b.label, x + bw/2, H/2, bw - 30);
+      return {x0:x/W, x1:(x+bw)/W, b};
+    });
+    seat.ctx2.needsUpdate = true;
+  },
+  update(){
+    if (!this.ready || !S || S.mode === 'sheet' || S.phase === 'lobby') return;
+    if (!this.seats || this.sig !== this.signature()) this.rebuild();
+    lastUI = computeUI();
+    this.seats.forEach(seat=>{
+      this.drawSheet(seat);
+      if (seat.tag) this.drawTag(seat);
+      if (seat.ctl) this.drawControls(seat);
+    });
+    this.drawInfo();
+    if (S.dice && S.rollN !== this.shownRoll){
+      if (this.shownRoll === null) this.placeDiceNow(); else this.throwDice();
+      this.shownRoll = S.rollN;
+    }
+  },
+
+  /* ----- Viser et cliquer (souris, doigt, manettes ou mains en VR) ----- */
+  hit(origin, dir){
+    this.raycaster.set(origin, dir);
+    const h = this.raycaster.intersectObjects(this.clickables, false)[0];
+    return h || null;
+  },
+  activate(h){
+    if (!h || !h.uv || !S) return;
+    const ud = h.object.userData;
+    if (ud.kind === 'ctl'){
+      const x = h.uv.x;
+      const b = (this.ctlButtons || []).find(c=>x >= c.x0 && x <= c.x1);
+      if (b && b.b.on){ Sound.unlock(); b.b.run(); }
+      return;
+    }
+    if (ud.kind === 'sheet'){
+      const py = (1 - h.uv.y) * 940;
+      const r = Math.floor((py - 96) / 158);
+      if (r < 0 || r > 3) return;
+      if (controllable(ud.pi) && candidate(ud.pi, r)){ Sound.unlock(); act({t:'write', r, p:ud.pi}); }
+      else Sound.error();
+    }
+  },
+  setupPointer(){
+    const el = this.renderer.domElement, THREE = this.THREE;
+    let down = null;
+    el.addEventListener('pointerdown', e=>{ down = {x:e.clientX, y:e.clientY, yaw:this.camera.rotation.y, pitch:this.camera.rotation.x, moved:false}; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', e=>{
+      if (!down) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (Math.abs(dx) + Math.abs(dy) > 6) down.moved = true;
+      if (down.moved){
+        this.camera.rotation.y = Math.max(-1.3, Math.min(1.3, down.yaw + dx * 0.005));
+        this.camera.rotation.x = Math.max(-1.25, Math.min(0.2, down.pitch + dy * 0.004));
+      }
+    });
+    el.addEventListener('pointerup', e=>{
+      if (down && !down.moved){
+        const rect = el.getBoundingClientRect();
+        const v = new THREE.Vector2(((e.clientX - rect.left)/rect.width)*2 - 1, -((e.clientY - rect.top)/rect.height)*2 + 1);
+        this.raycaster.setFromCamera(v, this.camera);
+        const h = this.raycaster.intersectObjects(this.clickables, false)[0];
+        this.activate(h);
+      }
+      down = null;
+    });
+    el.addEventListener('wheel', e=>{
+      e.preventDefault();
+      this.camera.fov = Math.max(30, Math.min(75, this.camera.fov + e.deltaY * 0.03));
+      this.camera.updateProjectionMatrix();
+    }, {passive:false});
+    el.addEventListener('dblclick', ()=>this.resetCamera());
+  },
+  setupXR(){
+    const THREE = this.THREE, R = this.renderer;
+    this.controllers = [0, 1].map(i=>{
+      const c = R.xr.getController(i);
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-1)]);
+      const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({color:0xfff1a8}));
+      line.scale.z = 2; c.add(line);
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), new THREE.MeshBasicMaterial({color:0xffe066}));
+      dot.visible = false;
+      this.scene.add(dot);
+      c.userData = {line, dot};
+      c.addEventListener('select', ()=>{ const h = this.ctrlHit(c); this.activate(h); });
+      this.rig.add(c);
+      return c;
+    });
+    $('#enterVR').onclick = ()=>{
+      if (!navigator.xr) return;
+      Sound.unlock();
+      navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor', 'bounded-floor', 'hand-tracking']})
+        .then(session=>{
+          R.xr.setSession(session);
+          stageMsg('En VR : vise avec la manette (ou pince avec la main) pour appuyer sur les boutons et les lignes.');
+          session.addEventListener('end', ()=>{ this.resetCamera(); this.resize(); stageMsg('Glisse pour regarder autour de la table · clique sur une ligne en pointillés pour inscrire'); });
+        })
+        .catch(()=>stageMsg('Impossible de démarrer la VR sur cet appareil.'));
+    };
+  },
+  ctrlHit(c){
+    const THREE = this.THREE;
+    const o = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld);
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(c.matrixWorld)).normalize();
+    return this.hit(o, d);
+  },
+  frame(now){
+    const R = this.renderer;
+    this.animateDice(now);
+    // le tableau central se tourne vers le joueur
+    const cam = R.xr.isPresenting ? R.xr.getCamera() : this.camera;
+    const cp = new this.THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+    this.info.rotation.y = Math.atan2(cp.x - this.info.position.x, cp.z - this.info.position.z);
+    if (R.xr.isPresenting) this.controllers.forEach(c=>{
+      const h = this.ctrlHit(c);
+      c.userData.line.scale.z = h ? h.distance : 2;
+      c.userData.dot.visible = !!h;
+      if (h) c.userData.dot.position.copy(h.point);
+    });
+    R.render(this.scene, this.camera);
+  }
+};
+function round(g, x, y, w, h, r){
+  g.beginPath(); g.moveTo(x+r, y); g.arcTo(x+w, y, x+w, y+h, r); g.arcTo(x+w, y+h, x, y+h, r);
+  g.arcTo(x, y+h, x, y, r); g.arcTo(x, y, x+w, y, r); g.closePath();
+}
+function wrap(g, text, x, y, maxW, lh, maxLines){
+  const words = text.split(' '); let line = '', lines = [];
+  words.forEach(w=>{ const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line){ lines.push(line); line = w; } else line = t; });
+  if (line) lines.push(line);
+  lines.slice(0, maxLines).forEach((l,i)=>g.fillText(l, x, y + i*lh));
+}
+
+$('#newBtn').onclick = ()=>{ Sound.unlock(); editRow=null; sheetErr=''; setupPlayers = null; netNotice=''; screen='setup'; render(); };
 $('#soundBtn').onclick = ()=>{ Sound.unlock(); Sound.toggle(); render(); };
 S = load();
-if (S && (!S.phase || !S.mode || S.mode === 'net' || !Array.isArray(S.players))) S = null;   // ancienne sauvegarde
+if (S && (!S.phase || !S.mode || S.mode === 'net' || !Array.isArray(S.players))) S = null;   // ancienne sauvegarde ou partie réseau
 if (S){
   if (!S.history) S.history = []; if (!S.done) S.done = [];
   S.players.forEach(p=>{ p.ai = !!p.ai; });
-  if (S.mode === 'auto' && S.phase === 'roll' && S.dice === undefined) S.dice = null;
 }
 screen = 'setup';
 render();
 </script>
 </body>
 </html>
-  
-
-
-
-
