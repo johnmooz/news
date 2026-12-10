@@ -2004,6 +2004,7 @@ const SC_PERSO={sel:0,ret:null,
 //  MULTIJOUEUR EN LIGNE (gratuit, code à 5 caractères, coopération jusqu'à 4)
 // =====================================================================
 const NET={on:false,host:false,started:false,id:Math.random().toString(36).slice(2,10),code:'',tr:null,lobby:[],status:'',err:false,snap:null,gen:0,sx:[],cnt:{a:0,b:0,sel:0,start:0},lastMask:-1,lastSend:0,tick:0,guestMenu:false,indep:false,peers:{}};
+const NETVER=4;
 const genCode5=()=>Array.from({length:5},()=>CODE_ALPHA[rand(CODE_ALPHA.length)]).join('');
 const npid=c=>'neuf-labyrinthes-'+c.toLowerCase();
 function loadPeer(){return new Promise((res,rej)=>{if(window.Peer)return res();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onload=()=>res();s.onerror=()=>rej({type:'script'});document.head.appendChild(s);});}
@@ -2031,13 +2032,13 @@ function netFail(e){const t=e&&e.type;NET.err=true;
  try{NET.tr&&NET.tr.close();}catch(x){}NET.tr=null;NET.on=false;SFX.hurt();}
 function netLost(){if(!NET.on)return;if(NET.indep&&NET.started&&scene===SC_GAME){netClose();toast('CONNEXION PERDUE : TU CONTINUES SEUL.',180);return;}const wasGame=NET.started;netClose();toastMenu('CONNEXION AVEC L\'HÔTE PERDUE.');if(wasGame||scene===SC_LOBBY){scene=SC_MENU;SC_MENU.enter();}}
 let MENUMSG='',MENUMSGT=0;function toastMenu(s){MENUMSG=s;MENUMSGT=240;}
-function sendLobby(){NET.send({t:'lobby',list:NET.lobby,started:NET.started,indep:NET.indep});}
+function sendLobby(){NET.send({t:'lobby',ver:NETVER,list:NET.lobby,started:NET.started,indep:NET.indep});}
 async function netHostCreate(){
  netClose();NET.err=false;NET.status='CRÉATION DE LA PARTIE…';scene=SC_LOBBY;
  for(let k=0;k<3&&!NET.tr;k++){const code=genCode5();try{NET.tr=await netOpen(code,true);NET.code=code;}catch(e){if(e&&e.type==='unavailable-id')continue;return netFail(e);}}
  if(!NET.tr)return netFail({});
  if(scene!==SC_LOBBY){netClose();return;}
- Object.assign(NET,{on:true,host:true,started:false,lobby:[{id:NET.id,name:PERSO.name,pp:{hood:PERSO.hood,tunic:PERSO.tunic,skin:PERSO.skin}}]});
+ Object.assign(NET,{on:true,host:true,started:false,lobby:[{id:NET.id,v:NETVER,name:PERSO.name,pp:{hood:PERSO.hood,tunic:PERSO.tunic,skin:PERSO.skin}}]});
  NET.status='DONNE CE CODE À TES AMIS !';SFX.secret();
 }
 async function netJoin(code){
@@ -2046,22 +2047,22 @@ async function netJoin(code){
  if(scene!==SC_LOBBY){netClose();return;}
  Object.assign(NET,{on:true,host:false,started:false});NET.status='CONNECTÉ ! EN ATTENTE DE L\'HÔTE…';netHello();
 }
-function netHello(){NET.send({t:'hello',name:PERSO.name,pp:{hood:PERSO.hood,tunic:PERSO.tunic,skin:PERSO.skin}});}
+function netHello(){NET.send({t:'hello',v:NETVER,name:PERSO.name,pp:{hood:PERSO.hood,tunic:PERSO.tunic,skin:PERSO.skin}});}
 function netRecv(d){
  if(!d||typeof d!=='object')return;
  if(NET.host){
   if(d.t==='hello'){let L=NET.lobby.find(p=>p.id===d.from);
-   if(!L){if(NET.lobby.length>=4){NET.send({t:'full',to:d.from});return;}L={id:d.from,name:cleanName(d.name),pp:d.pp||{}};NET.lobby.push(L);SFX.key();}
-   else{L.name=cleanName(d.name);L.pp=d.pp||L.pp;}
+   if(!L){if(NET.lobby.length>=4){NET.send({t:'full',to:d.from});return;}L={id:d.from,name:cleanName(d.name),pp:d.pp||{},v:d.v|0};NET.lobby.push(L);SFX.key();}
+   else{L.name=cleanName(d.name);L.pp=d.pp||L.pp;L.v=d.v|0;}
    sendLobby();if(NET.started&&NET.indep){NET.send({t:'start',indep:true});}else if(NET.started&&GS.players&&!GS.players.some(p=>p.id===L.id)){addRemotePlayer(L);NET.send({t:'start'});}}
   else if(d.t==='gp1'){if(d.p&&d.p.id===d.from)peerSeen(d.p);}
   else if(d.t==='in'){const rp=GS.players&&GS.players.find(p=>p.id===d.from);if(rp)applyRemoteInput(rp,d);}
   else if(d.t==='bye'){const q=NET.peers[d.from];if(q){delete NET.peers[d.from];if(NET.indep&&scene===SC_GAME)toast(q.name+' A QUITTÉ LA PARTIE.',100);}NET.lobby=NET.lobby.filter(p=>p.id!==d.from);if(GS.players){const rp=GS.players.find(p=>p.id===d.from);if(rp){GS.players=GS.players.filter(p=>p!==rp);toast(rp.name+' A QUITTÉ LA PARTIE.',100);}}sendLobby();}
  }else{
   if(d.to&&d.to!==NET.id)return;
-  if(d.t==='lobby'){NET.lobby=d.list||[];NET.indep=!!d.indep;if(!NET.started)NET.status=NET.lobby.some(p=>p.id===NET.id)?'TU ES DANS LA PARTIE ! L\'HÔTE VA LA LANCER…':'CONNEXION À L\'HÔTE…';if(d.started&&!NET.started)(NET.indep?startIndep():startGuest());}
-  else if(d.t==='start'){if(d.indep)NET.indep=true;if(!NET.started)(NET.indep?startIndep():startGuest());}
-  else if(d.t==='gp'){const seen=new Set();for(const q of d.list||[]){if(!q||q.id===NET.id)continue;seen.add(q.id);peerSeen(q);}
+  if(d.t==='lobby'){NET.lobby=d.list||[];NET.indep=!!d.indep;if((d.ver|0)!==NETVER){NET.err=true;NET.status=(d.ver|0)<NETVER?"L'HÔTE A UNE ANCIENNE VERSION DU JEU":'TA VERSION DU JEU EST ANCIENNE (CTRL+F5)';return;}if(NET.started&&NET.indep&&scene===SC_NETGUEST){startIndep();return;}if(!NET.started)NET.status=NET.lobby.some(p=>p.id===NET.id)?'TU ES DANS LA PARTIE ! L\'HÔTE VA LA LANCER…':'CONNEXION À L\'HÔTE…';if(d.started&&!NET.started)(NET.indep?startIndep():startGuest());}
+  else if(d.t==='start'){if(d.indep)NET.indep=true;if(!NET.started||(NET.indep&&scene===SC_NETGUEST))(NET.indep?startIndep():startGuest());}
+  else if(d.t==='gp'){if(scene===SC_NETGUEST||!NET.started){NET.indep=true;startIndep();}const seen=new Set();for(const q of d.list||[]){if(!q||q.id===NET.id)continue;seen.add(q.id);peerSeen(q);}
    for(const id in NET.peers)if(!seen.has(id)){if(scene===SC_GAME)toast(NET.peers[id].name+' A QUITTÉ LA PARTIE.',100);delete NET.peers[id];}}
   else if(d.t==='s'){NET.snap=d.s;}
   else if(d.t==='full'){netFail({type:'full'});}
@@ -2226,11 +2227,11 @@ const SC_LOBBY={
  update(){
   if(P.b||(NET.err&&(P.a||P.start))){if(NET.on&&!NET.host)NET.send({t:'bye'});netClose();NET.err=false;scene=SC_MULTI;return;}
   if(NET.host&&NET.on&&(nav('left')||nav('right'))){NET.indep=!NET.indep;SFX.move();sendLobby();}
-  if(NET.host&&NET.on&&(P.a||P.start)){if(NET.lobby.length<2){NET.status='IL FAUT AU MOINS 2 JOUEURS.';SFX.hurt();}else{SFX.select();netStartGame();}}
+  if(NET.host&&NET.on&&(P.a||P.start)){if(NET.lobby.length<2){NET.status='IL FAUT AU MOINS 2 JOUEURS.';SFX.hurt();}else if(NET.lobby.some(p=>(p.v|0)!==NETVER)){NET.status='UN JOUEUR DOIT RECHARGER LE JEU (CTRL+F5)';SFX.hurt();}else{SFX.select();netStartGame();}}
  },
  draw(){menuBG();txt(NET.host?'TA PARTIE':'REJOINDRE',128,8,'#e8c040','center',12);
   if(NET.code&&(NET.host?NET.on:true)){txt('CODE :',128,30,'#aaa','center');txt(NET.code,128,42,'#ffe060','center',12);}
-  NET.lobby.forEach((p,i)=>{const y=70+i*22;ctx.drawImage(sprCanvas('heroS'+((GS.frame>>4)&1),persoPal(p.pp),false),60,y-4);txt(p.name,82,y,'#fff');txt(i===0?'HÔTE':(p.id===NET.id?'TOI':''),196,y,'#888','right');});
+  NET.lobby.forEach((p,i)=>{const y=70+i*22;ctx.drawImage(sprCanvas('heroS'+((GS.frame>>4)&1),persoPal(p.pp),false),60,y-4);txt(p.name,82,y,'#fff');if((p.v|0)!==NETVER)txt('ANCIENNE VERSION',196,y+9,'#ff6060','right',7);txt(i===0?'HÔTE':(p.id===NET.id?'TOI':''),196,y,'#888','right');});
   for(let i=NET.lobby.length;i<4;i++)txt('· · ·',82,70+i*22,'#444');
   if(NET.on){txt((NET.host?'◀ ':'')+(NET.indep?'CHACUN SON CHEMIN':'ENSEMBLE, MÊME ÉCRAN')+(NET.host?' ▶':''),128,152,'#ffe060','center');
    txt(NET.indep?'TA PROPRE PARTIE, LES AUTRES EN FANTÔMES':'TOUS DANS LA MÊME SALLE, ON AVANCE ENSEMBLE',128,162,'#888','center',7);}
