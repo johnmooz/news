@@ -29,6 +29,7 @@ button{font:inherit;cursor:pointer}
 .top .spacer{flex:1}
 .ghost{background:transparent;border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:7px 14px}
 .ghost:hover{border-color:#555a70}
+.ghost.off{opacity:.45;text-decoration:line-through}
 .netinfo{font-size:13px;color:#cfc8ba;background:#1d2030;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
 
 /* ---------- Buttons ---------- */
@@ -205,6 +206,8 @@ input.code{font-size:26px;letter-spacing:8px;text-transform:uppercase;text-align
   <h1>SKULL</h1><span class="sub">Pose · Parie · Bluffe</span>
   <span class="spacer"></span>
   <span id="netInfo" class="netinfo hidden"></span>
+  <button id="btnMusic" class="ghost" onclick="toggleMusic()" title="Musique d'ambiance">🎵</button>
+  <button id="btnSfx" class="ghost" onclick="toggleSfx()" title="Bruitages">🔊</button>
   <button id="btn3d" class="ghost hidden" onclick="open3D()">🥽 Vue 3D / VR</button>
   <button id="btnMenu" class="ghost hidden" onclick="leaveGame()">↺ Menu</button>
 </header>
@@ -527,7 +530,7 @@ function showGame(){
   $('game').classList.remove('hidden'); $('btnMenu').classList.remove('hidden'); $('btn3d').classList.remove('hidden');
 }
 function leaveGame(){
-  token++; S = null;
+  token++; S = null; setMusicMode('off'); AU.last = null;
   closeNet(); close3D();
   ['game','over','handoff','btnMenu','btn3d','netInfo','lobby'].forEach(id => $(id).classList.add('hidden'));
   $('setup').classList.remove('hidden'); $('setupForm').classList.remove('hidden');
@@ -779,6 +782,7 @@ function render(){
   if(isHost()) syncNet();
   renderSeats(); renderCenter(); renderPanel(); renderSide(); renderOverlays();
   if(V3.on) sync3D();
+  audioOnRender();
   S.flash = null;
 }
 
@@ -1694,6 +1698,187 @@ function frame3D(time){
     });
   } else V3.dots.forEach(d => d.visible = false);
   V3.renderer.render(V3.scene, V3.camera);
+}
+
+/* ======================================================
+   SON : musique d'ambiance (calme / enchères) et bruitages,
+   entièrement générés dans le navigateur (Web Audio)
+   ====================================================== */
+const AU = { ctx:null, master:null, music:null, sfx:null, noise:null,
+  musicOn: store.get('skull-music') !== '0', sfxOn: store.get('skull-sfx') !== '0',
+  mode:'off', step:0, next:0, timer:null, last:null };
+const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+
+function ensureAudio(){
+  if(AU.ctx){ if(AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return;
+  const c = AU.ctx = new AC();
+  AU.master = c.createGain(); AU.master.gain.value = 0.8;
+  const comp = c.createDynamicsCompressor(); AU.master.connect(comp); comp.connect(c.destination);
+  AU.music = c.createGain(); AU.music.gain.value = 0; AU.music.connect(AU.master);
+  AU.sfx = c.createGain(); AU.sfx.gain.value = AU.sfxOn ? 0.9 : 0; AU.sfx.connect(AU.master);
+  // écho léger pour la musique
+  const dl = c.createDelay(); dl.delayTime.value = 0.32;
+  const fb = c.createGain(); fb.gain.value = 0.28;
+  const wet = c.createGain(); wet.gain.value = 0.25;
+  AU.music.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(AU.master);
+  const len = c.sampleRate;
+  AU.noise = c.createBuffer(1, len, c.sampleRate);
+  const d = AU.noise.getChannelData(0);
+  for(let i=0;i<len;i++) d[i] = Math.random()*2 - 1;
+  AU.next = c.currentTime + 0.1;
+  AU.timer = setInterval(schedMusic, 25);
+}
+document.addEventListener('pointerdown', ensureAudio);
+document.addEventListener('keydown', ensureAudio);
+
+function toggleMusic(){
+  ensureAudio();
+  AU.musicOn = !AU.musicOn; store.set('skull-music', AU.musicOn ? '1' : '0');
+  $('btnMusic').classList.toggle('off', !AU.musicOn);
+  setMusicMode(AU.mode, true);
+}
+function toggleSfx(){
+  ensureAudio();
+  AU.sfxOn = !AU.sfxOn; store.set('skull-sfx', AU.sfxOn ? '1' : '0');
+  $('btnSfx').classList.toggle('off', !AU.sfxOn);
+  if(AU.sfx) AU.sfx.gain.setTargetAtTime(AU.sfxOn ? 0.9 : 0, AU.ctx.currentTime, 0.05);
+  if(AU.sfxOn) sfx('flower');
+}
+$('btnMusic').classList.toggle('off', !AU.musicOn);
+$('btnSfx').classList.toggle('off', !AU.sfxOn);
+
+/* ----- instruments ----- */
+function tone(type, freq, t, dur, vol, dest, opts={}){
+  const c = AU.ctx, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if(opts.to) o.frequency.exponentialRampToValueAtTime(opts.to, t + dur);
+  if(opts.detune) o.detune.value = opts.detune;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + (opts.att || 0.005));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let last = g;
+  if(opts.lp){ const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = opts.lp; f.Q.value = opts.q || 1; g.connect(f); last = f; }
+  o.connect(g); last.connect(dest);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function noiseHit(t, dur, vol, dest, freq=8000, type='highpass'){
+  const c = AU.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = AU.noise; f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(dest);
+  s.start(t, Math.random()*0.5); s.stop(t + dur + 0.02);
+}
+function kick(t, vol, dest){ tone('sine', 110, t, 0.28, vol, dest, {to:38}); }
+
+/* ----- musique ----- */
+const SONGS = {
+  // ambiance calme : guitare pincée, La mineur (Am F C E)
+  calm: { tempo: 84, chords: [[57,60,64],[53,57,60],[48,52,55],[52,56,59]],
+    play(step, t, ch, sp){
+      const s = step % 16;
+      if(s === 0 || s === 8) tone('triangle', midi(ch[0]-12), t, sp*7, 0.16, AU.music, {lp:600});
+      if(s % 2 === 0){
+        const seq = [0,1,2,1,0,2,1,2];
+        const n = ch[seq[(s/2)|0]] + ((s === 6 || s === 14) ? 12 : 0);
+        tone('triangle', midi(n), t, sp*3, 0.09, AU.music, {lp:2600});
+        tone('sine', midi(n+12), t, sp*1.5, 0.025, AU.music);
+      }
+      if(s % 4 === 2) noiseHit(t, 0.06, 0.035, AU.music, 6000);
+      if(s === 12 && Math.random() < 0.5) tone('sine', midi(ch[2]+24), t, sp*6, 0.03, AU.music, {att:0.05});
+    }},
+  // enchères : pulsation tendue, cœur qui bat, Ré mineur (Dm Eb Dm C#dim)
+  tense: { tempo: 116, chords: [[50,53,57],[51,55,58],[50,53,57],[49,52,55]],
+    play(step, t, ch, sp){
+      const s = step % 16;
+      if(s % 2 === 0) tone('sawtooth', midi(ch[0] - 24 + (s % 4 === 2 ? 12 : 0)), t, sp*1.6, 0.11, AU.music, {lp:420, q:4});
+      if(s === 0 || s === 3 || s === 8 || s === 11) kick(t, s % 8 === 0 ? 0.55 : 0.35, AU.music);
+      noiseHit(t, 0.03, s % 4 === 0 ? 0.05 : 0.022, AU.music, 9000);
+      if(s % 4 === 2) tone('square', midi(ch[2] + 12), t, sp*0.7, 0.035, AU.music, {lp:1800});
+      if(s === 0) tone('sawtooth', midi(ch[1]), t, sp*15, 0.035, AU.music, {lp:900, att:0.3, detune:8});
+      if(s === 14 && (step >> 4) % 4 === 3) tone('square', midi(ch[0]+13), t, sp*2, 0.04, AU.music, {lp:1500});
+    }}
+};
+function schedMusic(){
+  const c = AU.ctx; if(!c) return;
+  const song = SONGS[AU.mode];
+  if(!song){ AU.next = c.currentTime + 0.05; return; }
+  const sp = 60 / song.tempo / 4;
+  if(AU.next < c.currentTime - 0.2) AU.next = c.currentTime + 0.05;
+  while(AU.next < c.currentTime + 0.12){
+    const ch = song.chords[((AU.step >> 4) % song.chords.length)];
+    try{ song.play(AU.step, AU.next, ch, sp); }catch(e){}
+    AU.next += sp; AU.step++;
+  }
+}
+function setMusicMode(mode, force){
+  if(!AU.ctx) { AU.mode = mode; return; }
+  const on = AU.musicOn && mode !== 'off';
+  if(mode !== AU.mode){ AU.step = 0; AU.next = AU.ctx.currentTime + 0.08; }
+  if(mode !== AU.mode || force){
+    const g = AU.music.gain, now = AU.ctx.currentTime;
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(0, now + 0.06);
+    g.linearRampToValueAtTime(on ? (mode === 'tense' ? 0.75 : 0.7) : 0, now + 0.9);
+  }
+  AU.mode = mode;
+}
+
+/* ----- bruitages ----- */
+function sfx(kind){
+  if(!AU.ctx || !AU.sfxOn) return;
+  const c = AU.ctx, t = c.currentTime + 0.01, out = AU.sfx;
+  switch(kind){
+    case 'place':   // carte posée sur le bois
+      tone('sine', 190, t, 0.09, 0.35, out, {to:120}); noiseHit(t, 0.04, 0.18, out, 1800, 'bandpass'); break;
+    case 'flower':  // fleur : carillon lumineux
+      [72,76,79,84].forEach((n,i) => { tone('sine', midi(n), t + i*0.06, 0.6, 0.22, out); tone('triangle', midi(n+12), t + i*0.06, 0.25, 0.05, out); });
+      noiseHit(t, 0.25, 0.05, out, 9000); break;
+    case 'skull':   // tête de mort : coup sourd, grondement et accord dissonant
+      tone('sine', 120, t, 0.9, 0.9, out, {to:32});
+      noiseHit(t, 0.5, 0.35, out, 500, 'lowpass');
+      [38,44,45].forEach(n => tone('sawtooth', midi(n), t + 0.05, 1.6, 0.12, out, {lp:700, att:0.02, detune:-12}));
+      tone('square', midi(70), t + 0.12, 0.9, 0.05, out, {to:midi(58), lp:1500});
+      break;
+    case 'bet':     // pari
+      tone('triangle', midi(76), t, 0.12, 0.25, out); tone('triangle', midi(83), t + 0.09, 0.25, 0.25, out); break;
+    case 'pass':
+      tone('sine', midi(55), t, 0.18, 0.2, out, {to:midi(50)}); break;
+    case 'win':     // pari réussi
+      [60,64,67,72,76].forEach((n,i) => tone('square', midi(n), t + 0.35 + i*0.09, 0.35, 0.07, out, {lp:2500}));
+      break;
+    case 'lose':
+      [57,56,55,54].forEach((n,i) => tone('sawtooth', midi(n), t + 0.6 + i*0.18, 0.3, 0.07, out, {lp:900}));
+      break;
+    case 'victory':
+      [60,64,67,72,67,72,76,79,84].forEach((n,i) => tone('square', midi(n), t + i*0.12, 0.4, 0.07, out, {lp:3000}));
+      break;
+  }
+}
+
+/* ----- réaction à l'état du jeu (local, hôte et invités) ----- */
+function audioOnRender(){
+  if(!S) return;
+  const ph = S.phase;
+  setMusicMode(ph === 'bidding' || ph === 'challenge' ? 'tense' : ph === 'over' ? 'off' : 'calm');
+  const now = { phase: ph, total: tableTotal(), bid: S.bid ? S.bid.value + '/' + S.bid.player : '', passed: S.players.filter(p => p.passed).length, round: S.round };
+  const L = AU.last;
+  if(S.flash){
+    const p = S.players[S.flash.player];
+    const card = p && p.stack[S.flash.index];
+    sfx(card === 'S' ? 'skull' : 'flower');
+  }
+  if(L && L.round === now.round){
+    if(now.total > L.total) sfx('place');
+    if(now.bid && now.bid !== L.bid) sfx('bet');
+    else if(now.passed > L.passed && ph === 'bidding') sfx('pass');
+  }
+  if(L && L.phase !== ph){
+    if(ph === 'result') sfx(/réussit/.test(S.result) ? 'win' : 'lose');
+    if(ph === 'over') sfx('victory');
+  }
+  AU.last = now;
 }
 
 renderSetup();
