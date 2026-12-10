@@ -117,6 +117,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
       <div class="row">
         <label>Manches <select id="nMan"><option>1</option><option selected>3</option><option>5</option><option>7</option></select></label>
         <label>Palets par joueur et par manche <select id="nPal"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <label>Les palets se touchent <select id="coll"><option value="1" selected>Oui, ils se poussent</option><option value="0">Non, ils se traversent</option></select></label>
       </div>
     </div>
     </div>
@@ -249,7 +250,7 @@ function renderPlayers(){
       ${p.ai&&mode!=='join'?`<select data-k="diff">${Object.keys(DIFF).map(d=>`<option value="${d}" ${d===p.diff?'selected':''}>${DIFF[d].n}</option>`).join('')}</select>`:''}
       <select data-k="type" aria-label="Palet">${Object.keys(TYPES).map(t=>`<option value="${t}" ${t===p.type?'selected':''}>Palet ${TYPES[t].name.toLowerCase()}</option>`).join('')}</select>
     </div>
-    <div class="row">${COLORS.map(c=>`<button class="sw ${c===p.color?'on':''}" style="background:${c}" data-c="${c}" aria-label="Couleur"></button>`).join('')}</div>
+    <div class="row">${COLORS.map(c=>{const t=mode!=='join'&&cfgPlayers.some(q=>q!==p&&q.color===c);return `<button class="sw ${c===p.color?'on':''}" style="background:${c};${t?'opacity:.3':''}" data-c="${c}" aria-label="Couleur${t?' (prise, échange)':''}" title="${t?'Déjà prise : les couleurs seront échangées':''}"></button>`}).join('')}</div>
   </div>`).join('');
   $('addPl').classList.toggle('hide',mode==='join');$('addPl').disabled=cfgPlayers.length>=6;
 }
@@ -258,7 +259,7 @@ $('players').addEventListener('click',e=>{
   if(a==='rnd')p.name=rndName(cfgPlayers.map(q=>q.name));
   else if(a==='del')cfgPlayers.splice(+pl.dataset.i,1);
   else if(a==='hum')p.ai=false;else if(a==='ai')p.ai=true;
-  else if(e.target.dataset.c)p.color=e.target.dataset.c;else return;
+  else if(e.target.dataset.c){const c=e.target.dataset.c,o=cfgPlayers.find(q=>q!==p&&q.color===c);if(o)o.color=p.color;p.color=c}else return;
   renderPlayers();netLobbyPush();
 });
 $('players').addEventListener('input',e=>{const pl=e.target.closest('.pl');const k=e.target.dataset.k;if(pl&&k){cfgPlayers[+pl.dataset.i][k]=e.target.value;netLobbyPush()}});
@@ -555,7 +556,7 @@ function renderRemotes(){
   const r=Object.values(net.remotes);
   $('remoteList').innerHTML=r.length?r.map(p=>`<span class="chip"><span class="dot" style="background:${p.color}"></span>${esc(p.name)} · en ligne</span>`).join(''):'<span class="st" style="margin:0">Personne pour l’instant.</span>';
 }
-function lobbyState(){return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,lob:[...cfgPlayers.map(p=>[p.name,p.color,p.ai?1:0]),...Object.values(net.remotes).map(p=>[p.name,p.color,0])]}}
+function lobbyState(){const l=uniqColors([...cfgPlayers.map(p=>({name:p.name,color:p.color,ai:p.ai?1:0})),...Object.values(net.remotes).map(p=>({name:p.name,color:p.color,ai:0}))]);return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,coll:$('coll').value==='1'?1:0,lob:l.map(p=>[p.name,p.color,p.ai])}}
 function netLobbyPush(){if(net.role==='host'&&net.t&&phase==='menu')net.t.send(lobbyState());if(net.role==='guest')guestPush(true)}
 async function joinGame(){
   const code=$('codeIn').value.trim().toUpperCase();if(code.length<4){$('joinSt').textContent='Le code fait 5 caractères.';return}
@@ -577,7 +578,7 @@ function guestOnMsg(peer,d){
   if(!d||d.r!=='h')return;net.hostPeer=peer;net.lastHost=d;
   if(d.ph==='lobby'){
     if(phase!=='menu')toMenu(true);
-    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}. L’hôte va lancer la partie.`;
+    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, palets ${d.coll?'qui se touchent':'qui se traversent'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
     $('lobbyList').innerHTML=(d.lob||[]).map(p=>`<span class="chip"><span class="dot" style="background:${COLORS.includes(p[1])?p[1]:'#fff'}"></span>${esc(String(p[0]).slice(0,18))}${p[2]?' · ordi':''}</span>`).join('');
     return;
   }
@@ -588,13 +589,16 @@ function guestOnMsg(peer,d){
 let game=null,phase='menu',aim={x:0,ang:0,pw:0},lastPuck=null,timers=[],ev=null,evId=0;
 const later=(f,ms)=>timers.push(setTimeout(f,ms));
 const isGuest=()=>net.role==='guest';
+function uniqColors(list){const used=new Set();list.forEach(p=>{if(used.has(p.color)||!COLORS.includes(p.color))p.color=COLORS.find(c=>!used.has(c))||p.color;used.add(p.color)});return list}
 function startGame(){
+  uniqColors(cfgPlayers);
   cfgPlayers.forEach((p,i)=>{if(!p.name.trim())p.name='Joueur '+(i+1)});
-  store.players=cfgPlayers;store.level=cfgLevel;store.mat=cfgMat;save();
+  store.players=cfgPlayers;store.level=cfgLevel;store.mat=cfgMat;store.coll=$('coll').value;save();
   timers.forEach(clearTimeout);timers=[];
   const pl=cfgPlayers.map((p,i)=>({...p,id:'h'+i,remote:null}));
   if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
-  game={players:pl.map(p=>({...p,T:TYPES[p.type],total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
+  uniqColors(pl);
+  game={coll:$('coll').value==='1',players:pl.map(p=>({...p,T:TYPES[p.type],total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
   showGameUI();initAudio();nextManche();
 }
 function showGameUI(){$('menu').classList.add('hide');$('hud').classList.remove('hide');$('over').classList.add('hide');$('sum').classList.add('hide')}
@@ -774,6 +778,7 @@ $('newCode').onclick=startHosting;
 $('copyCode').onclick=()=>{try{navigator.clipboard.writeText(net.code).then(()=>$('copyCode').textContent='Copié !',()=>{})}catch(e){}};
 $('joinBtn').onclick=joinGame;
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')joinGame()});
+if(store.coll)$('coll').value=store.coll;
 setMode('local');renderLevels();
 
 /* ---------- VR ---------- */
@@ -842,7 +847,7 @@ renderer.setAnimationLoop(()=>{
   if(!guest){acc+=dt;
     while(acc>=DT){acc-=DT;
       pucks.forEach(p=>step(p,DT));
-      for(let i=0;i<pucks.length;i++)for(let j=i+1;j<pucks.length;j++){const a=pucks[i],b=pucks[j];if((a.state==='move'||a.state==='rest')&&(b.state==='move'||b.state==='rest')&&(a.state==='move'||b.state==='move'))collide(a,b)}
+      if(game&&game.coll)for(let i=0;i<pucks.length;i++)for(let j=i+1;j<pucks.length;j++){const a=pucks[i],b=pucks[j];if((a.state==='move'||a.state==='rest')&&(b.state==='move'||b.state==='rest')&&(a.state==='move'||b.state==='move'))collide(a,b)}
     }
   }
   const kk=Math.min(1,dt*14);
