@@ -21,6 +21,20 @@
   #hud .box{pointer-events:auto;background:rgba(0,0,0,.6);border:1px solid #5a2030;border-radius:12px;padding:8px 14px;font-size:14px;display:flex;align-items:center;gap:10px}
   #hud button{font-size:15px;padding:8px 14px;margin:0;background:#ffcf3a;color:#300}
   #msg{color:#f88;font-size:13px;margin-top:10px;min-height:1em}
+  .panel{max-height:calc(100vh - 32px);overflow:auto}
+  .mp{margin-top:16px;padding-top:14px;border-top:1px solid #4a1824;text-align:left}
+  .mpt{font-weight:800;color:#ffcf3a;margin-bottom:8px}.mpt span{font-weight:400;color:#a99;font-size:13px}
+  .mprow{display:flex;gap:8px;margin:6px 0}
+  .mp input{flex:1;min-width:0;font:inherit;font-size:16px;padding:11px 12px;border-radius:10px;border:1px solid #6a4a70;background:#1a1020;color:#fff;outline:none}
+  .mp input:focus{border-color:#ffcf3a}
+  .mp input.code{text-transform:uppercase;letter-spacing:6px;font-weight:800;text-align:center}
+  .mp button{margin:0}
+  .mp .sq{background:#2a2030;color:#fff;border:1px solid #6a4a70;padding:0 14px}
+  .mp .mpb{flex:1;background:#7a1020;color:#fff}
+  #mpInfo{font-size:14px;color:#ecc;line-height:1.5}
+  #mpInfo .big{font-family:Impact,"Arial Black",sans-serif;font-size:44px;letter-spacing:8px;color:#ffcf3a;text-shadow:0 0 12px #ff3a10;display:block;text-align:center;margin:4px 0}
+  #mpInfo ul{margin:6px 0 0;padding-left:20px}
+  #hudNet{display:none;font-size:13px;color:#ffcf3a}
 </style>
 <script type="importmap">
 {"imports":{
@@ -38,6 +52,13 @@
     <button id="btnDesk">▶ Jouer sur l'écran</button><br>
     <label><input type="checkbox" id="comfort"> Mode confort (moins d'inclinaison du wagon)</label>
     <div id="msg"></div>
+    <div class="mp">
+      <div class="mpt">👻 À plusieurs en ligne <span>(gratuit, avec un code)</span></div>
+      <div class="mprow"><input id="mpName" maxlength="16" placeholder="Ton nom" autocomplete="off"><button id="mpDice" class="sq" title="Nom au hasard" aria-label="Nom au hasard">🎲</button></div>
+      <div class="mprow"><button id="mpHost" class="mpb">Créer une partie</button></div>
+      <div class="mprow"><input id="mpCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" class="code"><button id="mpJoin" class="mpb">Rejoindre</button></div>
+      <div id="mpInfo"></div>
+    </div>
     <p class="small">
       Dans le casque : <b>gâchette</b> pour lancer l'attraction.<br>
       Sur écran : <b>Espace</b> pour lancer, <b>glisser la souris</b> pour regarder autour.<br>
@@ -45,7 +66,7 @@
     </p>
   </div>
 </div>
-<div id="hud"><div class="box"><span id="hudTxt">Installe-toi dans le wagon…</span><button id="btnGo">▶ Lancer (Espace)</button></div></div>
+<div id="hud"><div class="box"><span id="hudTxt">Installe-toi dans le wagon…</span><span id="hudNet"></span><button id="btnGo">▶ Lancer (Espace)</button></div></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -695,7 +716,7 @@ addScene({u:rawU(26,27,0.3),side:1,dist:4.4,trigger:5,color:0xff2000,li0:1,light
 /* ============================================================
    WAGON
    ============================================================ */
-{const c=rig;const red=M(0x8a0f14,{emissive:0x100000}),blk=M(0x111111);
+function buildCart(c,col){const red=M(col||0x8a0f14,{emissive:0x100000}),blk=M(0x111111);
   box(1.3,0.18,1.7,red,0,0.22,0,c);box(0.08,0.6,1.7,red,-0.65,0.55,0,c);box(0.08,0.6,1.7,red,0.65,0.55,0,c);
   box(1.3,1.05,0.1,red,0,0.8,0.85,c);box(1.1,0.12,0.5,blk,0,0.48,0.25,c);box(1.1,0.65,0.1,blk,0,0.85,0.52,c);
   box(1.3,0.85,0.12,red,0,0.6,-0.85,c);
@@ -704,6 +725,7 @@ addScene({u:rawU(26,27,0.3),side:1,dist:4.4,trigger:5,color:0xff2000,li0:1,light
   [[-0.55,0.6],[0.55,0.6],[-0.55,-0.6],[0.55,-0.6]].forEach(([x,z])=>{const w=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,0.1,12),blk);w.rotation.z=Math.PI/2;w.position.set(x,0.12,z);c.add(w);});
   box(0.3,0.15,0.05,B(0xfff0c0),0,0.35,-0.92,c);
 }
+buildCart(rig);
 const headlamp=new THREE.SpotLight(0xfff0d0,9,28,0.55,0.5,1);headlamp.position.set(0,0.45,-0.95);rig.add(headlamp);
 const hlT=new THREE.Object3D();hlT.position.set(0,-0.3,-8);rig.add(hlT);headlamp.target=hlT;
 
@@ -717,7 +739,8 @@ function drawPanel(title,sub){pg.clearRect(0,0,1024,440);pg.fillStyle='rgba(12,2
 drawPanel('TRAIN FANTÔME','Appuie sur la gâchette\npour lancer l\'attraction');
 
 /* Manettes */
-function onAction(){initAudio();if(state==='station')startRide();else if(state==='finished'){resetRide();startRide();}}
+function onAction(){initAudio();if(NET.on&&!NET.host){hudTxt.textContent='C’est '+(NET.hostName||'l’hôte')+' qui lance le train…';return;}
+  if(state==='station')startRide();else if(state==='finished'){resetRide();startRide();}netSendRide();}
 for(let i=0;i<2;i++){const c=renderer.xr.getController(i);c.addEventListener('selectstart',onAction);rig.add(c);
   const gp=renderer.xr.getControllerGrip(i);const h=new THREE.Group();box(0.05,0.04,0.12,M(0x333333),0,0,0.02,h);const r=new THREE.Mesh(new THREE.TorusGeometry(0.04,0.006,6,16),B(0xff3040));r.position.set(0,0.01,-0.04);h.add(r);gp.add(h);rig.add(gp);}
 function rumble(i,ms){const s=renderer.xr.getSession();if(!s)return;for(const src of s.inputSources){const h=src.gamepad&&src.gamepad.hapticActuators&&src.gamepad.hapticActuators[0];try{if(h&&h.pulse)h.pulse(i,ms);}catch(e){}}}
@@ -809,31 +832,41 @@ function say(text){try{const u=new SpeechSynthesisUtterance(text);u.lang='fr-FR'
 /* ============================================================
    LOGIQUE DE L'ATTRACTION
    ============================================================ */
-let state='station',sCart=0,v=0,countdown=0,lifting=false,pitchFactor=1;
+let state='station',sCart=0,headS=0,v=0,countdown=0,lifting=false,pitchFactor=1;
+const GAP=1.95;let myIdx=0;
 let clackAcc=0,chainAcc=0,hbAcc=0,ambAcc=5;
 const CRUISE=3.2,LIFT=2.0;
 const hudTxt=document.getElementById('hudTxt'),btnGo=document.getElementById('btnGo');
 function startRide(){state='countdown';countdown=4;SFX.bell();say("Bienvenue dans le train fantôme. Gardez les mains à l'intérieur du wagon... si vous tenez à elles.");
   panel.visible=false;hudTxt.textContent='Accroche-toi…';btnGo.style.display='none';}
-function resetRide(){sCart=0;v=0;state='station';SC.forEach(sc=>{sc.fired=false;sc.t=0;sc.li=sc.li0??0;sc.reset&&sc.reset(sc);});stormUntil=0;blackoutUntil=0;placeRig(0,true);}
-function finishRide(){state='finished';v=0;say("Vous avez survécu... cette fois.");drawPanel('TU AS SURVÉCU !','Gâchette pour refaire un tour…\n(si tu oses)');panel.visible=true;
-  hudTxt.textContent='Tu as survécu !';btnGo.textContent='↻ Refaire un tour';btnGo.style.display='';}
+function resetRide(){sCart=-myIdx*GAP;headS=0;v=0;state='station';SC.forEach(sc=>{sc.fired=false;sc.t=0;sc.li=sc.li0??0;sc.reset&&sc.reset(sc);});stormUntil=0;blackoutUntil=0;placeRig(0,true);}
+function finishRide(){state='finished';v=0;say("Vous avez survécu... cette fois.");
+  const guest=NET.on&&!NET.host;
+  drawPanel('TU AS SURVÉCU !',guest?`${NET.hostName} peut relancer\nun tour… (si vous osez)`:'Gâchette pour refaire un tour…\n(si tu oses)');panel.visible=true;
+  hudTxt.textContent='Tu as survécu !';btnGo.textContent='↻ Refaire un tour';btnGo.style.display=guest?'none':'';netSendRide();}
 const _q=new THREE.Quaternion(),_m=new THREE.Matrix4();
-function placeRig(dt,snap){const f=frame(sCart/L);const f2=frame((sCart+1.2)/L);rig.position.copy(f.p);
+function cartPose(s,pos,quat){const f=frame(s/L);const f2=frame((s+1.2)/L);pos.copy(f.p);
   const t=f.t.clone().add(f2.t).normalize();t.y*=pitchFactor;t.normalize();const side=new V3().crossVectors(t,UP).normalize();const up=new V3().crossVectors(side,t);
-  _m.makeBasis(side,up,t.clone().negate());_q.setFromRotationMatrix(_m);if(snap)rig.quaternion.copy(_q);else rig.quaternion.slerp(_q,1-Math.exp(-dt*9));}
+  _m.makeBasis(side,up,t.clone().negate());quat.setFromRotationMatrix(_m);}
+function placeRig(dt,snap){cartPose(sCart,rig.position,_q);if(snap)rig.quaternion.copy(_q);else rig.quaternion.slerp(_q,1-Math.exp(-dt*9));}
 placeRig(0,true);
 
 function updateRide(dt){
+  if(NET.on&&!NET.host){ // passager : la tête du train suit l'hôte
+    if(state==='riding'){headS+=v*dt;headS+=(NET.rh-headS)*Math.min(1,dt*2.5);}
+    else headS+=(NET.rh-headS)*Math.min(1,dt*4);
+    sCart=headS-myIdx*GAP;lifting=state==='riding'&&frame(((sCart%L)+L)%L/L).t.y>0.06;placeRig(dt,false);return;
+  }
   if(state==='countdown'){countdown-=dt;if(countdown<=0){state='riding';v=0.4;hudTxt.textContent='Bon voyage…';}}
   lifting=false;
-  if(state==='riding'){const f=frame(sCart/L);const slope=f.t.y;lifting=slope>0.06;
-    let cap=Infinity;SC.forEach(sc=>{if(sc.slow&&sCart>sc.s-sc.slow[0]&&sCart<sc.s+sc.slow[1])cap=Math.min(cap,sc.slow[2]);});
+  if(state==='riding'){const f=frame(headS/L);const slope=f.t.y;lifting=slope>0.06;
+    let cap=Infinity;SC.forEach(sc=>{if(sc.slow&&headS>sc.s-sc.slow[0]&&headS<sc.s+sc.slow[1])cap=Math.min(cap,sc.slow[2]);});
     if(lifting)v+=(Math.min(LIFT,cap)-v)*Math.min(1,dt*1.5);
     else{v+=(-9.8*slope*0.6+(CRUISE-v)*0.25)*dt;if(v>cap)v+=(cap-v)*Math.min(1,dt*3);}
-    const rem=L-sCart;if(rem<14)v=Math.min(v,0.45+rem*0.3);
-    v=clamp(v,0.3,12);sCart+=v*dt;if(sCart>=L-0.03){sCart=L;finishRide();}
+    const rem=L-headS;if(rem<14)v=Math.min(v,0.45+rem*0.3);
+    v=clamp(v,0.3,12);headS+=v*dt;if(headS>=L-0.03){headS=L;sCart=L-myIdx*GAP;finishRide();}
   }
+  sCart=headS-myIdx*GAP;
   placeRig(dt,false);
 }
 function updateDoors(dt){doors.forEach(d=>{const ds=d.s-sCart;const open=(state==='riding'||state==='countdown')&&ds<8&&ds>-5;
@@ -893,11 +926,168 @@ btnVR.addEventListener('click',async()=>{initAudio();
 });
 
 /* ============================================================
+   MULTIJOUEUR EN LIGNE (gratuit, code à 5 caractères)
+   Chaque joueur a son wagon dans le même train ; l'hôte conduit.
+   ============================================================ */
+const RNAMES=['Fantôme Farceur','Zombie Zen','Vampire Timide','Momie Pressée','Squelette Rigolo','Citrouille Folle','Chauve-Souris','Sorcière Sympa','Loup-Garou','Frankenstein','Spectre Bleu','Goule Gourmande','Dracula Junior','Monstre Poilu','Araignée Agile','Gargouille','Esprit Frappeur','Petit Diable','Croque-Mitaine','Dame Blanche'];
+const randName=()=>RNAMES[(Math.random()*RNAMES.length)|0];
+const cleanName=x=>String(x||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,16)||'Passager';
+const escH=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lsGet=(k,d)=>{try{return localStorage.getItem(k)??d;}catch(e){return d;}},lsSet=(k,x)=>{try{localStorage.setItem(k,x);}catch(e){}};
+const NET={on:false,host:false,id:Math.random().toString(36).slice(2,10),code:'',tr:null,roster:[],rh:0,hostName:'',sendAcc:0,poseAcc:0};
+const CODECH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',genCode=()=>Array.from({length:5},()=>CODECH[(Math.random()*CODECH.length)|0]).join(''),pid=c=>'trainfantome-'+c.toLowerCase();
+NET.send=m=>{if(NET.tr)try{NET.tr.send(m);}catch(e){}};
+function loadPeer(){return new Promise((res,rej)=>{if(window.Peer)return res();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';sc.onload=()=>res();sc.onerror=()=>rej({type:'script'});document.head.appendChild(sc);});}
+async function netOpen(code,asHost){
+  if(window.claude&&typeof window.claude.use==='function'){
+    let room=null;try{room=await window.claude.use('room');}catch(e){}
+    if(room){const r=room.join?room.join('tf-'+code):room;r.on('tf',d=>{if(d&&d.code===code&&d.from!==NET.id)netRecv(d);});return{kind:'room',send(m){r.emit('tf',{...m,from:NET.id,code});},close(){try{r.leave&&r.leave();}catch(e){}}};}
+  }
+  await loadPeer();if(typeof RTCPeerConnection==='undefined')throw{type:'rtc'};
+  return new Promise((res,rej)=>{
+    let done=false;const conns=new Map(),peer=asHost?new Peer(pid(code),{debug:0}):new Peer({debug:0});
+    const tr={kind:'peer',send(m){m={...m,from:NET.id};if(asHost){for(const c of conns.values())if(c.open)c.send(m);}else if(tr.c&&tr.c.open)tr.c.send(m);},close(){try{peer.destroy();}catch(e){}}};
+    const ok=()=>{if(!done){done=true;res(tr);}};
+    peer.on('open',()=>{if(asHost)return ok();const c=tr.c=peer.connect(pid(code),{reliable:true});c.on('open',ok);c.on('data',d=>netRecv(d));c.on('close',()=>{if(done)netLost('La connexion avec la partie a été perdue.');});});
+    peer.on('connection',c=>{conns.set(c.peer,c);c.on('data',d=>{if(!d||typeof d!=='object')return;c.mid=d.from;for(const o of conns.values())if(o!==c&&o.open)o.send(d);netRecv(d);});c.on('close',()=>{conns.delete(c.peer);if(c.mid)netRecv({t:'bye',from:c.mid});});});
+    peer.on('error',e=>{if(!done){done=true;try{peer.destroy();}catch(x){}rej(e);}else if(!asHost&&(e.type==='network'||e.type==='disconnected'))netLost('La connexion avec la partie a été perdue.');});
+    setTimeout(()=>{if(!done){done=true;try{peer.destroy();}catch(x){}rej({type:'timeout'});}},15000);
+  });
+}
+const mpName=document.getElementById('mpName'),mpCode=document.getElementById('mpCode'),mpInfo=document.getElementById('mpInfo'),hudNet=document.getElementById('hudNet');
+mpName.value=lsGet('tf.name','')||randName();
+document.getElementById('mpDice').addEventListener('click',()=>{mpName.value=randName();});
+mpCode.addEventListener('input',()=>{mpCode.value=mpCode.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);});
+mpCode.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')joinGame();});
+mpName.addEventListener('keydown',e=>e.stopPropagation());
+document.getElementById('mpHost').addEventListener('click',()=>hostGame());
+document.getElementById('mpJoin').addEventListener('click',()=>joinGame());
+mpInfo.addEventListener('click',e=>{if(e.target.id==='mpLeave')leaveNet();if(e.target.id==='mpCopy'){const t=`Viens faire un tour de train fantôme avec moi ! Code : ${NET.code}`+(/^https?:/.test(location.protocol)?` ${location.origin}${location.pathname}#join-${NET.code}`:'');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{e.target.textContent='Copié !';}).catch(()=>{});}});
+function myName(){const n=cleanName(mpName.value);mpName.value=n;lsSet('tf.name',n);return n;}
+function netFailMsg(e){const t=e&&e.type;return t==='peer-unavailable'?'Code introuvable : vérifie les 5 caractères et que la partie a bien été créée.':t==='unavailable-id'?'Code déjà pris, réessaie.':'Connexion impossible ici. Ouvre le jeu depuis ton site GitHub (l’aperçu de Claude bloque les connexions entre appareils) et vérifie ta connexion internet.';}
+async function hostGame(){
+  leaveNet(true);const name=myName();
+  NET.on=true;NET.host=true;NET.roster=[{id:NET.id,name,idx:0}];NET.hostName=name;myIdx=0;
+  mpInfo.innerHTML='Création de la partie…';
+  for(let k=0;k<3&&!NET.tr;k++){const code=genCode();try{NET.tr=await netOpen(code,true);NET.code=code;}catch(e){if(e&&e.type==='unavailable-id')continue;NET.on=false;NET.host=false;mpInfo.textContent=netFailMsg(e);return;}}
+  if(!NET.tr){NET.on=false;mpInfo.textContent=netFailMsg({});return;}
+  updateNetUI();
+}
+async function joinGame(){
+  const code=mpCode.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length!==5){mpInfo.textContent='Le code fait 5 caractères.';mpCode.focus();return;}
+  leaveNet(true);const name=myName();
+  NET.on=true;NET.host=false;NET.code=code;mpInfo.textContent=`Connexion à la partie ${code}…`;
+  try{NET.tr=await netOpen(code,false);}catch(e){NET.on=false;NET.code='';mpInfo.textContent=netFailMsg(e);return;}
+  NET.send({t:'hello',name});mpInfo.textContent='Connecté ! On t’installe dans ton wagon…';
+}
+function leaveNet(silent){
+  if(NET.tr){if(NET.host)NET.send({t:'end'});const t=NET.tr;NET.tr=null;setTimeout(()=>t.close(),150);}
+  NET.on=false;NET.host=false;NET.code='';NET.roster=[];NET.hostName='';
+  for(const id of [...others.keys()])removeOther(id);
+  if(myIdx!==0){myIdx=0;}
+  if(!silent){resetRide();btnGo.style.display='';btnGo.textContent='▶ Lancer (Espace)';drawPanel('TRAIN FANTÔME','Appuie sur la gâchette\npour lancer l\'attraction');panel.visible=true;}
+  updateNetUI();
+}
+function netLost(txt){leaveNet();mpInfo.textContent=txt;msg.textContent=txt;if(renderer.xr.isPresenting){drawPanel('CONNEXION PERDUE','Tu continues seul…\nGâchette pour lancer');panel.visible=true;}}
+function sendRoster(){NET.send({t:'roster',list:NET.roster,host:NET.id});syncOthers();updateNetUI();}
+function netSendRide(){if(NET.on&&NET.host&&NET.tr)NET.send({t:'ride',h:headS,v,st:state});}
+function netRecv(d){
+  if(!d||typeof d!=='object')return;
+  switch(d.t){
+    case 'hello':{
+      if(!NET.host)return;
+      let e=NET.roster.find(p=>p.id===d.from);
+      if(!e){if(NET.roster.length>=6){NET.send({t:'full',to:d.from});return;}
+        let idx=0;while(NET.roster.some(p=>p.idx===idx))idx++;e={id:d.from,name:cleanName(d.name),idx};NET.roster.push(e);}
+      else e.name=cleanName(d.name);
+      sendRoster();netSendRide();break;}
+    case 'roster':{
+      if(NET.host)return;
+      NET.roster=(Array.isArray(d.list)?d.list:[]).map(p=>({id:String(p.id),name:cleanName(p.name),idx:p.idx|0}));
+      const h=NET.roster.find(p=>p.id===d.host);NET.hostName=h?h.name:'l’hôte';
+      const me=NET.roster.find(p=>p.id===NET.id);if(me&&me.idx!==myIdx){myIdx=me.idx;sCart=headS-myIdx*GAP;placeRig(0,true);}
+      syncOthers();updateNetUI();
+      if(state==='station'){btnGo.style.display='none';hudTxt.textContent=`${NET.hostName} va lancer le train…`;drawPanel('TRAIN FANTÔME',`${NET.hostName} va lancer\nle train… accroche-toi !`);}
+      break;}
+    case 'full':if(d.to===NET.id){leaveNet();mpInfo.textContent='La partie est complète (6 wagons maximum).';}break;
+    case 'ride':{
+      if(NET.host)return;
+      NET.rh=+d.h||0;v=+d.v||0;
+      if(Math.abs(NET.rh-headS)>8){headS=NET.rh;sCart=headS-myIdx*GAP;placeRig(0,true);}
+      if(d.st!==state){
+        if(d.st==='countdown'){if(state!=='station')resetRide();headS=NET.rh;startRide();}
+        else if(d.st==='riding'){if(state==='finished')resetRide();if(state==='station'){startRide();}state='riding';headS=NET.rh;hudTxt.textContent='Bon voyage…';}
+        else if(d.st==='finished'){headS=L;sCart=L-myIdx*GAP;finishRide();}
+        else if(d.st==='station'){resetRide();}
+      }
+      break;}
+    case 'pose':{const o=others.get(d.from);if(o&&Array.isArray(d.q))o.q.set(+d.q[0],+d.q[1],+d.q[2],+d.q[3]).normalize();break;}
+    case 'bye':if(!NET.host)return;NET.roster=NET.roster.filter(p=>p.id!==d.from);sendRoster();break;
+    case 'end':if(NET.host)return;netLost(`${NET.hostName||'L’hôte'} a quitté la partie.`);break;
+  }
+}
+function updateNetUI(){
+  if(!NET.on){mpInfo.innerHTML=mpInfo.innerHTML.startsWith('Connexion')||mpInfo.innerHTML.startsWith('Création')?'':mpInfo.innerHTML;hudNet.style.display='none';return;}
+  const list=NET.roster.slice().sort((a,b)=>a.idx-b.idx).map(p=>`<li>Wagon ${p.idx+1} : <b>${escH(p.name)}</b>${p.id===NET.id?' (toi)':''}${p.id===(NET.host?NET.id:'')||p.name===NET.hostName&&p.idx===0?' 🚂':''}</li>`).join('');
+  mpInfo.innerHTML=(NET.code?`${NET.host?'Donne ce code aux autres :':'Partie'}<span class="big">${escH(NET.code)}</span>`:'')+
+    `<ul>${list}</ul><p style="margin:8px 0 0">${NET.host?'Chaque joueur a son wagon dans le même train. Quand tout le monde est là, entre en VR ou sur l’écran et lance le train !':`C’est <b>${escH(NET.hostName)}</b> qui lance le train. Entre en VR ou sur l’écran en attendant.`}</p>
+    <div class="mprow">${NET.host&&NET.code?'<button id="mpCopy" class="mpb">Copier l’invitation</button>':''}<button id="mpLeave" class="sq">Quitter</button></div>`;
+  hudNet.style.display='';hudNet.textContent=`· En ligne ${NET.code} · ${NET.roster.length} joueur${NET.roster.length>1?'s':''}`;
+}
+
+/* ----- Les wagons et les avatars des autres joueurs ----- */
+const CAR_COLS=[0x8a0f14,0x1f4fa0,0x1f7a3a,0x6a2a90,0xa0640c,0x107070];
+const AV_COLS=[0xffcf3a,0x60b0ff,0x70e090,0xd090ff,0xffa040,0x60e0d0];
+const others=new Map();
+function labelSprite(text,col){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.font='bold 60px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.lineWidth=10;g.strokeStyle='rgba(0,0,0,.85)';g.strokeText(text,256,64);g.fillStyle='#'+col.toString(16).padStart(6,'0');g.fillText(text,256,64);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false}));sp.scale.set(0.8,0.2,1);return sp;}
+function addOther(p){
+  const g=new THREE.Group();buildCart(g,CAR_COLS[p.idx%CAR_COLS.length]);
+  const col=AV_COLS[p.idx%AV_COLS.length];
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.25,0.62,14),M(col,{emissive:0x111111}));body.position.set(0,0.86,0.22);g.add(body);
+  const head=new THREE.Group();head.position.set(0,1.32,0.2);g.add(head);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.15,16,12),M(0xf0e8dc,{emissive:0x202020})));
+  [-0.055,0.055].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(0.028,8,6),B(0x111111));e.position.set(x,0.03,-0.13);head.add(e);});
+  const mouth=new THREE.Mesh(new THREE.TorusGeometry(0.035,0.01,6,12,Math.PI),B(0x401010));mouth.position.set(0,-0.05,-0.135);mouth.rotation.z=Math.PI;head.add(mouth);
+  const lab=labelSprite(p.name,col);lab.position.set(0,1.75,0.2);g.add(lab);
+  scene.add(g);
+  const o={g,head,lab,idx:p.idx,name:p.name,q:new THREE.Quaternion(),pos:new V3(),quat:new THREE.Quaternion(),init:false};
+  others.set(p.id,o);return o;
+}
+function removeOther(id){const o=others.get(id);if(!o)return;scene.remove(o.g);o.g.traverse(m=>{if(m.isMesh||m.isSprite){m.geometry&&m.geometry.dispose();}});others.delete(id);}
+function syncOthers(){
+  const want=new Map(NET.roster.filter(p=>p.id!==NET.id).map(p=>[p.id,p]));
+  for(const id of [...others.keys()]){const o=others.get(id),p=want.get(id);if(!p||p.idx!==o.idx||p.name!==o.name)removeOther(id);}
+  for(const [id,p] of want)if(!others.has(id))addOther(p);
+}
+const _oq=new THREE.Quaternion();
+function updateOthers(dt){
+  if(!others.size)return;
+  for(const o of others.values()){
+    cartPose(headS-o.idx*GAP,o.pos,_oq);
+    if(!o.init){o.g.position.copy(o.pos);o.g.quaternion.copy(_oq);o.init=true;}
+    else{o.g.position.lerp(o.pos,1-Math.exp(-dt*12));o.g.quaternion.slerp(_oq,1-Math.exp(-dt*9));}
+    o.head.quaternion.slerp(o.q,1-Math.exp(-dt*8));
+  }
+}
+const _cq2=new THREE.Quaternion(),_rq=new THREE.Quaternion();
+function netTick(dt){
+  if(!NET.on||!NET.tr)return;
+  NET.sendAcc+=dt;if(NET.host&&NET.sendAcc>=0.1){NET.sendAcc=0;netSendRide();}
+  NET.poseAcc+=dt;if(NET.poseAcc>=0.12&&others.size){NET.poseAcc=0;camera.getWorldQuaternion(_cq2);rig.getWorldQuaternion(_rq);_rq.invert().multiply(_cq2);
+    NET.send({t:'pose',q:[+_rq.x.toFixed(3),+_rq.y.toFixed(3),+_rq.z.toFixed(3),+_rq.w.toFixed(3)]});}
+}
+addEventListener('beforeunload',()=>{if(NET.on)leaveNet(true);});
+{const m=location.hash.match(/^#join-([A-Za-z0-9]{5})$/);if(m){mpCode.value=m[1].toUpperCase();mpInfo.textContent='Code rempli : choisis ton nom puis « Rejoindre ».';}}
+
+/* ============================================================
    BOUCLE
    ============================================================ */
 const clock=new THREE.Clock();let T=0;
 renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),0.05);T+=dt;
-  updateRide(dt);updateDoors(dt);updateScenes(dt);updateFx(dt);updateAudio(dt);
+  updateRide(dt);updateDoors(dt);updateScenes(dt);updateFx(dt);updateAudio(dt);updateOthers(dt);netTick(dt);
   renderer.render(scene,camera);});
 </script>
 </body>
