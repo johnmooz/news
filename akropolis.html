@@ -438,9 +438,19 @@ function schedule(){
   stopAITimer();
   if(!G||G.over||isGuest())return;
   const p=G.players[G.cur];
-  if(p.ai){const t=G.turn;aiTimer=setTimeout(()=>{if(!G||G.over||G.turn!==t)return;const m=aiChoose(p);if(m)doTurn(m.pick,m.rot,m.q,m.r);},700+Math.random()*600);}
+  if(p.ai){const t=G.turn;aiTimer=setTimeout(()=>{aiTimer=null;if(!G||G.over||G.turn!==t)return;const m=aiChoose(p);if(!(m&&doTurn(m.pick,m.rot,m.q,m.r)))fixStuck();},700+Math.random()*600);}
 }
 
+// Sécurité : si plus aucune tuile n'est jouable, la partie se termine ;
+// si l'ordinateur n'a pas joué (téléphone en veille…), on le relance.
+function fixStuck(){
+  if(!G||G.over||isGuest()||!G.stack)return;
+  if(!G.site.length&&!G.stack.length){endGame();return;}
+  if(G.site.length<=1&&!G.stack.length&&G.turn>0){endGame();return;}
+  if(!G.site.length&&G.stack.length){refill(false);afterChange();return;}
+  const p=G.players[G.cur];if(p&&p.ai&&!aiTimer)schedule();
+}
+setInterval(fixStuck,3000);
 // =====================================================================
 //  QUI SUIS-JE ? (local, hôte, invité)
 // =====================================================================
@@ -484,7 +494,7 @@ function render(){
   if(!G)return;
   const cur=G.players[G.cur],me=meIdx();
   let ti;
-  if(G.over)ti="🏁 Partie terminée";
+  if(G.over)ti=`🏁 Partie terminée — <b style="text-decoration:underline;cursor:pointer" onclick="showEnd()">voir les résultats</b>`;
   else if(canAct())ti=`À toi${!net.role&&G.players.filter(p=>!p.ai).length>1?", <b>"+esc(cur.name)+"</b>":""} ! 🪨 ${cur.stones}`;
   else ti=`Tour de <b>${esc(cur.name)}</b>${cur.ai?" 🤖":""}…`;
   $("#turnInfo").innerHTML=ti;
@@ -494,7 +504,8 @@ function render(){
     <span class="dot"></span><span class="nm">${p.ai?"🤖 ":""}${esc(p.name)}${net.role&&i===me?" (moi)":""}</span><b class="sc">${s}</b><span class="st">🪨${p.stones}</span>${G.opts.athena&&p.ath.length?`<span class="ath">${"🏛".repeat(p.ath.length)}</span>`:""}</button>`;}).join("");
   // chantier
   const act=canAct();
-  $("#site").innerHTML=G.site.map((s,i)=>`<button class="tile ${UI.sel===i?"sel":""} ${act&&i>cur.stones?"nope":""}" onclick="selectSite(${i})">
+  if(G.over)$("#site").innerHTML=`<div style="flex:1;display:flex;align-items:center;gap:8px;color:#fff;font-weight:800;font-size:13px">🏁 Plus de tuiles : la dernière est écartée.<button class="sbtn" style="background:var(--gold)" onclick="showEnd()">Résultats</button></div>`;
+  else $("#site").innerHTML=G.site.map((s,i)=>`<button class="tile ${UI.sel===i?"sel":""} ${act&&i>cur.stones?"nope":""}" onclick="selectSite(${i})">
     <canvas data-i="${i}" width="140" height="116"></canvas><span class="cost">${i?`${i} 🪨`:"gratuite"}</span>${s.st?`<span class="gain">+${s.st}🪨</span>`:""}</button>`).join("");
   document.querySelectorAll("#site canvas").forEach(c=>{const s=G.site[+c.dataset.i];if(s)drawMiniTile(c,s.tile);});
   $("#stackN").textContent=`pile : ${G.stack?G.stack.length:G.stackN}`;
@@ -777,11 +788,14 @@ $("#modal").addEventListener("click",e=>{if(e.target.id==="modal"&&!(G&&G.over))
 function openMenu(){
   modal(`<h2>Menu</h2>
     <button class="big" onclick="closeModal()">▶ Reprendre</button>
+    ${G&&G.over?`<button class="ghostb" onclick="showEnd()">🏁 Voir les résultats</button>`:""}
+    ${!isGuest()&&G&&!G.over?`<button class="ghostb" onclick="forceEnd()">🏁 Terminer et compter les points</button>`:""}
     ${!isGuest()?`<button class="ghostb" onclick="restart()">🔄 Nouvelle partie (mêmes joueurs)</button>`:""}
     <button class="ghostb" onclick="showRules()">📜 Règles</button>
     <button class="ghostb" onclick="quitGame()">🚪 Quitter vers l'accueil</button>
     ${net.role?`<p style="color:var(--mut);font-size:13px">Partie en ligne — code <b>${esc(net.code)}</b></p>`:""}`);
 }
+function forceEnd(){closeModal();if(!G||G.over||isGuest())return;addLog("La partie est arrêtée : décompte des points.");endGame();}
 function restart(){
   closeModal();if(!G)return;
   if(isHost()){const list=G.players.map(p=>({name:p.name,ai:!!p.ai&&!(p.peer&&net.conns.has(p.peer)),lvl:p.lvl,peer:p.peer&&(p.peer==="HOST"||net.conns.has(p.peer))?p.peer:null}));startGame(list);}
@@ -1092,7 +1106,8 @@ function v3Ghost(){
 }
 function v3Info(){
   if(!G)return;const cur=G.players[G.cur];
-  const t=G.over?"Partie terminée":canAct()?(UI.sel<0?"À toi : choisis une tuile au centre":"Vise ta cité · poignée = tourner · gâchette = poser"):`Tour de ${cur.name}…`;
+  const w=G.over&&G.final?G.players[G.final[0]]:null;
+  const t=G.over?(w?`Fin ! ${w.name} gagne avec ${score(w).total} pts`:"Partie terminée"):canAct()?(UI.sel<0?"À toi : choisis une tuile au centre":"Vise ta cité · poignée = tourner · gâchette = poser"):`Tour de ${cur.name}…`;
   if(t===V.infoTxt)return;V.infoTxt=t;
   setSpriteTex(V.info,1024,128,(g,w,h)=>{roundRect(g,6,6,w-12,h-12,40);g.fillStyle="#0e3550dd";g.fill();g.fillStyle="#fff";g.font="800 52px Nunito Sans";g.textAlign="center";g.fillText(t,w/2,84);});
 }
