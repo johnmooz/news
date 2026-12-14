@@ -59,6 +59,10 @@ header p{margin:6px 0 0}
 #verdict{position:absolute;left:0;right:0;bottom:0;padding:18px;text-align:center;background:linear-gradient(#0000,#000d);display:none}
 #verdict strong{display:block;font:800 clamp(40px,9vw,72px)/1 Archivo,system-ui,sans-serif}
 #status{margin:8px 2px 0;font-size:14px}
+#flip{position:absolute;right:10px;bottom:10px;z-index:3;display:none;width:52px;height:52px;padding:0;border-radius:50%;background:#000a;border-color:#fff4;font-size:24px;line-height:1}
+.camch{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.camch button{min-height:40px;font-size:15px}
+.camch button[aria-pressed=true]{background:#e9f0ec;color:#0b1012;font-weight:700}
 </style>
 <div class="main">
 <section>
@@ -67,10 +71,12 @@ header p{margin:6px 0 0}
     <canvas id="ov"></canvas>
     <div id="recbar"><i></i><span id="recTxt">Réponds maintenant…</span></div>
     <div id="prog"></div>
+    <button id="flip" type="button" title="Changer de caméra" aria-label="Changer de caméra">⟲</button>
     <div id="verdict"><strong id="vTxt"></strong><span id="vSub"></span></div>
     <div id="ph">
       <svg width="120" height="90" viewBox="0 0 120 90" aria-hidden="true"><rect x="2" y="2" width="116" height="86" rx="10" fill="#f3ead8"/><path d="M8 50 L22 48 L28 30 L34 66 L40 44 L52 47 L58 20 L64 72 L70 40 L84 46 L90 34 L96 58 L102 45 L112 46" fill="none" stroke="#c8102e" stroke-width="3" stroke-linejoin="round"/></svg>
       <div><b>Autorise la caméra et le micro</b><br><span class="mut">Tout reste dans ton navigateur, rien n'est envoyé.</span></div>
+      <div class="camch" id="camCh"><button type="button" data-f="user" aria-pressed="true">Caméra de face</button><button type="button" data-f="environment" aria-pressed="false">Caméra arrière</button></div>
       <button class="pri" id="startBtn">Démarrer le détecteur</button>
     </div>
   </div>
@@ -187,7 +193,7 @@ const IND=[
  {k:'hes',n:'Mots d\'hésitation',w:1,f:x=>String(x)}
 ];
 
-let fl=null,faceState='off',stream=null,facing='user',actx=null,analyser=null,tbuf=null,srate=44100,hasMic=false,hasCam=false;
+let fl=null,faceState='off',stream=null,facing='user',cams=[],camIdx=-1,actx=null,analyser=null,tbuf=null,srate=44100,hasMic=false,hasCam=false;
 let phase='idle',calIdx=0,calRecs=[],baseline=null,rec=null,hist=[];
 let noise=.01,lastVT=-1,prevBS=null,prevNose=null,lastLm=null,lastRoi=null,frameN=0;
 let ppg=[],ppgAvg=null,pulseVal=0,bpm=null,bpmConf=0,lastBpmT=0;
@@ -212,6 +218,7 @@ async function openStreams(){
   try{stream=await navigator.mediaDevices.getUserMedia({video:vc,audio:ac})}
   catch(e){try{stream=await navigator.mediaDevices.getUserMedia({video:vc})}catch(e2){stream=await navigator.mediaDevices.getUserMedia({audio:ac})}}
   hasCam=stream.getVideoTracks().length>0;hasMic=stream.getAudioTracks().length>0;
+  if(hasCam){const st=stream.getVideoTracks()[0].getSettings?.()||{};if(st.facingMode&&st.facingMode!==facing&&facing==='environment'){try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:640},height:{ideal:480}}});stream.getVideoTracks().forEach(t=>t.stop());stream=new MediaStream([...s.getVideoTracks(),...stream.getAudioTracks()])}catch(e){}}}
   if(hasCam){video.srcObject=new MediaStream(stream.getVideoTracks());await video.play().catch(()=>{});setMirror()}
   if(hasMic){
     actx=new (window.AudioContext||window.webkitAudioContext)();srate=actx.sampleRate;
@@ -219,19 +226,48 @@ async function openStreams(){
     analyser=actx.createAnalyser();analyser.fftSize=2048;tbuf=new Float32Array(2048);src.connect(analyser);
   }
 }
-function setMirror(){for(const el of [video,ov])el.classList.toggle('mir',facing==='user')}
+function setMirror(){
+  const tk=video.srcObject&&video.srcObject.getVideoTracks()[0],st=tk&&tk.getSettings?tk.getSettings():{},lb=(tk&&tk.label||'').toLowerCase();
+  let front=facing==='user';
+  if(st.facingMode)front=st.facingMode==='user';
+  else if(/back|rear|arri|environment/.test(lb))front=false;
+  else if(/front|face|avant|user/.test(lb))front=true;
+  for(const el of [video,ov])el.classList.toggle('mir',front);
+}
+async function listCams(){
+  try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){cams=[]}
+  const id=video.srcObject&&video.srcObject.getVideoTracks()[0]?.getSettings?.().deviceId;
+  camIdx=Math.max(0,cams.findIndex(c=>c.deviceId===id));
+  $('#flip').style.display=cams.length>1?'block':'none';
+}
+async function useVideo(constraints){
+  const s=await navigator.mediaDevices.getUserMedia({video:{...constraints,width:{ideal:640},height:{ideal:480}}});
+  if(stream)stream.getVideoTracks().forEach(t=>t.stop());
+  stream=new MediaStream([...s.getVideoTracks(),...(stream?stream.getAudioTracks():[])]);
+  video.srcObject=new MediaStream(s.getVideoTracks());await video.play().catch(()=>{});
+  prevBS=prevNose=null;ppg=[];ppgAvg=null;bpm=null;lastLm=null;
+  setMirror();
+}
 video.addEventListener('loadedmetadata',()=>{if(video.videoWidth)$('#stage').style.aspectRatio=video.videoWidth+'/'+video.videoHeight});
 
 async function switchCam(){
-  if(!stream)return;facing=facing==='user'?'environment':'user';
+  if(!stream||!hasCam)return;
+  const want=facing==='user'?'environment':'user';
+  $('#flip').disabled=true;
   try{
-    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:480}}});
-    stream.getVideoTracks().forEach(t=>t.stop());
-    stream=new MediaStream([...s.getVideoTracks(),...stream.getAudioTracks()]);
-    video.srcObject=new MediaStream(s.getVideoTracks());await video.play().catch(()=>{});setMirror();prevBS=prevNose=null;ppg=[];
-  }catch(e){setStatus('Impossible de changer de caméra.')}
+    // 1) demande stricte de l'autre caméra (face / arrière)
+    await useVideo({facingMode:{exact:want}});facing=want;
+  }catch(e){
+    // 2) sinon on passe à la caméra suivante de la liste
+    try{
+      if(!cams.length)await listCams();
+      if(cams.length>1){camIdx=(camIdx+1)%cams.length;await useVideo({deviceId:{exact:cams[camIdx].deviceId}});facing=facing==='user'?'environment':'user'}
+      else setStatus('Une seule caméra trouvée sur cet appareil.');
+    }catch(e2){setStatus('Impossible de changer de caméra.')}
+  }
+  await listCams();setMirror();$('#flip').disabled=false;
+  setStatus(facing==='user'?'Caméra de face.':'Caméra arrière : filme la personne interrogée.');
 }
-
 async function loadFace(){
   if(!hasCam)return;faceState='load';
   try{
@@ -247,6 +283,7 @@ async function start(){
   $('#startBtn').disabled=true;setStatus('Accès à la caméra et au micro…');
   try{await openStreams()}catch(e){setStatus('Accès refusé ou indisponible. La page doit être ouverte en https (ou en local) et tu dois autoriser caméra et micro.');$('#startBtn').disabled=false;return}
   $('#ph').style.display='none';
+  if(hasCam)await listCams();
   setStatus(hasCam?'Chargement du modèle de visage…':'Pas de caméra : voix seule.');
   loadFace();
   phase='calib';calIdx=0;calRecs=[];showStep();
@@ -507,6 +544,8 @@ $('#askBtn').addEventListener('click',()=>rec?stopRec():ask($('#q').value.trim()
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!rec)ask($('#q').value.trim(),'ask')});
 $('#pres').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#q').value=b.textContent;$('#q').focus()}});
 $('#camBtn').addEventListener('click',switchCam);
+$('#flip').addEventListener('click',switchCam);
+$('#camCh').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;facing=b.dataset.f;for(const x of $('#camCh').children)x.setAttribute('aria-pressed',String(x===b))});
 if(!SR){$('#optTr').checked=false;$('#optTr').disabled=true}
 drawPoly();
 </script>
