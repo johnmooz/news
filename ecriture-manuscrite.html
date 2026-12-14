@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mon écriture</title>
+<meta name="claude:search" content="Outil qui lit un texte manuscrit à partir d'une photo ou d'une image importée, découpe chaque lettre de l'écriture et les range dans une bibliothèque personnelle. On tape ensuite un texte et la page le réécrit avec ces lettres, comme une police faite à partir de sa propre écriture. Style cahier d'écolier, encre bleue, lignes et marge rouge. Aussi appelé OCR manuscrit, police d'écriture personnelle, générateur d'écriture à la main.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito+Sans:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10162a);--paper:light-dark(#f3f6ff,#182036);--ink:light-dark(#14203f,#e8ecf8);--soft:light-dark(#53607f,#a9b3cf);--blue:light-dark(#1d3fa8,#93a9ff);--red:#d4343a;--line:light-dark(#c9d6f2,#2c3858)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Caveat,cursive;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:40px;color:var(--blue)}
+section{max-width:1240px;margin:0 auto;padding:28px 16px}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid var(--blue);background:var(--blue);color:light-dark(#fff,#10162a);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button.alt,.btn.alt{background:transparent;color:var(--blue)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,.btn:focus-within,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+textarea,input[type=text],select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:10px;width:100%}
+label{font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.note{color:var(--soft);font-size:14px}
+.card{background:var(--paper);border-radius:16px;padding:18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#1d3fa8;color:#fff;background-image:repeating-linear-gradient(transparent 0 33px,rgba(255,255,255,.16) 33px 34px);border-bottom:6px solid var(--red)}
+header section{padding-block:26px 22px}
+header h1{font-size:52px}
+header p{margin:6px 0 0;max-width:66ch;color:#dfe6ff}
+</style>
+<header><section>
+  <h1>Mon écriture</h1>
+  <p>Photographiez une page écrite à la main : la page lit le texte, découpe vos lettres une par une, puis réécrit n'importe quel texte avec votre propre écriture.</p>
+</section></header>
+
+<style>
+.scan{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:820px){.scan{grid-template-columns:minmax(0,1fr)}}
+.drop{border:3px dashed var(--line);border-radius:16px;min-height:240px;display:grid;place-items:center;text-align:center;padding:16px;background:var(--paper);position:relative}
+.drop.over{border-color:var(--blue)}
+#view{max-width:100%;height:auto;display:none;border-radius:8px}
+.tip{border-left:4px solid var(--red);padding:8px 12px;background:var(--paper);border-radius:0 10px 10px 0;font-size:15px}
+.tip b{font-family:Caveat,cursive;font-size:22px;color:var(--blue)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+#status{min-height:1.5em;font-weight:700;color:var(--blue)}
+</style>
+<section>
+  <h2>1. Scanner une page manuscrite</h2>
+  <div class="scan">
+    <div>
+      <div class="drop" id="drop">
+        <canvas id="view"></canvas>
+        <div id="dropMsg">
+          <p style="margin:0 0 12px">Glissez une image ici, ou :</p>
+          <div class="row" style="justify-content:center">
+            <label class="btn">Prendre une photo<input type="file" id="cam" accept="image/*" capture="environment"></label>
+            <label class="btn alt">Importer une image<input type="file" id="file" accept="image/*"></label>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px" id="imgTools" hidden>
+        <label class="btn alt">Changer d'image<input type="file" id="file2" accept="image/*"></label>
+        <button class="alt" id="rot">Pivoter ↻</button>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:400">Sensibilité <input type="range" id="sens" min="0.06" max="0.32" step="0.01" value="0.16"></label>
+      </div>
+    </div>
+    <div>
+      <div class="row">
+        <button id="ocr" disabled>Reconnaître le texte</button>
+        <button class="alt" id="cut" disabled>Découper les lettres</button>
+      </div>
+      <p id="status" aria-live="polite"></p>
+      <label for="txt">Texte reconnu (modifiable, une ligne par ligne écrite)</label>
+      <textarea id="txt" rows="6" placeholder="Le texte lu sur la photo apparaîtra ici. Vous pouvez aussi le taper vous-même."></textarea>
+      <p class="tip"><b>Conseil</b><br>Pour de meilleures lettres, écrivez en <strong>lettres détachées</strong> (pas en attaché), à l'encre foncée sur papier blanc, et photographiez bien à plat. Page idéale à recopier :<br><em>abcdefghijklm<br>nopqrstuvwxyz<br>ABCDEFGHIJKLM<br>NOPQRSTUVWXYZ<br>0123456789 éèêàçù .,!?'-</em></p>
+    </div>
+  </div>
+</section>
+
+<style>
+#cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin:14px 0}
+.cand{background:var(--paper);border-radius:10px;padding:6px;display:grid;gap:4px;justify-items:center;border:2px solid transparent}
+.cand.off{opacity:.35}
+.cand img{height:46px;max-width:100%;object-fit:contain;background:#fff;border-radius:6px;padding:2px}
+.cand input{text-align:center;padding:4px;width:52px;font-weight:800}
+.cand.bad{border-color:var(--red)}
+</style>
+<section id="stepCut" hidden>
+  <h2>2. Vérifier les lettres découpées</h2>
+  <p class="note">Chaque case est une forme trouvée sur la photo, avec la lettre associée. Corrigez une lettre en tapant dessus, videz la case pour l'ignorer. Les cases rouges n'ont pas de lettre.</p>
+  <div id="cands"></div>
+  <div class="row"><button id="addLib">Ajouter à ma bibliothèque</button><span class="note" id="candInfo"></span></div>
+</section>
+
+<style>
+#lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.ch{background:var(--paper);border-radius:10px;padding:6px 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ch b{font-size:22px;width:26px;text-align:center;color:var(--blue)}
+.ch button{min-height:44px;padding:2px;border:0;background:#fff;border-radius:6px}
+.ch img{height:36px;display:block}
+#missing{font-family:Caveat,cursive;font-size:24px;color:var(--red);letter-spacing:2px}
+</style>
+<section>
+  <div class="row" style="justify-content:space-between">
+    <h2>Ma bibliothèque de lettres</h2>
+    <button class="alt" id="clear">Tout effacer</button>
+  </div>
+  <p class="note" id="libInfo"></p>
+  <p style="margin:4px 0">Lettres manquantes : <span id="missing"></span></p>
+  <div id="lib"></div>
+  <p class="note">Touchez une variante pour la supprimer. Les lettres sont gardées dans ce navigateur uniquement ; jusqu'à 6 variantes par lettre pour un rendu plus naturel.</p>
+  <div id="confirm" class="card" hidden><p style="margin-top:0">Supprimer toutes les lettres enregistrées ?</p><div class="row"><button id="yes">Oui, tout effacer</button><button class="alt" id="no">Annuler</button></div></div>
+</section>
+
+<style>
+.write{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:20px;align-items:start}
+@media(max-width:820px){.write{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:grid;gap:12px}
+.ctl div{display:grid;gap:4px}
+input[type=range]{width:100%;accent-color:var(--blue);min-height:32px}
+#out{width:100%;height:auto;border-radius:6px;box-shadow:0 2px 14px rgba(20,32,63,.18);background:#fff;display:block}
+</style>
+<section>
+  <h2>3. Écrire avec ma main</h2>
+  <div class="write">
+    <div class="ctl">
+      <div><label for="msg">Votre texte</label>
+      <textarea id="msg" rows="6">Bonjour !
+Ce message est écrit avec ma propre écriture, lettre par lettre.</textarea></div>
+      <div><label for="size">Taille</label><input type="range" id="size" min="12" max="44" value="22"></div>
+      <div><label for="gap">Espacement des lettres</label><input type="range" id="gap" min="-0.3" max="0.7" step="0.05" value="0.12"></div>
+      <div><label for="irr">Irrégularité</label><input type="range" id="irr" min="0" max="1" step="0.05" value="0.45"></div>
+      <div class="row">
+        <div style="flex:1"><label for="inkc">Encre</label><select id="inkc"><option value="#1d3fa8">Bleu</option><option value="#1b1b1b">Noir</option><option value="#6a2bb0">Violet</option><option value="#c42a2a">Rouge</option><option value="#0f7a4a">Vert</option></select></div>
+        <div style="flex:1"><label for="paper">Papier</label><select id="paper"><option value="ligne">Ligné</option><option value="carreaux">Petits carreaux</option><option value="blanc">Blanc</option></select></div>
+      </div>
+      <div class="row"><button id="again">Nouvelle variante</button><button class="alt" id="copy">Copier l'image</button></div>
+      <p class="note" style="margin:0">Pour enregistrer : appui long (téléphone) ou clic droit sur l'image. Les lettres absentes de la bibliothèque sont écrites dans une police manuscrite de secours.</p>
+    </div>
+    <div><img id="out" alt="Texte rendu avec votre écriture"></div>
+  </div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='ecriture.glyphes.v1';
+let lib=[];
+try{lib=JSON.parse(localStorage.getItem(KEY)||'[]')||[]}catch(e){lib=[]}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(lib))}catch(e){say('Impossible d’enregistrer dans ce navigateur (stockage plein ou bloqué).')}};
+const say=t=>{$('#status').textContent=t};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Claude (reconnaissance) ---------- */
+const sP=(window.claude&&window.claude.use)?window.claude.use('sample').catch(()=>null):Promise.resolve(null);
+
+/* ---------- image source ---------- */
+const src=document.createElement('canvas');
+const view=$('#view');
+let segs=null;
+function loadFile(f){
+  if(!f||!f.type.startsWith('image/'))return;
+  const img=new Image();
+  img.onload=()=>{
+    const k=Math.min(1,1600/Math.max(img.width,img.height));
+    src.width=Math.round(img.width*k);src.height=Math.round(img.height*k);
+    src.getContext('2d').drawImage(img,0,0,src.width,src.height);
+    URL.revokeObjectURL(img.src);
+    $('#dropMsg').hidden=true;view.style.display='block';$('#imgTools').hidden=false;
+    $('#ocr').disabled=false;$('#cut').disabled=false;
+    analyse();
+    say('Image chargée. Touchez « Reconnaître le texte ».');
+  };
+  img.onerror=()=>say('Format d’image non lu. Essayez une photo JPEG ou PNG.');
+  img.src=URL.createObjectURL(f);
+}
+for(const id of ['#cam','#file','#file2'])$(id).addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
+const drop=$('#drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');loadFile(e.dataTransfer.files[0])});
+$('#rot').addEventListener('click',()=>{
+  const t=document.createElement('canvas');t.width=src.height;t.height=src.width;
+  const c=t.getContext('2d');c.translate(t.width,0);c.rotate(Math.PI/2);c.drawImage(src,0,0);
+  src.width=t.width;src.height=t.height;src.getContext('2d').drawImage(t,0,0);analyse();
+});
+let sensT;$('#sens').addEventListener('input',()=>{clearTimeout(sensT);sensT=setTimeout(analyse,150)});
+
+/* ---------- segmentation ---------- */
+function analyse(){segs=segment(src,+$('#sens').value);drawView()}
+function drawView(){
+  view.width=src.width;view.height=src.height;
+  const c=view.getContext('2d');c.drawImage(src,0,0);
+  if(!segs)return;
+  c.lineWidth=Math.max(1.5,src.width/600);
+  segs.lines.forEach((L,i)=>{
+    c.strokeStyle=i%2?'#d4343a':'#1d3fa8';
+    for(const g of L.items)c.strokeRect(g.x0-1,g.y0-1,g.x1-g.x0+3,g.y1-g.y0+3);
+  });
+}
+function segment(cv,sens){
+  const w=cv.width,h=cv.height,d=cv.getContext('2d').getImageData(0,0,w,h).data,N=w*h;
+  const g=new Float32Array(N);
+  for(let i=0;i<N;i++)g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  const W1=w+1,I=new Float64Array(W1*(h+1));
+  for(let y=0;y<h;y++){let s=0;for(let x=0;x<w;x++){s+=g[y*w+x];I[(y+1)*W1+x+1]=I[y*W1+x+1]+s}}
+  const r=Math.max(10,Math.round(Math.min(w,h)/30));
+  const mean=new Float32Array(N),ink=new Uint8Array(N);
+  for(let y=0;y<h;y++){const ya=Math.max(0,y-r),yb=Math.min(h,y+r+1);
+    for(let x=0;x<w;x++){const xa=Math.max(0,x-r),xb=Math.min(w,x+r+1);
+      const m=(I[yb*W1+xb]-I[ya*W1+xb]-I[yb*W1+xa]+I[ya*W1+xa])/((yb-ya)*(xb-xa));
+      const i=y*w+x;mean[i]=m;if(g[i]<m*(1-sens)&&g[i]<m-12)ink[i]=1}}
+  const lab=new Int32Array(N),comps=[],st=new Int32Array(N);
+  let n=0;
+  for(let i=0;i<N;i++){if(!ink[i]||lab[i])continue;
+    n++;let sp=0,x0=w,y0=h,x1=0,y1=0,cnt=0;st[sp++]=i;lab[i]=n;
+    while(sp){const p=st[--sp],px=p%w,py=(p-px)/w;cnt++;
+      if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+      for(let dy=-1;dy<=1;dy++){const yy=py+dy;if(yy<0||yy>=h)continue;
+        for(let dx=-1;dx<=1;dx++){const xx=px+dx;if(xx<0||xx>=w)continue;const q=yy*w+xx;
+          if(ink[q]&&!lab[q]){lab[q]=n;st[sp++]=q}}}}
+    comps.push({labs:[n],x0,y0,x1,y1,n:cnt});
+  }
+  const minA=Math.max(6,N*0.000004);
+  let cs=comps.filter(c=>c.n>=minA&&(c.y1-c.y0)<h*.45&&(c.x1-c.x0)<w*.6);
+  if(cs.length>2500)cs=cs.sort((a,b)=>b.n-a.n).slice(0,2500);
+  /* fusion des points, accents, barres */
+  const par=cs.map((_,i)=>i),f=i=>par[i]===i?i:(par[i]=f(par[i]));
+  const byX=cs.map((c,i)=>i).sort((a,b)=>cs[a].x0-cs[b].x0);
+  for(let a=0;a<byX.length;a++){const A=cs[byX[a]];
+    for(let b=a+1;b<byX.length;b++){const B=cs[byX[b]];if(B.x0>A.x1)break;
+      const ov=Math.min(A.x1,B.x1)-Math.max(A.x0,B.x0)+1,wa=A.x1-A.x0+1,wb=B.x1-B.x0+1;
+      const small=A.n<B.n?A:B,big=A.n<B.n?B:A;
+      if(ov<.45*Math.min(wa,wb)||small.n>.4*big.n)continue;
+      const gap=Math.max(A.y0,B.y0)-Math.min(A.y1,B.y1),hb=big.y1-big.y0+1;
+      if(gap<hb*1.1)par[f(byX[a])]=f(byX[b]);
+    }}
+  const groups=new Map();
+  cs.forEach((c,i)=>{const r=f(i);const G=groups.get(r);
+    if(!G)groups.set(r,{labs:[...c.labs],x0:c.x0,y0:c.y0,x1:c.x1,y1:c.y1,n:c.n,main:c});
+    else{G.labs.push(...c.labs);G.x0=Math.min(G.x0,c.x0);G.y0=Math.min(G.y0,c.y0);G.x1=Math.max(G.x1,c.x1);G.y1=Math.max(G.y1,c.y1);G.n+=c.n;if(c.n>G.main.n)G.main=c}});
+  const gs=[...groups.values()];
+  if(!gs.length)return{lines:[],w,h,g,mean,lab};
+  const med=a=>{const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)]};
+  const H=med(gs.map(G=>G.main.y1-G.main.y0+1));
+  gs.forEach(G=>G.cy=(G.main.y0+G.main.y1)/2);
+  gs.sort((a,b)=>a.cy-b.cy);
+  const lines=[];
+  for(const G of gs){let best=null,bd=1e9;
+    for(const L of lines){const dd=Math.abs(L.cy-G.cy);if(dd<bd){bd=dd;best=L}}
+    if(best&&bd<.7*H){best.items.push(G);best.cy=best.items.reduce((s,q)=>s+q.cy,0)/best.items.length}
+    else lines.push({cy:G.cy,items:[G]})}
+  lines.sort((a,b)=>a.cy-b.cy);
+  for(const L of lines){L.items.sort((a,b)=>a.x0-b.x0);
+    L.base=med(L.items.map(G=>G.main.y1));L.xh=Math.max(4,med(L.items.map(G=>G.main.y1-G.main.y0+1)))}
+  return{lines,w,h,g,mean,lab};
+}
+function crop(G,S,L){
+  const pad=2,x0=Math.max(0,G.x0-pad),y0=Math.max(0,G.y0-pad),x1=Math.min(S.w-1,G.x1+pad),y1=Math.min(S.h-1,G.y1+pad);
+  const cw=x1-x0+1,ch=y1-y0+1,set=new Set(G.labs);
+  const c=document.createElement('canvas');c.width=cw;c.height=ch;
+  const ctx=c.getContext('2d'),im=ctx.createImageData(cw,ch);
+  for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
+    const i=(y0+y)*S.w+x0+x;let a=0;
+    if(set.has(S.lab[i]))a=1;
+    else{const m=S.mean[i],v=S.g[i];
+      for(let dy=-1;dy<=1&&!a;dy++)for(let dx=-1;dx<=1;dx++){const yy=y0+y+dy,xx=x0+x+dx;
+        if(yy>=0&&yy<S.h&&xx>=0&&xx<S.w&&set.has(S.lab[yy*S.w+xx])){a=Math.max(0,Math.min(1,(m-v)/(m*.35)));break}}}
+    if(set.has(S.lab[i]))a=Math.max(.55,Math.min(1,(S.mean[i]-S.g[i])/(S.mean[i]*.3)));
+    const k=(y*cw+x)*4;im.data[k]=im.data[k+1]=im.data[k+2]=0;im.data[k+3]=Math.round(a*255)}
+  ctx.putImageData(im,0,0);
+  const k=Math.min(1,72/ch),o=document.createElement('canvas');
+  o.width=Math.max(1,Math.round(cw*k));o.height=Math.max(1,Math.round(ch*k));
+  o.getContext('2d').drawImage(c,0,0,o.width,o.height);
+  return{src:o.toDataURL('image/png'),w:cw/L.xh,h:ch/L.xh,dy:(y1-L.base)/L.xh};
+}
+
+/* ---------- reconnaissance par Claude ---------- */
+$('#ocr').addEventListener('click',async()=>{
+  const b=$('#ocr');b.disabled=true;say('Lecture de l’écriture en cours…');
+  try{
+    const s=await sP;
+    const blob=await new Promise(r=>src.toBlob(r,'image/jpeg',.88));
+    const lim=s?await s.limits().catch(()=>null):null;
+    if(!s||!lim||!lim.images){
+      try{$('#txt').value=(await tess(blob)).trim();say('Texte lu (lecture locale, moins précise sur l’écriture manuscrite) : corrigez-le si besoin, puis découpez les lettres.');buildCands()}
+      catch(e){say('La reconnaissance automatique n’est pas disponible ici : tapez le texte de la photo, puis « Découper les lettres ».')}
+      return}
+    const r=await s('Voici la photo d’un texte écrit à la main. Transcris exactement ce qui est écrit, caractère par caractère, sans corriger l’orthographe. Respecte les retours à la ligne : une ligne de ta réponse pour chaque ligne écrite sur la photo. Réponds uniquement avec le texte transcrit, sans guillemets ni commentaire.',
+      {images:[blob],modelTier:'default',onText:({text})=>{if(text&&!/^Thinking/.test(text))$('#txt').value=text}});
+    $('#txt').value=(r.text||'').trim();
+    say('Texte reconnu. Vérifiez-le, puis découpez les lettres.');
+    buildCands();
+  }catch(e){
+    say(e&&e.code==='not_granted'?'Autorisation refusée : tapez le texte vous-même.':e&&e.code==='rate_limited'?'Trop de demandes, réessayez dans un moment.':'La lecture a échoué. Vous pouvez taper le texte vous-même.');
+  }finally{b.disabled=false}
+});
+
+async function tess(blob){
+  if(!window.Tesseract)await new Promise((r,j)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';e.onload=r;e.onerror=j;document.head.appendChild(e)});
+  const res=await Tesseract.recognize(blob,'fra',{logger:m=>{if(m.status==='recognizing text')say('Lecture… '+Math.round(m.progress*100)+' %');else if(m.status)say('Préparation de la lecture…')}});
+  return res.data.text;
+}
+
+/* ---------- candidats ---------- */
+let cands=[];
+$('#cut').addEventListener('click',buildCands);
+function buildCands(){
+  if(!segs||!segs.lines.length){say('Aucune écriture détectée. Essayez une autre sensibilité ou une photo plus nette.');return}
+  const tl=$('#txt').value.split('\n').map(l=>[...l.replace(/\s+/g,'')]).filter(l=>l.length);
+  const sl=segs.lines;cands=[];
+  if(tl.length===sl.length)sl.forEach((L,i)=>L.items.forEach((G,j)=>cands.push({G,L,ch:tl[i][j]||''})));
+  else{const flat=tl.flat();let k=0;sl.forEach(L=>L.items.forEach(G=>cands.push({G,L,ch:flat[k++]||''})))}
+  cands=cands.slice(0,600).map(c=>({...crop(c.G,segs,c.L),ch:c.ch}));
+  $('#cands').innerHTML=cands.map((c,i)=>`<div class="cand${c.ch?'':' bad'}"><img src="${c.src}" alt=""><input type="text" maxlength="2" data-i="${i}" value="${esc(c.ch)}" aria-label="Lettre ${i+1}"></div>`).join('');
+  $('#stepCut').hidden=false;
+  const ok=cands.filter(c=>c.ch).length;
+  $('#candInfo').textContent=`${cands.length} formes trouvées, ${ok} associées à une lettre.`;
+  if(tl.length&&tl.flat().length!==cands.length)say(`Attention : ${tl.flat().length} caractères dans le texte pour ${cands.length} formes. Vérifiez les associations.`);
+  $('#stepCut').scrollIntoView({behavior:'smooth',block:'start'});
+}
+$('#cands').addEventListener('input',e=>{const i=+e.target.dataset.i;cands[i].ch=e.target.value.trim();e.target.parentNode.classList.toggle('bad',!cands[i].ch)});
+$('#addLib').addEventListener('click',()=>{
+  let added=0;
+  for(const c of cands){if(!c.ch)continue;
+    lib.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),ch:c.ch,w:+c.w.toFixed(3),h:+c.h.toFixed(3),dy:+c.dy.toFixed(3),src:c.src});added++;
+    const same=lib.filter(g=>g.ch===c.ch);if(same.length>6)lib.splice(lib.indexOf(same[0]),1)}
+  save();renderLib();go();
+  $('#candInfo').textContent=`${added} lettres ajoutées à la bibliothèque.`;
+});
+
+/* ---------- bibliothèque ---------- */
+const imgs=new Map();
+function getImg(g){let p=imgs.get(g.id);if(!p){p=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=g.src});imgs.set(g.id,p)}return p}
+function renderLib(){
+  const by={};for(const g of lib)(by[g.ch]=by[g.ch]||[]).push(g);
+  const keys=Object.keys(by).sort((a,b)=>a.localeCompare(b,'fr'));
+  $('#lib').innerHTML=keys.map(k=>`<div class="ch"><b>${esc(k)}</b>${by[k].map(g=>`<button data-id="${g.id}" aria-label="Supprimer une variante de ${esc(k)}"><img src="${g.src}" alt=""></button>`).join('')}</div>`).join('');
+  $('#libInfo').textContent=lib.length?`${lib.length} formes pour ${keys.length} caractères.`:'Bibliothèque vide : scannez une page pour commencer.';
+  const miss=[...'abcdefghijklmnopqrstuvwxyz'].filter(c=>!by[c]);
+  $('#missing').textContent=miss.length?miss.join(' '):'aucune, alphabet complet !';
+}
+$('#lib').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(!b)return;lib=lib.filter(g=>g.id!==b.dataset.id);save();renderLib();go()});
+$('#clear').addEventListener('click',()=>{$('#confirm').hidden=false});
+$('#no').addEventListener('click',()=>{$('#confirm').hidden=true});
+$('#yes').addEventListener('click',()=>{lib=[];save();renderLib();go();$('#confirm').hidden=true});
+
+/* ---------- rendu manuscrit ---------- */
+let seed=1;
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const tints=new Map();
+function tint(img,id,col){const k=id+col;let c=tints.get(k);if(c)return c;
+  c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d');
+  x.drawImage(img,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,c.width,c.height);tints.set(k,c);return c}
+const ACC={'́':'´','̀':'`','̂':'^','̈':'¨','̧':'¸'};
+function pick(ch,R){
+  let v=lib.filter(g=>g.ch===ch);if(v.length)return{g:v[Math.floor(R()*v.length)]};
+  const base=ch.normalize('NFD'),b=base[0],marks=base.slice(1);
+  if(marks){v=lib.filter(g=>g.ch===b);if(v.length)return{g:v[Math.floor(R()*v.length)],acc:[...marks].map(m=>ACC[m]||'').join('')}}
+  return null;
+}
+let busy=0;
+async function draw(){
+  const my=++busy;
+  try{await document.fonts.load('40px Caveat')}catch(e){}
+  await Promise.all(lib.map(getImg));
+  if(my!==busy)return;
+  const W=1000,pad=64,xh=+$('#size').value,lh=xh*3.3,sp=+$('#gap').value,irr=+$('#irr').value,col=$('#inkc').value,paper=$('#paper').value;
+  const R=rng(seed),fs=xh*2.1;
+  const m=document.createElement('canvas').getContext('2d');m.font=`500 ${fs}px Caveat`;
+  const paras=$('#msg').value.split('\n');
+  const rows=[];
+  for(const p of paras){
+    let row=[],x=0;
+    for(const word of p.split(/ +/)){
+      const items=[];let ww=0;
+      for(const ch of word){const P=pick(ch,R);
+        if(P){const s=1+(R()-.5)*.14*irr,w=P.g.w*xh*s,h=P.g.h*xh*s;
+          items.push({k:'g',...P,w,h,dy:P.g.dy*xh+(R()-.5)*xh*.12*irr,rot:(R()-.5)*.09*irr});ww+=w+sp*xh}
+        else{const w=m.measureText(ch).width;items.push({k:'f',ch,w,dy:(R()-.5)*xh*.1*irr,rot:(R()-.5)*.06*irr});ww+=w+sp*xh*.5}}
+      const space=xh*(.95+R()*.3*irr);
+      if(x&&x+ww>W-pad*2){rows.push(row);row=[];x=0}
+      row.push({items,x});x+=ww+space;
+    }
+    rows.push(row);
+  }
+  const top=xh*1.6+lh*.7,Hc=Math.max(xh*10,top+(rows.length-1)*lh+xh*2.2),dpr=2;
+  const cv=document.createElement('canvas');cv.width=W*dpr;cv.height=Math.round(Hc*dpr);
+  const c=cv.getContext('2d');c.scale(dpr,dpr);
+  c.fillStyle='#fffdf8';c.fillRect(0,0,W,Hc);
+  if(paper==='ligne'){c.strokeStyle='#bcd0f0';c.lineWidth=1;for(let y=top%lh;y<Hc;y+=lh){c.beginPath();c.moveTo(0,y+.5);c.lineTo(W,y+.5);c.stroke()}
+    c.strokeStyle='#e0676b';c.beginPath();c.moveTo(pad-18,0);c.lineTo(pad-18,Hc);c.stroke()}
+  if(paper==='carreaux'){const q=lh/4;c.strokeStyle='#d6e2f6';c.lineWidth=1;
+    for(let y=top%q;y<Hc;y+=q){c.beginPath();c.moveTo(0,y+.5);c.lineTo(W,y+.5);c.stroke()}
+    for(let x=0;x<W;x+=q){c.beginPath();c.moveTo(x+.5,0);c.lineTo(x+.5,Hc);c.stroke()}}
+  c.fillStyle=col;c.font=`500 ${fs}px Caveat`;c.textBaseline='alphabetic';
+  rows.forEach((row,ri)=>{const base=top+lh*ri;
+    for(const wd of row){let x=pad+wd.x;
+      for(const it of wd.items){
+        if(it.k==='g'){
+          c.save();c.translate(x+it.w/2,base+it.dy-it.h/2);c.rotate(it.rot);
+          const im=imgsCache.get(it.g.id);if(im)c.drawImage(tint(im,it.g.id,col),-it.w/2,-it.h/2,it.w,it.h);
+          c.restore();
+          if(it.acc){c.save();c.font=`700 ${xh*1.6}px Caveat`;c.textAlign='center';
+            if(it.acc==='¸')c.fillText(it.acc,x+it.w/2,base+xh*.55);else c.fillText(it.acc,x+it.w/2,base-it.h+xh*.55);c.restore()}
+          x+=it.w+sp*xh}
+        else{c.save();c.translate(x,base+it.dy);c.rotate(it.rot);c.fillText(it.ch,0,0);c.restore();x+=it.w+sp*xh*.5}
+      }}});
+  lastCanvas=cv;$('#out').src=cv.toDataURL('image/png');
+}
+const imgsCache=new Map();
+const origGet=getImg;
+async function preload(){for(const g of lib){if(!imgsCache.has(g.id)){const i=await origGet(g);if(i)imgsCache.set(g.id,i)}}}
+let lastCanvas=null,rT;
+const go=()=>{clearTimeout(rT);rT=setTimeout(async()=>{await preload();draw()},120)};
+for(const id of ['#msg','#size','#gap','#irr','#inkc','#paper'])$(id).addEventListener('input',go);
+$('#again').addEventListener('click',()=>{seed++;go()});
+$('#copy').addEventListener('click',()=>{
+  if(!lastCanvas)return;
+  try{const item=new ClipboardItem({'image/png':new Promise(r=>lastCanvas.toBlob(r,'image/png'))});
+    navigator.clipboard.write([item]).then(()=>{$('#copy').textContent='Image copiée'},()=>{$('#copy').textContent='Copie refusée'});
+  }catch(e){$('#copy').textContent='Copie indisponible'}
+  setTimeout(()=>{$('#copy').textContent='Copier l’image'},2200);
+});
+
+renderLib();go();
+}
+</script>
+</body>
+</html>
