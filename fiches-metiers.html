@@ -48,6 +48,15 @@ button,select,input{font:inherit;font-size:16px;color:inherit}
 .frow{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr));gap:10px}
 .filters label{display:block;font-size:13px;color:var(--mute);margin-bottom:3px}
 .filters input[type=search],.filters select{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px}
+.msel{position:relative}
+.msel summary{list-style:none;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 32px 0 12px;display:flex;align-items:center;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msel summary::-webkit-details-marker{display:none}
+.msel summary::after{content:"▾";position:absolute;right:12px}
+.mpanel{position:absolute;z-index:20;top:calc(100% + 4px);left:0;width:min(320px,calc(100vw - 36px));background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.mlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;margin:6px 0}
+.mpanel label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;color:var(--ink);margin:0;cursor:pointer}
+.mpanel input{flex:none;width:20px;height:20px;accent-color:var(--blue)}
+.mmode{display:flex;gap:12px;border-bottom:1px solid var(--line);padding-bottom:6px}
 .frow2{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:10px}
 .range{display:flex;align-items:center;gap:10px;flex:1 1 320px}
 .range input{flex:1;accent-color:var(--blue);height:44px}
@@ -66,7 +75,7 @@ button,select,input{font:inherit;font-size:16px;color:inherit}
 <div><label for="fCat">Catégorie</label><select id="fCat"></select></div>
 <div><label for="fEtu">Années d'études</label><select id="fEtu">
 <option value="">Toutes</option><option value="0">Sans diplôme / CAP / Bac</option><option value="2">Bac +2</option><option value="3">Bac +3</option><option value="5">Bac +5</option><option value="8">Bac +8 et plus</option></select></div>
-<div><label for="fMat">Matière forte</label><select id="fMat"></select></div>
+<div class="msel"><label for="fMatB">Matières fortes</label><details id="fMatD"><summary id="fMatB">Toutes</summary><div class="mpanel"><div class="mmode"><label><input type="radio" name="mm" value="any" checked> Au moins une</label><label><input type="radio" name="mm" value="all"> Toutes cochées</label></div><div id="fMat" class="mlist"></div><button type="button" id="mClear" class="reset">Tout décocher</button></div></details></div>
 <div><label for="fSort">Trier par</label><select id="fSort">
 <option value="nom">Nom (A → Z)</option><option value="sal-">Salaire moyen (plus haut)</option><option value="deb-">Salaire de début (plus haut)</option><option value="fin-">Salaire de fin (plus haut)</option><option value="sal+">Salaire (plus bas)</option><option value="etu+">Études (plus courtes)</option><option value="etu-">Études (plus longues)</option></select></div>
 </div>
@@ -606,19 +615,20 @@ const sorted=[...J].map(j=>j.s).sort((a,b)=>a-b);const MED=sorted[sorted.length>
 $("kN").textContent=J.length;$("kC").textContent=Object.keys(CATS).length;$("kS").textContent=eur(MED);
 $("mosaic").innerHTML=["🧑‍🚀","⚡","🧑‍🏫","🍽️","🩺","💻","🚒","🎸","👨‍🍳","✈️","🧱","🔬","🐶","⚖️","🎨","🚜","📷","🏗️","🎮","💇","🚆","🌋","🎭","🛰️"].map(x=>`<div>${x}</div>`).join("");
 $("fCat").innerHTML='<option value="">Toutes</option>'+Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join("");
-$("fMat").innerHTML='<option value="">Toutes</option>'+Object.entries(MAT).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+$("fMat").innerHTML=Object.entries(MAT).map(([k,v])=>`<label><input type="checkbox" value="${k}"> ${v}</label>`).join("");
 $("chips").innerHTML=`<button class="chip" data-c="" aria-pressed="true">Tout</button>`+Object.entries(CATS).map(([k,v])=>`<button class="chip" data-c="${k}" aria-pressed="false">${v[0]}</button>`).join("");
 
 let shown=60,list=[];
 const norm=t=>t.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 function filter(){
-  const q=norm($("q").value.trim()),c=$("fCat").value,e=$("fEtu").value,m=$("fMat").value,min=+$("fSal").value,so=$("fSort").value;
+  const q=norm($("q").value.trim()),c=$("fCat").value,e=$("fEtu").value,m=[...document.querySelectorAll("#fMat input:checked")].map(x=>x.value),mAll=document.querySelector("input[name=mm]:checked").value==="all",min=+$("fSal").value,so=$("fSort").value;
   $("oSal").textContent=eur(min);
+  $("fMatB").textContent=m.length?m.map(k=>MAT[k]).join(", "):"Toutes";
   for(const b of document.querySelectorAll(".chip"))b.setAttribute("aria-pressed",b.dataset.c===c);
   list=J.filter(j=>{
     if(q&&!norm(j.n+" "+j.d+" "+CATS[j.c][0]).includes(q))return false;
     if(c&&j.c!==c)return false;
-    if(m&&!j.m.includes(m))return false;
+    if(m.length&&!(mAll?m.every(x=>j.m.includes(x)):m.some(x=>j.m.includes(x))))return false;
     if(j.s<min)return false;
     if(e!==""){const v=+e;if(v===0&&j.y>0)return false;if(v===2&&(j.y<1||j.y>2))return false;if(v===3&&(j.y<3||j.y>4))return false;if(v===5&&(j.y<5||j.y>7))return false;if(v===8&&j.y<8)return false}
     return true});
@@ -652,14 +662,17 @@ function open(i){
   if(!$("dlg").open)$("dlg").showModal();
   $("dlg").scrollTop=0;
 }
-["q","fCat","fEtu","fMat","fSort","fSal"].forEach(id=>$(id).addEventListener("input",filter));
+["q","fCat","fEtu","fSort","fSal"].forEach(id=>$(id).addEventListener("input",filter));
+$("fMatD").addEventListener("change",filter);
+$("mClear").addEventListener("click",()=>{document.querySelectorAll("#fMat input").forEach(x=>x.checked=false);filter()});
+document.addEventListener("click",e=>{if(!e.target.closest(".msel"))$("fMatD").open=false});
 $("chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(b){$("fCat").value=b.dataset.c;filter()}});
 $("grid").addEventListener("click",e=>{const b=e.target.closest(".card");if(b)open(+b.dataset.i)});
 $("dSim").addEventListener("click",e=>{const b=e.target.closest("button");if(b)open(+b.dataset.i)});
 $("more").addEventListener("click",()=>{shown+=60;render()});
 $("close").addEventListener("click",()=>$("dlg").close());
 $("dlg").addEventListener("click",e=>{if(e.target===$("dlg"))$("dlg").close()});
-$("reset").addEventListener("click",()=>{$("q").value="";$("fCat").value="";$("fEtu").value="";$("fMat").value="";$("fSort").value="nom";$("fSal").value=1800;filter()});
+$("reset").addEventListener("click",()=>{$("q").value="";$("fCat").value="";$("fEtu").value="";document.querySelectorAll("#fMat input").forEach(x=>x.checked=false);document.querySelector("input[name=mm][value=any]").checked=true;$("fSort").value="nom";$("fSal").value=1800;filter()});
 filter();
 }
 </script>
