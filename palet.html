@@ -119,7 +119,9 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
         <label>Palets par joueur et par manche <select id="nPal"><option>1</option><option selected>2</option><option>3</option></select></label>
         <label>Chocs entre palets <select id="coll"><option value="all" selected>Pousser tous les palets</option><option value="own">Pousser seulement les siens</option><option value="none">Ne pousser aucun palet</option></select></label>
         <label>Bords <select id="rails"><option value="none" selected>Aucun bord</option><option value="part">Bords partiels (1re moitié)</option><option value="full">Bords sur toute la longueur</option><option value="alt">Bords alternés gauche / droite</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
-        <label>Largeur <select id="wid"><option value="big">Grande</option><option value="norm" selected>Normale</option><option value="small">Petite</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
+        <label>Largeur <select id="wid"><option value="xxl">Extra extra large</option><option value="big">Grande</option><option value="norm" selected>Normale</option><option value="small">Petite</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
+        <label>Départ <select id="startS"><option value="stop" selected>Butée</option><option value="spring">Ressort</option><option value="void">Vide (on peut tomber en arrière)</option><option value="rand">Aléatoire (change à chaque manche)</option></select></label>
+        <label>Bout de piste <select id="endS"><option value="void" selected>Vide</option><option value="spring">Ressort</option><option value="rand">Aléatoire (change à chaque manche)</option></select></label>
       </div>
     </div>
     </div>
@@ -284,7 +286,7 @@ function lvSvg(lv){
   const posts=(lv.posts||(lv.gates||[]).map(g=>[g[1],g[0]])).map(q=>`<circle cx="${4+q[1]/lv.L*150}" cy="14" r="2.5" fill="#d4a64a"/>`).join('');
   return `<svg viewBox="0 0 160 26"><path d="${d}" stroke="#d9a066" stroke-width="4" fill="none" stroke-linecap="round"/>${holes}${posts}<rect x="153" y="10" width="3" height="14" fill="#ff5d5d"/></svg>`;
 }
-function recKey(){return cfgLevel+'-'+cfgMat+(cfgRails!=='none'||cfgWid!=='norm'?'-'+cfgRails+'-'+cfgWid:'')}
+function recKey(){return cfgLevel+'-'+cfgMat+(cfgRails!=='none'||cfgWid!=='norm'?'-'+cfgRails+'-'+cfgWid:'')+(cfgStart!=='stop'||cfgEnd!=='void'?'-'+cfgStart+'-'+cfgEnd:'')}
 function renderLevels(){
   $('lvls').innerHTML=LV.map((l,i)=>`<button class="lv ${i===cfgLevel?'on':''}" data-i="${i}">${lvSvg(l)}<b>${i+1}. ${esc(l.name)}</b><small>${esc(l.desc)}</small></button>`).join('')+`<button class="lv ${cfgLevel==='all'?'on':''}" data-i="all"><svg viewBox="0 0 160 26"><path d="M4 20H40L60 12H90L110 20H156" stroke="#d9a066" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="75" cy="12" r="2.5" fill="#000"/><rect x="153" y="10" width="3" height="14" fill="#ff5d5d"/></svg><b>Tous les niveaux</b><small>Un niveau différent à chaque manche.</small></button>`;
   $('mats').innerHTML=Object.keys(MATS).map(k=>`<button class="mt ${k===cfgMat?'on':''}" data-m="${k}"><i style="background:${MATS[k].css}"></i><b>${MATS[k].n}</b><small>${MATS[k].d}</small></button>`).join('')+`<button class="mt ${cfgMat==='random'?'on':''}" data-m="random"><i style="background:conic-gradient(#c98a4e,#cdeefc,#b9c0c8,#b52b3f,#ddbd85,#c98a4e)"></i><b>Aléatoire</b><small>Change à chaque manche</small></button>`;
@@ -419,25 +421,26 @@ let lv=LV[lvIdx()],matKey=prevMat(),curLvKey='';
 function matAt(z){const M=MATS[matKey];if(!M.zones)return matKey;let k=M.zones[0][1];for(const [fz,kk] of M.zones)if(z>=fz*lv.L)k=kk;return k}
 function fricAt(z){return MATS[matAt(z)].f}
 function speedScale(){const M=MATS[matKey];const f=M.zones?M.zones.reduce((s,[,k])=>s+MATS[k].f,0)/M.zones.length:M.f;return Math.max(.8,Math.sqrt(f))}
-const opt={rails:'none',width:'norm'};
-const WF={big:1.4,norm:1,small:.7};
+const opt={rails:'none',width:'norm',startS:'stop',endS:'void'};
+const WF={xxl:2,big:1.4,norm:1,small:.7};
 function deriveLevel(B){
   const f=WF[opt.width]||1,D=Object.assign({},B);
   D.hw=z=>B.hw(z)*f;const fr=Math.min(1,f);D.holes=B.holes.map(([x,z,r])=>[x*f,z,r*fr]);
-  if(B.gates)D.posts=B.gates.flatMap(([z,c])=>[-1,1].flatMap(sg=>[.17,.29,.41,.53,.65,.77].map(o=>[c*f+sg*o,z,.045]).filter(q=>Math.abs(q[0])<B.hw(z)*f)));
+  if(B.gates)D.posts=B.gates.flatMap(([z,c])=>[-1,1].flatMap(sg=>Array.from({length:10},(_,k)=>.17+.12*k).map(o=>[c*Math.min(1,f)+sg*o,z,.045]).filter(q=>Math.abs(q[0])<B.hw(z)*f)));
   else if(B.posts)D.posts=B.posts.map(([x,z,r])=>[x*f,z,r*fr]);
   const segs=sg=>{if(opt.rails==='full')return [[0,B.L]];if(opt.rails==='part')return [[0,B.L*.5]];
     if(opt.rails==='alt'){const r=[];for(let z=sg>0?0:1;z<B.L;z+=2)r.push([z,Math.min(B.L,z+1)]);return r}return []};
   D.rails={'1':segs(1),'-1':segs(-1)};D.rail=D.rails['1'].length+D.rails['-1'].length>0;
   D.railAt=(sg,z)=>D.rails[sg].some(([a,b])=>z>=a&&z<=b);
+  D.startS=opt.startS;D.endS=opt.endS;D.endZ=B.L-(opt.endS==='spring'?.03:0);
   return D;
 }
-let cfgRails='none',cfgWid='norm';
-function readOpt(){cfgRails=$('rails').value;cfgWid=$('wid').value;opt.rails=cfgRails==='mix'?'none':cfgRails;opt.width=cfgWid==='mix'?'norm':cfgWid}
-const RL_N={none:'sans bord',part:'bords partiels',full:'bords complets',alt:'bords alternés'},WD_N={big:'large',norm:'normale',small:'étroite'};
+let cfgRails='none',cfgWid='norm',cfgStart='stop',cfgEnd='void';
+function readOpt(){cfgRails=$('rails').value;cfgWid=$('wid').value;opt.rails=cfgRails==='mix'?'none':cfgRails;opt.width=cfgWid==='mix'?'norm':cfgWid;cfgStart=$('startS').value;cfgEnd=$('endS').value;opt.startS=cfgStart==='rand'?'stop':cfgStart;opt.endS=cfgEnd==='rand'?'void':cfgEnd}
+const RL_N={none:'sans bord',part:'bords partiels',full:'bords complets',alt:'bords alternés'},SS_N={stop:'départ butée',spring:'départ ressort',void:'départ vide'},ES_N={void:'bout vide',spring:'ressort au bout'},WD_N={xxl:'extra extra large',big:'large',norm:'normale',small:'étroite'};
 const pickOther=(arr,prev)=>{const a=arr.filter(v=>v!==prev);return a[Math.random()*a.length|0]};
 function buildLevel(L,mk){
-  curLvKey=LV.indexOf(L)+'-'+mk+'-'+opt.rails+'-'+opt.width;L=deriveLevel(L);
+  curLvKey=LV.indexOf(L)+'-'+mk+'-'+opt.rails+'-'+opt.width+'-'+opt.startS+'-'+opt.endS;L=deriveLevel(L);
   lv=L;matKey=mk;
   while(levelG.children.length){const o=levelG.children.pop();o.geometry&&o.geometry.dispose()}
   const M=MATS[mk],zones=M.zones?M.zones.map(([f,k],i,a)=>[f*L.L,(a[i+1]?a[i+1][0]:1)*L.L,k]):[[0,L.L,mk]];
@@ -458,7 +461,15 @@ function buildLevel(L,mk){
   [.25,.5,1].forEach(d=>{const z=L.L-d;const m=new THREE.Mesh(new THREE.BoxGeometry(L.hw(z)*2,.002,.012),new THREE.MeshBasicMaterial({color:mk==='glace'?0x2a6f9a:0xffffff,transparent:true,opacity:.55}));m.rotation.z=TZ(z);m.position.set(0,L.h(z)+.002,z);levelG.add(m)});
   (L.posts||[]).forEach(([x,z,r])=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.07,24),new THREE.MeshStandardMaterial({color:0xd4a64a,metalness:.7,roughness:.3}));c.position.set(x,L.h(z)+(L.sx?L.sx(z)*x:0)+.035,z);c.castShadow=true;levelG.add(c);
     const cap=new THREE.Mesh(new THREE.CylinderGeometry(r*.6,r,.015,24),new THREE.MeshStandardMaterial({color:0xff5d5d}));cap.position.set(x,c.position.y+.042,z);levelG.add(cap)});
-  const bump=new THREE.Mesh(new THREE.BoxGeometry(L.hw(0)*2+.04,.06,.04),new THREE.MeshStandardMaterial({color:0x5a2f14}));bump.position.set(0,L.h(0)+.02,-.02);bump.rotation.z=TZ(0);levelG.add(bump);
+  if(L.startS==='stop'){const bump=new THREE.Mesh(new THREE.BoxGeometry(L.hw(0)*2+.04,.06,.04),new THREE.MeshStandardMaterial({color:0x5a2f14}));bump.position.set(0,L.h(0)+.02,-.02);bump.rotation.z=TZ(0);levelG.add(bump)}
+  const spring=(zf,dir)=>{const z0=dir>0?L.L:0,y=L.h(z0),w=L.hw(z0),pm=new THREE.MeshStandardMaterial({color:0xff5d5d,roughness:.4}),cm=new THREE.MeshStandardMaterial({color:0xd8dde3,metalness:.8,roughness:.25});
+    const plate=new THREE.Mesh(new THREE.BoxGeometry(w*2+.02,.065,.02),pm);plate.position.set(0,y+.03,zf+dir*.01);plate.rotation.z=TZ(z0);plate.castShadow=true;levelG.add(plate);
+    const zb=z0+dir*.13,back=new THREE.Mesh(new THREE.BoxGeometry(w*2+.06,.09,.03),new THREE.MeshStandardMaterial({color:0x3a3a42,metalness:.5,roughness:.4}));back.position.set(0,y+.02,zb);back.rotation.z=TZ(z0);levelG.add(back);
+    const len=Math.abs(zb-(zf+dir*.02)),n=Math.max(2,Math.round(w*2/.22));
+    for(let k=0;k<n;k++){const x=-w+(k+.5)*(2*w/n),pts=[];for(let i=0;i<=90;i++){const t=i/90,a=t*7*2*Math.PI;pts.push(new THREE.Vector3(x+Math.cos(a)*.018,y+.03+Math.sin(a)*.018,zf+dir*(.02+t*len)))}
+      const c=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),180,.0035,6),cm);levelG.add(c)}};
+  if(L.endS==='spring')spring(L.L-.03,1);
+  if(L.startS==='spring')spring(.03,-1);
   L.holes.forEach(([x,z,r])=>{const y=L.h(z)+(L.sx?L.sx(z)*x:0)+.006;const d=new THREE.Mesh(new THREE.CircleGeometry(r,32),new THREE.MeshBasicMaterial({color:0x050308}));d.rotation.x=-Math.PI/2;d.position.set(x,y,z);levelG.add(d);
     const ring=new THREE.Mesh(new THREE.RingGeometry(r,r+.018,32),new THREE.MeshStandardMaterial({color:0x3a1d0c}));ring.rotation.x=-Math.PI/2;ring.position.set(x,y+.001,z);levelG.add(ring)});
   if(L.rail){const rm=new THREE.MeshStandardMaterial({color:0xc58a3d,metalness:.35,roughness:.45,side:THREE.DoubleSide});
@@ -480,7 +491,7 @@ buildLevel(lv,matKey);
 /* ---------- Physique ---------- */
 function slopeAt(z){return (lv.h(z+.005)-lv.h(z-.005))/.01}
 const SX=z=>lv.sx?lv.sx(clamp(z,0,lv.L)):0, surfY=(x,z)=>lv.h(clamp(z,0,lv.L))+SX(z)*x;
-function onTrack(x,z){if(z>lv.L)return false;if(Math.abs(x)>lv.hw(clamp(z,0,lv.L)))return false;for(const [hx,hz,hr] of lv.holes)if(Math.hypot(x-hx,z-hz)<hr)return false;return true}
+function onTrack(x,z){if(z>lv.L||z<0)return false;if(Math.abs(x)>lv.hw(clamp(z,0,lv.L)))return false;for(const [hx,hz,hr] of lv.holes)if(Math.hypot(x-hx,z-hz)<hr)return false;return true}
 function step(p,dt){
   if(p.state==='fall'){p.vy-=G*dt;p.x=clamp(p.x+p.vx*dt,-4,4);p.z=clamp(p.z+p.vz*dt,-3,11.3);p.y+=p.vy*dt;
     if(p.y<=FLOOR){p.y=FLOOR;if(Math.abs(p.vy)>1.3){p.vy=-p.vy*.3;p.vx*=.5;p.vz*=.5;p.bounce=1}else{p.vx=p.vz=p.vy=0;p.state='gone'}}return}
@@ -491,7 +502,8 @@ function step(p,dt){
   if(sp>0){const ns=Math.max(0,sp-mu*G*dt);p.vx*=ns/sp;p.vz*=ns/sp}
   if(Math.hypot(p.vx,p.vz)<.02&&Math.hypot(az,ax)<=mu*1.3*G){p.vx=p.vz=0;p.state='rest'}
   p.x+=p.vx*dt;p.z+=p.vz*dt;
-  if(p.z<p.T.r){p.z=p.T.r;p.vz=Math.abs(p.vz)*.4}
+  if(lv.startS!=='void'){const zf=(lv.startS==='spring'?.03:0)+p.T.r;if(p.z<zf){p.z=zf;if(p.vz<0){if(-p.vz>.3)p.hit=Math.max(p.hit||0,-p.vz);p.vz=-p.vz*(lv.startS==='spring'?.8:.4)}}}
+  if(lv.endS==='spring'){const zf=lv.L-.03-p.T.r;if(p.z>zf){p.z=zf;if(p.vz>0){p.hit=Math.max(p.hit||0,p.vz);p.vz=-p.vz*.8}}}
   if(lv.rail){const w=lv.hw(clamp(p.z,0,lv.L))-p.T.r;
     if(p.x>w&&lv.railAt(1,p.z)){p.x=w;if(p.vx>0){p.hit=Math.max(p.hit||0,p.vx);p.vx=-p.vx*.5}}
     else if(p.x<-w&&lv.railAt(-1,p.z)){p.x=-w;if(p.vx<0){p.hit=Math.max(p.hit||0,-p.vx);p.vx=-p.vx*.5}}}
@@ -601,7 +613,7 @@ function renderRemotes(){
   const r=Object.values(net.remotes);
   $('remoteList').innerHTML=r.length?r.map(p=>`<span class="chip"><span class="dot" style="background:${p.color}"></span>${esc(p.name)} · en ligne</span>`).join(''):'<span class="st" style="margin:0">Personne pour l’instant.</span>';
 }
-function lobbyState(){const l=uniqColors([...cfgPlayers.map(p=>({name:p.name,color:p.color,ai:p.ai?1:0})),...Object.values(net.remotes).map(p=>({name:p.name,color:p.color,ai:0}))]);return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,coll:$('coll').value,rl:cfgRails,wd:cfgWid,lob:l.map(p=>[p.name,p.color,p.ai])}}
+function lobbyState(){const l=uniqColors([...cfgPlayers.map(p=>({name:p.name,color:p.color,ai:p.ai?1:0})),...Object.values(net.remotes).map(p=>({name:p.name,color:p.color,ai:0}))]);return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,coll:$('coll').value,rl:cfgRails,wd:cfgWid,ss:cfgStart,es:cfgEnd,lob:l.map(p=>[p.name,p.color,p.ai])}}
 function netLobbyPush(){if(net.role==='host'&&net.t&&phase==='menu')net.t.send(lobbyState());if(net.role==='guest')guestPush(true)}
 async function joinGame(){
   const code=$('codeIn').value.trim().toUpperCase();if(code.length<4){$('joinSt').textContent='Le code fait 5 caractères.';return}
@@ -623,7 +635,7 @@ function guestOnMsg(peer,d){
   if(!d||d.r!=='h')return;net.hostPeer=peer;net.lastHost=d;
   if(d.ph==='lobby'){
     if(phase!=='menu')toMenu(true);
-    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, chocs : ${d.coll==='own'?'on ne pousse que ses palets':d.coll==='none'?'aucun palet poussé':'tous les palets se poussent'}, bords : ${d.rl==='mix'?'mixtes':d.rl==='alt'?'alternés':d.rl==='full'?'complets':d.rl==='part'?'partiels':'aucun'}, largeur ${d.wd==='mix'?'mixte':d.wd==='big'?'grande':d.wd==='small'?'petite':'normale'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
+    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, chocs : ${d.coll==='own'?'on ne pousse que ses palets':d.coll==='none'?'aucun palet poussé':'tous les palets se poussent'}, bords : ${d.rl==='mix'?'mixtes':d.rl==='alt'?'alternés':d.rl==='full'?'complets':d.rl==='part'?'partiels':'aucun'}, largeur ${d.wd==='mix'?'mixte':d.wd==='xxl'?'extra extra large':d.wd==='big'?'grande':d.wd==='small'?'petite':'normale'}, départ ${d.ss==='rand'?'aléatoire':d.ss==='spring'?'ressort':d.ss==='void'?'vide':'butée'}, bout ${d.es==='rand'?'aléatoire':d.es==='spring'?'ressort':'vide'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
     $('lobbyList').innerHTML=(d.lob||[]).map(p=>`<span class="chip"><span class="dot" style="background:${COLORS.includes(p[1])?p[1]:'#fff'}"></span>${esc(String(p[0]).slice(0,18))}${p[2]?' · ordi':''}</span>`).join('');
     return;
   }
@@ -638,7 +650,7 @@ function uniqColors(list){const used=new Set();list.forEach(p=>{if(used.has(p.co
 function startGame(){
   uniqColors(cfgPlayers);
   cfgPlayers.forEach((p,i)=>{if(!p.name.trim())p.name='Joueur '+(i+1)});
-  store.players=cfgPlayers;store.level=cfgLevel;store.mat=cfgMat;store.coll=$('coll').value;save();readOpt();store.rails=cfgRails;store.wid=cfgWid;save();
+  store.players=cfgPlayers;store.level=cfgLevel;store.mat=cfgMat;store.coll=$('coll').value;save();readOpt();store.rails=cfgRails;store.wid=cfgWid;store.startS=cfgStart;store.endS=cfgEnd;save();
   timers.forEach(clearTimeout);timers=[];
   const pl=cfgPlayers.map((p,i)=>({...p,id:'h'+i,remote:null}));
   if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
@@ -653,9 +665,11 @@ function nextManche(){
   const li=cfgLevel==='all'?(game.manche-1)%LV.length:cfgLevel;let mk=cfgMat;
   if(mk==='random'){const ks=Object.keys(MATS).filter(k=>k!==game.lastMat);mk=ks[Math.random()*ks.length|0]}
   if(cfgRails==='mix')opt.rails=game.lastRl=pickOther(['none','part','full','alt'],game.lastRl);
-  if(cfgWid==='mix')opt.width=game.lastWd=pickOther(['big','norm','small'],game.lastWd);
+  if(cfgWid==='mix')opt.width=game.lastWd=pickOther(['xxl','big','norm','small'],game.lastWd);
+  if(cfgStart==='rand')opt.startS=['stop','spring','void'][Math.random()*3|0];
+  if(cfgEnd==='rand')opt.endS=Math.random()<.5?'void':'spring';
   game.lastMat=mk;game.li=li;buildLevel(LV[li],mk);
-  if(cfgLevel==='all'||cfgMat==='random'||cfgRails==='mix'||cfgWid==='mix')later(()=>announce(`Manche ${game.manche} : ${LV[li].name} · ${MATS[mk].n}${cfgRails==='mix'?' · '+RL_N[opt.rails]:''}${cfgWid==='mix'?' · largeur '+WD_N[opt.width]:''}`,'#ffe14d','tick'),150);
+  if(cfgLevel==='all'||cfgMat==='random'||cfgRails==='mix'||cfgWid==='mix'||cfgStart==='rand'||cfgEnd==='rand')later(()=>announce(`Manche ${game.manche} : ${LV[li].name} · ${MATS[mk].n}${cfgRails==='mix'?' · '+RL_N[opt.rails]:''}${cfgWid==='mix'?' · largeur '+WD_N[opt.width]:''}${cfgStart==='rand'?' · '+SS_N[opt.startS]:''}${cfgEnd==='rand'?' · '+ES_N[opt.endS]:''}`,'#ffe14d','tick'),150);
   const n=game.players.length,order=[];for(let i=0;i<n;i++)order.push((i+game.manche-1)%n);
   game.queue=[];for(let k=0;k<game.per;k++)game.queue.push(...order);
   nextThrow();
@@ -671,7 +685,8 @@ function aiCombos(T){const lim=lv.hw(Z0)-T.r-.02,A=lv.sx?[-.2,-.15,-.1,-.05,0,.0
   const X=(lv.posts||lv.sx||lv.holes.length)?Array.from({length:13},(_,i)=>-lim+i*lim/6):[-.3,-.15,0,.15,.3].map(v=>clamp(v,-lim,lim));
   for(const x of X)for(const a of A)c.push([x,a]);return c}
 function aiTry(T,x,a,best){
-    let b={z:-1,pw:.5},ok=0;for(let pw=.04;pw<=1;pw+=.02){const z=simulate(T,x,a,pw);if(z>b.z)b={z,pw};if(z>=0)ok=1;else if(ok&&!lv.posts)break}
+    let b={z:-1,pw:.5},ok=0;for(let pw=.04;pw<=1;pw+=.02){const z=simulate(T,x,a,pw);if(z>b.z)b={z,pw};if(z>=0)ok=1;else if(ok&&!lv.posts&&lv.startS!=='void')break}
+    if(b.z<0&&(lv.startS==='void'||lv.endS==='spring'))for(let pw=.04;pw<=1;pw+=.005){const z=simulate(T,x,a,pw);if(z>b.z)b={z,pw}}
     if(b.z<0)return;for(let pw=b.pw-.02;pw<=b.pw+.02;pw+=.002){const z=simulate(T,x,a,pw);if(z>b.z)b={z,pw}}
     if(b.z>best.z){best.z=b.z;best.x=x;best.a=a;best.pw=b.pw}
 }
@@ -694,7 +709,7 @@ function launch(pw){
   pk.mesh=puckMesh(p.T,p.color);pucksG.add(pk.mesh);pucks.push(pk);lastPuck=pk;
   phase='rolling';aim.pw=0;SFX.launch();updateHUD();
 }
-const distOf=pk=>Math.max(0,lv.L-(pk.z+pk.T.r));
+const distOf=pk=>Math.max(0,lv.endZ-(pk.z+pk.T.r));
 const ptsOf=d=>Math.max(0,Math.round(100*Math.pow(1-d/lv.L,3)));
 const fmt=d=>d<.005?'Pile au bord !':d<1?Math.round(d*100)+' cm du bord':d.toFixed(2).replace('.',',')+' m du bord';
 function announce(text,col,sfx){toast(text,col);if(sfx&&SFX[sfx])SFX[sfx]();ev=[++evId,text,col||'#fff',sfx||''];vrPanel([curP()?curP().name:'',text])}
@@ -753,8 +768,8 @@ $('play').onclick=startGame;
 /* Invité : applique l'état envoyé par l'hôte */
 const ST=['move','rest','fall','gone'];
 function applyState(d){
-  if(['none','part','full','alt'].includes(d.rl))opt.rails=d.rl;if(WF[d.wd])opt.width=d.wd;
-  const key=d.lv+'-'+d.mat+'-'+opt.rails+'-'+opt.width;
+  if(['none','part','full','alt'].includes(d.rl))opt.rails=d.rl;if(WF[d.wd])opt.width=d.wd;if(['stop','spring','void'].includes(d.ss))opt.startS=d.ss;if(['void','spring'].includes(d.es))opt.endS=d.es;
+  const key=d.lv+'-'+d.mat+'-'+opt.rails+'-'+opt.width+'-'+opt.startS+'-'+opt.endS;
   if(key!==curLvKey&&LV[d.lv]&&MATS[d.mat])buildLevel(LV[d.lv],d.mat);
   if(phase==='menu'){showGameUI();initAudio();game={players:[],manches:1,manche:1,cur:-1,li:0}}
   const prevCur=game.cur,prevPh=phase;
@@ -778,7 +793,7 @@ function applyState(d){
   if(prevCur!==game.cur||prevPh!==phase)updateHUD();else updateScores();
 }
 function hostState(){
-  return {r:'h',ph:phase==='settle'?'rolling':phase,lv:game.li,mat:matKey,rl:opt.rails,wd:opt.width,man:game.manche,nman:game.manches,cur:game.cur,
+  return {r:'h',ph:phase==='settle'?'rolling':phase,lv:game.li,mat:matKey,rl:opt.rails,wd:opt.width,ss:opt.startS,es:opt.endS,man:game.manche,nman:game.manches,cur:game.cur,
     pl:game.players.map(p=>[p.name,p.color,p.type,p.total,p.ai?1:0,p.id]),
     pk:pucks.filter(p=>p.state!=='gone'||true).map(p=>[r3(p.x),r3(p.z),r3(p.y),ST.indexOf(p.state),p.player]),
     lp:pucks.indexOf(lastPuck),aim:[r3(aim.x),r3(aim.ang),r3(aim.pw)],ev,ck:clackCount,sum:game.sum,over:game.over};
@@ -849,8 +864,8 @@ $('newCode').onclick=startHosting;
 $('copyCode').onclick=()=>{try{navigator.clipboard.writeText(net.code).then(()=>$('copyCode').textContent='Copié !',()=>{})}catch(e){}};
 $('joinBtn').onclick=joinGame;
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')joinGame()});
-if(['none','part','full','alt','mix'].includes(store.rails))$('rails').value=store.rails;if(WF[store.wid]||store.wid==='mix')$('wid').value=store.wid;readOpt();buildLevel(LV[lvIdx()],prevMat());
-['rails','wid'].forEach(id=>$(id).addEventListener('change',()=>{readOpt();store.rails=cfgRails;store.wid=cfgWid;save();renderLevels();buildLevel(LV[lvIdx()],prevMat());netLobbyPush()}));
+if(['none','part','full','alt','mix'].includes(store.rails))$('rails').value=store.rails;if(WF[store.wid]||store.wid==='mix')$('wid').value=store.wid;if(['stop','spring','void','rand'].includes(store.startS))$('startS').value=store.startS;if(['void','spring','rand'].includes(store.endS))$('endS').value=store.endS;readOpt();buildLevel(LV[lvIdx()],prevMat());
+['rails','wid','startS','endS'].forEach(id=>$(id).addEventListener('change',()=>{readOpt();store.rails=cfgRails;store.wid=cfgWid;store.startS=cfgStart;store.endS=cfgEnd;save();renderLevels();buildLevel(LV[lvIdx()],prevMat());netLobbyPush()}));
 if(['all','own','none'].includes(store.coll))$('coll').value=store.coll;else if(store.coll==='0')$('coll').value='none';
 setMode('local');renderLevels();
 
