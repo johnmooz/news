@@ -118,7 +118,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
         <label>Manches <select id="nMan"><option>1</option><option selected>3</option><option>5</option><option>7</option><option>10</option><option>17</option></select></label>
         <label>Palets par joueur et par manche <select id="nPal"><option>1</option><option selected>2</option><option>3</option></select></label>
         <label>Chocs entre palets <select id="coll"><option value="all" selected>Pousser tous les palets</option><option value="own">Pousser seulement les siens</option><option value="none">Ne pousser aucun palet</option></select></label>
-        <label>Bords <select id="rails"><option value="none" selected>Aucun bord</option><option value="part">Bords partiels (1re moitié)</option><option value="full">Bords sur toute la longueur</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
+        <label>Bords <select id="rails"><option value="none" selected>Aucun bord</option><option value="part">Bords partiels (1re moitié)</option><option value="full">Bords sur toute la longueur</option><option value="alt">Bords alternés gauche / droite</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
         <label>Largeur <select id="wid"><option value="big">Grande</option><option value="norm" selected>Normale</option><option value="small">Petite</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
       </div>
     </div>
@@ -426,12 +426,15 @@ function deriveLevel(B){
   D.hw=z=>B.hw(z)*f;const fr=Math.min(1,f);D.holes=B.holes.map(([x,z,r])=>[x*f,z,r*fr]);
   if(B.gates)D.posts=B.gates.flatMap(([z,c])=>[-1,1].flatMap(sg=>[.17,.29,.41,.53,.65,.77].map(o=>[c*f+sg*o,z,.045]).filter(q=>Math.abs(q[0])<B.hw(z)*f)));
   else if(B.posts)D.posts=B.posts.map(([x,z,r])=>[x*f,z,r*fr]);
-  D.rail=opt.rails==='full'?B.L+1:opt.rails==='part'?B.L*.5:0;
+  const segs=sg=>{if(opt.rails==='full')return [[0,B.L]];if(opt.rails==='part')return [[0,B.L*.5]];
+    if(opt.rails==='alt'){const r=[];for(let z=sg>0?0:1;z<B.L;z+=2)r.push([z,Math.min(B.L,z+1)]);return r}return []};
+  D.rails={'1':segs(1),'-1':segs(-1)};D.rail=D.rails['1'].length+D.rails['-1'].length>0;
+  D.railAt=(sg,z)=>D.rails[sg].some(([a,b])=>z>=a&&z<=b);
   return D;
 }
 let cfgRails='none',cfgWid='norm';
 function readOpt(){cfgRails=$('rails').value;cfgWid=$('wid').value;opt.rails=cfgRails==='mix'?'none':cfgRails;opt.width=cfgWid==='mix'?'norm':cfgWid}
-const RL_N={none:'sans bord',part:'bords partiels',full:'bords complets'},WD_N={big:'large',norm:'normale',small:'étroite'};
+const RL_N={none:'sans bord',part:'bords partiels',full:'bords complets',alt:'bords alternés'},WD_N={big:'large',norm:'normale',small:'étroite'};
 const pickOther=(arr,prev)=>{const a=arr.filter(v=>v!==prev);return a[Math.random()*a.length|0]};
 function buildLevel(L,mk){
   curLvKey=LV.indexOf(L)+'-'+mk+'-'+opt.rails+'-'+opt.width;L=deriveLevel(L);
@@ -458,11 +461,11 @@ function buildLevel(L,mk){
   const bump=new THREE.Mesh(new THREE.BoxGeometry(L.hw(0)*2+.04,.06,.04),new THREE.MeshStandardMaterial({color:0x5a2f14}));bump.position.set(0,L.h(0)+.02,-.02);bump.rotation.z=TZ(0);levelG.add(bump);
   L.holes.forEach(([x,z,r])=>{const y=L.h(z)+(L.sx?L.sx(z)*x:0)+.006;const d=new THREE.Mesh(new THREE.CircleGeometry(r,32),new THREE.MeshBasicMaterial({color:0x050308}));d.rotation.x=-Math.PI/2;d.position.set(x,y,z);levelG.add(d);
     const ring=new THREE.Mesh(new THREE.RingGeometry(r,r+.018,32),new THREE.MeshStandardMaterial({color:0x3a1d0c}));ring.rotation.x=-Math.PI/2;ring.position.set(x,y+.001,z);levelG.add(ring)});
-  if(L.rail){const zE=Math.min(L.rail,L.L),N2=Math.max(2,Math.ceil(zE*30)),rm=new THREE.MeshStandardMaterial({color:0xc58a3d,metalness:.35,roughness:.45,side:THREE.DoubleSide});
-    [-1,1].forEach(sg=>{const ps=[],ix=[];for(let i=0;i<=N2;i++){const z=zE*i/N2,x=sg*(L.hw(z)+.012),y=L.h(z)+(L.sx?L.sx(z)*x:0);ps.push(x,y-.02,z,x,y+.05,z)}
+  if(L.rail){const rm=new THREE.MeshStandardMaterial({color:0xc58a3d,metalness:.35,roughness:.45,side:THREE.DoubleSide});
+    [-1,1].forEach(sg=>L.rails[sg].forEach(([zA,zE])=>{const N2=Math.max(2,Math.ceil((zE-zA)*30)),ps=[],ix=[];for(let i=0;i<=N2;i++){const z=zA+(zE-zA)*i/N2,x=sg*(L.hw(z)+.012),y=L.h(z)+(L.sx?L.sx(z)*x:0);ps.push(x,y-.02,z,x,y+.05,z)}
       for(let i=0;i<N2;i++){const a=i*2;ix.push(a,a+1,a+2,a+1,a+3,a+2)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(ps,3));g.setIndex(ix);g.computeVertexNormals();
       const m=new THREE.Mesh(g,rm);m.castShadow=true;levelG.add(m);
-      const tip=new THREE.Mesh(new THREE.SphereGeometry(.018,12,8),rm);const x=sg*(L.hw(zE)+.012);tip.position.set(x,L.h(zE)+(L.sx?L.sx(zE)*x:0)+.05,zE);levelG.add(tip)})}
+      [zA,zE].forEach(zt=>{const tip=new THREE.Mesh(new THREE.SphereGeometry(.018,12,8),rm);const x=sg*(L.hw(zt)+.012);tip.position.set(x,L.h(zt)+(L.sx?L.sx(zt)*x:0)+.05,zt);levelG.add(tip)})}))}
   const legM=new THREE.MeshStandardMaterial({color:0x2a2a30,metalness:.6,roughness:.35}),up=new THREE.Vector3(0,1,0);
   const tz=[.5,L.L*.36,L.L*.68,L.L-.45];
   tz.forEach((z,ti)=>{const top=L.h(z)-.12,hub=new THREE.Mesh(new THREE.CylinderGeometry(.06,.07,.05,16),legM);hub.position.set(0,top-.025,z);levelG.add(hub);
@@ -489,9 +492,9 @@ function step(p,dt){
   if(Math.hypot(p.vx,p.vz)<.02&&Math.hypot(az,ax)<=mu*1.3*G){p.vx=p.vz=0;p.state='rest'}
   p.x+=p.vx*dt;p.z+=p.vz*dt;
   if(p.z<p.T.r){p.z=p.T.r;p.vz=Math.abs(p.vz)*.4}
-  if(lv.rail&&p.z<=lv.rail){const w=lv.hw(clamp(p.z,0,lv.L))-p.T.r;
-    if(p.x>w){p.x=w;if(p.vx>0){p.hit=Math.max(p.hit||0,p.vx);p.vx=-p.vx*.5}}
-    else if(p.x<-w){p.x=-w;if(p.vx<0){p.hit=Math.max(p.hit||0,-p.vx);p.vx=-p.vx*.5}}}
+  if(lv.rail){const w=lv.hw(clamp(p.z,0,lv.L))-p.T.r;
+    if(p.x>w&&lv.railAt(1,p.z)){p.x=w;if(p.vx>0){p.hit=Math.max(p.hit||0,p.vx);p.vx=-p.vx*.5}}
+    else if(p.x<-w&&lv.railAt(-1,p.z)){p.x=-w;if(p.vx<0){p.hit=Math.max(p.hit||0,-p.vx);p.vx=-p.vx*.5}}}
   if(lv.posts)for(const [qx,qz,qr] of lv.posts){const dx=p.x-qx,dz=p.z-qz,d=Math.hypot(dx,dz),m=qr+p.T.r;
     if(d<m&&d>0){const nx=dx/d,nz=dz/d;p.x=qx+nx*m;p.z=qz+nz*m;const vn=p.vx*nx+p.vz*nz;if(vn<0){p.vx-=1.7*vn*nx;p.vz-=1.7*vn*nz;p.hit=Math.max(p.hit||0,-vn)}}}
   p.y=surfY(p.x,p.z);
@@ -620,7 +623,7 @@ function guestOnMsg(peer,d){
   if(!d||d.r!=='h')return;net.hostPeer=peer;net.lastHost=d;
   if(d.ph==='lobby'){
     if(phase!=='menu')toMenu(true);
-    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, chocs : ${d.coll==='own'?'on ne pousse que ses palets':d.coll==='none'?'aucun palet poussé':'tous les palets se poussent'}, bords : ${d.rl==='mix'?'mixtes':d.rl==='full'?'complets':d.rl==='part'?'partiels':'aucun'}, largeur ${d.wd==='mix'?'mixte':d.wd==='big'?'grande':d.wd==='small'?'petite':'normale'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
+    $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, chocs : ${d.coll==='own'?'on ne pousse que ses palets':d.coll==='none'?'aucun palet poussé':'tous les palets se poussent'}, bords : ${d.rl==='mix'?'mixtes':d.rl==='alt'?'alternés':d.rl==='full'?'complets':d.rl==='part'?'partiels':'aucun'}, largeur ${d.wd==='mix'?'mixte':d.wd==='big'?'grande':d.wd==='small'?'petite':'normale'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
     $('lobbyList').innerHTML=(d.lob||[]).map(p=>`<span class="chip"><span class="dot" style="background:${COLORS.includes(p[1])?p[1]:'#fff'}"></span>${esc(String(p[0]).slice(0,18))}${p[2]?' · ordi':''}</span>`).join('');
     return;
   }
@@ -649,7 +652,7 @@ function nextManche(){
   game.manche++;game.sum=null;clearPucks();$('sum').classList.add('hide');
   const li=cfgLevel==='all'?(game.manche-1)%LV.length:cfgLevel;let mk=cfgMat;
   if(mk==='random'){const ks=Object.keys(MATS).filter(k=>k!==game.lastMat);mk=ks[Math.random()*ks.length|0]}
-  if(cfgRails==='mix')opt.rails=game.lastRl=pickOther(['none','part','full'],game.lastRl);
+  if(cfgRails==='mix')opt.rails=game.lastRl=pickOther(['none','part','full','alt'],game.lastRl);
   if(cfgWid==='mix')opt.width=game.lastWd=pickOther(['big','norm','small'],game.lastWd);
   game.lastMat=mk;game.li=li;buildLevel(LV[li],mk);
   if(cfgLevel==='all'||cfgMat==='random'||cfgRails==='mix'||cfgWid==='mix')later(()=>announce(`Manche ${game.manche} : ${LV[li].name} · ${MATS[mk].n}${cfgRails==='mix'?' · '+RL_N[opt.rails]:''}${cfgWid==='mix'?' · largeur '+WD_N[opt.width]:''}`,'#ffe14d','tick'),150);
@@ -750,7 +753,7 @@ $('play').onclick=startGame;
 /* Invité : applique l'état envoyé par l'hôte */
 const ST=['move','rest','fall','gone'];
 function applyState(d){
-  if(['none','part','full'].includes(d.rl))opt.rails=d.rl;if(WF[d.wd])opt.width=d.wd;
+  if(['none','part','full','alt'].includes(d.rl))opt.rails=d.rl;if(WF[d.wd])opt.width=d.wd;
   const key=d.lv+'-'+d.mat+'-'+opt.rails+'-'+opt.width;
   if(key!==curLvKey&&LV[d.lv]&&MATS[d.mat])buildLevel(LV[d.lv],d.mat);
   if(phase==='menu'){showGameUI();initAudio();game={players:[],manches:1,manche:1,cur:-1,li:0}}
@@ -846,7 +849,7 @@ $('newCode').onclick=startHosting;
 $('copyCode').onclick=()=>{try{navigator.clipboard.writeText(net.code).then(()=>$('copyCode').textContent='Copié !',()=>{})}catch(e){}};
 $('joinBtn').onclick=joinGame;
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')joinGame()});
-if(['none','part','full','mix'].includes(store.rails))$('rails').value=store.rails;if(WF[store.wid]||store.wid==='mix')$('wid').value=store.wid;readOpt();buildLevel(LV[lvIdx()],prevMat());
+if(['none','part','full','alt','mix'].includes(store.rails))$('rails').value=store.rails;if(WF[store.wid]||store.wid==='mix')$('wid').value=store.wid;readOpt();buildLevel(LV[lvIdx()],prevMat());
 ['rails','wid'].forEach(id=>$(id).addEventListener('change',()=>{readOpt();store.rails=cfgRails;store.wid=cfgWid;save();renderLevels();buildLevel(LV[lvIdx()],prevMat());netLobbyPush()}));
 if(['all','own','none'].includes(store.coll))$('coll').value=store.coll;else if(store.coll==='0')$('coll').value='none';
 setMode('local');renderLevels();
