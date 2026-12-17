@@ -107,6 +107,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
     <div class="sec">
       <h2>Niveau</h2>
       <div class="lvls" id="lvls"></div>
+      <div class="row hide" id="startRow" style="margin-top:10px"><label>Commencer au niveau <select id="startLv"></select></label></div>
       <div class="rec" id="rec" style="margin-top:8px"></div>
     </div>
     <div class="sec">
@@ -117,7 +118,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
       <h2>Partie</h2>
       <div class="row">
         <label>Manches <select id="nMan"><option>1</option><option selected>3</option><option>5</option><option>7</option><option>10</option><option>22</option></select></label>
-        <label>Palets par joueur et par manche <select id="nPal"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <label>Palets par joueur et par manche <select id="nPal"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label>
         <label>Lancers <select id="relaunch"><option value="0" selected>Toujours un nouveau palet</option><option value="1">Au choix : nouveau palet ou relancer son dernier palet</option></select></label>
         <label>Chocs entre palets <select id="coll"><option value="all" selected>Pousser tous les palets</option><option value="own">Pousser seulement les siens</option><option value="none">Ne pousser aucun palet</option></select></label>
         <label>Bords <select id="rails"><option value="none" selected>Aucun bord</option><option value="part">Bords partiels (1re moitié)</option><option value="full">Bords sur toute la longueur</option><option value="alt">Bords alternés gauche / droite</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
@@ -126,6 +127,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
         <label>Bout de piste <select id="endS"><option value="void" selected>Vide</option><option value="spring">Ressort</option><option value="rand">Aléatoire (change à chaque manche)</option></select></label>
         <label>Aimants <select id="mags"><option value="off" selected>Sans aimant</option><option value="on">Avec aimants (attirent ou repoussent)</option><option value="rand">Aléatoire (selon la manche)</option></select></label>
         <label>Bombes <select id="bombs"><option value="off" selected>Sans bombe</option><option value="on">Avec bombes</option><option value="rand">Aléatoire (selon la manche)</option></select></label>
+        <label>Position en VR <select id="vrPos"><option value="stand" selected>Debout (planche à 85 cm)</option><option value="sit">Assis (planche à 60 cm)</option></select></label>
       </div>
     </div>
     </div>
@@ -236,8 +238,14 @@ const NAMES=['Capitaine Glisse','Mamie Turbo','Léa la Fusée','Max Précision',
 const TYPES={
   classique:{name:'Classique',r:.065,hgt:.03,m:1,mu:.2,k:1},
   leger:{name:'Léger',r:.058,hgt:.02,m:.55,mu:.26,k:1.15},
-  lourd:{name:'Lourd',r:.075,hgt:.042,m:1.9,mu:.15,k:.85}
+  lourd:{name:'Lourd',r:.075,hgt:.042,m:1.9,mu:.15,k:.85},
+  tlourd:{name:'Très lourd',r:.08,hgt:.05,m:3,mu:.125,k:.76},
+  ttlourd:{name:'Très très lourd',r:.085,hgt:.058,m:4.5,mu:.105,k:.69}
 };
+const SIZES={petit:{n:'Petit',f:.75},normal:{n:'Normal',f:1},large:{n:'Large',f:1.35}};
+const TCACHE={};
+function makeT(type,size){const t=TYPES[type]?type:'classique',z=SIZES[size]?size:'normal',k=t+'-'+z;if(TCACHE[k])return TCACHE[k];const B=TYPES[t],f=SIZES[z].f;
+  return TCACHE[k]={...B,id:t,size:z,r:B.r*f,m:B.m*f*f}}
 const MATS={
   bois:{n:'Bois',d:'Glisse normale',f:1,css:'linear-gradient(90deg,#b8763f,#d29358 30%,#a9672f 60%,#c98a4e)',snd:[700,.6,1]},
   glace:{n:'Glace',d:'Ça file !',f:.42,css:'linear-gradient(135deg,#e8f8ff,#b4e2f8 50%,#dff4ff)',snd:[2600,1.4,1.1]},
@@ -278,7 +286,7 @@ const save=()=>{try{localStorage.setItem('paletBord',JSON.stringify(store))}catc
 const rndName=used=>{const f=NAMES.filter(n=>!used.includes(n));const a=f.length?f:NAMES;return a[Math.random()*a.length|0]};
 let cfgPlayers=store.players||[{name:'Joueur 1',ai:false,diff:'moyen',type:'classique',color:COLORS[0]},{name:rndName([]),ai:true,diff:'moyen',type:'classique',color:COLORS[4]}];
 let cfgLevel=store.level==='all'?'all':(LV[store.level]?store.level:0), cfgMat=(MATS[store.mat]||store.mat==='random')?store.mat:'bois', mode='local';
-const lvIdx=()=>cfgLevel==='all'?0:cfgLevel, prevMat=()=>cfgMat==='random'?'bois':cfgMat;
+const lvIdx=()=>cfgLevel==='all'?startLvIdx():cfgLevel, prevMat=()=>cfgMat==='random'?'bois':cfgMat;
 const cfgLabel=()=>(cfgLevel==='all'?'Tous les niveaux':LV[cfgLevel].name)+' · '+(cfgMat==='random'?'Surface aléatoire':MATS[cfgMat].n);
 let musicOn=store.music!==false, sfxOn=store.sfx!==false;
 
@@ -300,6 +308,7 @@ function renderPlayers(){
       ${mode==='join'?'':`<div class="seg"><button data-a="hum" class="${p.ai?'':'on'}">Joueur</button><button data-a="ai" class="${p.ai?'on':''}">Ordinateur</button></div>`}
       ${p.ai&&mode!=='join'?`<select data-k="diff">${Object.keys(DIFF).map(d=>`<option value="${d}" ${d===p.diff?'selected':''}>${DIFF[d].n}</option>`).join('')}</select>`:''}
       ${nTeams()&&mode!=='join'?`<div class="seg">${Array.from({length:nTeams()},(_,t)=>`<button data-tm="${t}" class="${teamOf(p,i)===t?'on':''}" style="${teamOf(p,i)===t?'box-shadow:inset 0 -3px '+TC[t]:''}">${TN[t]}</button>`).join('')}</div>`:''}
+      <select data-k="size" aria-label="Taille du palet">${Object.keys(SIZES).map(z=>`<option value="${z}" ${z===(p.size||'normal')?'selected':''}>Taille ${SIZES[z].n.toLowerCase()}</option>`).join('')}</select>
       <select data-k="type" aria-label="Palet">${Object.keys(TYPES).map(t=>`<option value="${t}" ${t===p.type?'selected':''}>Palet ${TYPES[t].name.toLowerCase()}</option>`).join('')}</select>
     </div>
     <div class="row">${COLORS.map(c=>{const t=mode!=='join'&&cfgPlayers.some(q=>q!==p&&q.color===c);return `<button class="sw ${c===p.color?'on':''}" style="background:${c};${t?'opacity:.3':''}" data-c="${c}" aria-label="Couleur${t?' (prise, échange)':''}" title="${t?'Déjà prise : les couleurs seront échangées':''}"></button>`}).join('')}</div>
@@ -329,7 +338,14 @@ function lvSvg(lv){
   return `<svg viewBox="0 0 160 26"><path d="${d}" stroke="#d9a066" stroke-width="4" fill="none" stroke-linecap="round"/>${holes}${posts}<rect x="153" y="10" width="3" height="14" fill="#ff5d5d"/></svg>`;
 }
 function recKey(){return cfgLevel+'-'+cfgMat+(cfgRails!=='none'||cfgWid!=='norm'?'-'+cfgRails+'-'+cfgWid:'')+(cfgStart!=='stop'||cfgEnd!=='void'?'-'+cfgStart+'-'+cfgEnd:'')}
+const startLvIdx=()=>clamp(+$('startLv').value||0,0,LV.length-1);
+$('startLv').innerHTML=LV.map((l,i)=>`<option value="${i}">${i+1}. ${esc(l.name)}</option>`).join('');
+if(LV[store.startLv])$('startLv').value=String(store.startLv);
+if(['stand','sit'].includes(store.vrPos))$('vrPos').value=store.vrPos;
+$('vrPos').addEventListener('change',()=>{store.vrPos=$('vrPos').value;delete store.vrH;save()});
+$('startLv').addEventListener('change',()=>{store.startLv=startLvIdx();save();readOpt();buildLevel(LV[lvIdx()],prevMat())});
 function renderLevels(){
+  $('startRow').classList.toggle('hide',cfgLevel!=='all');
   $('lvls').innerHTML=LV.map((l,i)=>`<button class="lv ${i===cfgLevel?'on':''}" data-i="${i}">${lvSvg(l)}<b>${i+1}. ${esc(l.name)}</b><small>${esc(l.desc)}</small></button>`).join('')+`<button class="lv ${cfgLevel==='all'?'on':''}" data-i="all"><svg viewBox="0 0 160 26"><path d="M4 20H40L60 12H90L110 20H156" stroke="#d9a066" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="75" cy="12" r="2.5" fill="#000"/><rect x="153" y="10" width="3" height="14" fill="#ff5d5d"/></svg><b>Tous les niveaux</b><small>Un niveau différent à chaque manche.</small></button>`;
   $('mats').innerHTML=Object.keys(MATS).map(k=>`<button class="mt ${k===cfgMat?'on':''}" data-m="${k}"><i style="background:${MATS[k].css}"></i><b>${MATS[k].n}</b><small>${MATS[k].d}</small></button>`).join('')+`<button class="mt ${cfgMat==='random'?'on':''}" data-m="random"><i style="background:conic-gradient(#c98a4e,#cdeefc,#b9c0c8,#b52b3f,#ddbd85,#c98a4e)"></i><b>Aléatoire</b><small>Change à chaque manche</small></button>`;
   const r=(store.rec||{})[recKey()];$('rec').textContent=r?`Record solo (mêmes réglages) : ${r.pts} pts, ${r.name}`:'';
@@ -649,12 +665,13 @@ function updLabel(p){
 }
 function puckMesh(T,color,ghost){
   const g=new THREE.Group(),c=new THREE.Color(color);
-  const heavy=T===TYPES.lourd;
+  const heavy=/lourd/.test(T.id||''),vheavy=T.id==='tlourd'||T.id==='ttlourd';
   const mat=new THREE.MeshStandardMaterial({color:c,roughness:heavy?.3:.5,metalness:heavy?.65:.05,transparent:!!ghost,opacity:ghost?.45:1});
   const body=new THREE.Mesh(new THREE.CylinderGeometry(T.r,T.r*1.02,T.hgt,40),mat);body.castShadow=!ghost;g.add(body);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(T.r*.62,T.r*.09,10,40),new THREE.MeshStandardMaterial({color:c.clone().lerp(new THREE.Color(0xffffff),.55),transparent:!!ghost,opacity:ghost?.45:1}));
   ring.rotation.x=Math.PI/2;ring.position.y=T.hgt/2;g.add(ring);
-  if(T===TYPES.leger){const dot=new THREE.Mesh(new THREE.CircleGeometry(T.r*.25,20),new THREE.MeshBasicMaterial({color:0xffffff}));dot.rotation.x=-Math.PI/2;dot.position.y=T.hgt/2+.001;g.add(dot)}
+  if(vheavy){const band=new THREE.Mesh(new THREE.TorusGeometry(T.r*1.01,T.hgt*.18,8,40),new THREE.MeshStandardMaterial({color:T.id==='ttlourd'?0x222228:0x8a8f96,metalness:.9,roughness:.25,transparent:!!ghost,opacity:ghost?.45:1}));band.rotation.x=Math.PI/2;g.add(band)}
+  if(T.id==='leger'){const dot=new THREE.Mesh(new THREE.CircleGeometry(T.r*.25,20),new THREE.MeshBasicMaterial({color:0xffffff}));dot.rotation.x=-Math.PI/2;dot.position.y=T.hgt/2+.001;g.add(dot)}
   return g;
 }
 const pucksG=new THREE.Group();world.add(pucksG);
@@ -665,7 +682,7 @@ const arrowMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opac
 const arrowBody=new THREE.Mesh(new THREE.BoxGeometry(.025,.006,1),arrowMat);arrowBody.position.z=.5;
 const arrowTip=new THREE.Mesh(new THREE.ConeGeometry(.05,.12,16),arrowMat);arrowTip.rotation.x=Math.PI/2;
 const arrow=new THREE.Group();const arrowScale=new THREE.Group();arrowScale.add(arrowBody);arrow.add(arrowScale,arrowTip);aimG.add(arrow);
-function setGhost(p){const k=game.cur+p.color+p.type;if(k===ghostKey&&ghost)return;ghostKey=k;if(ghost)aimG.remove(ghost);ghost=puckMesh(p.T,p.color,true);aimG.add(ghost);arrowMat.color.set(p.color)}
+function setGhost(p){const k=game.cur+p.color+p.T.id+p.T.size;if(k===ghostKey&&ghost)return;ghostKey=k;if(ghost)aimG.remove(ghost);ghost=puckMesh(p.T,p.color,true);aimG.add(ghost);arrowMat.color.set(p.color)}
 
 /* ---------- Réseau (code de partie) ---------- */
 const net={role:null,t:null,code:'',myId:Math.random().toString(36).slice(2,10),remotes:{},hostPeer:null,lastHost:null,mySeq:0,myAim:[0,0,0],sentKey:''};
@@ -709,7 +726,7 @@ async function startHosting(){
 }
 function hostOnMsg(peer,d){
   if(!d||d.r!=='g'||!d.me)return;
-  const me={id:String(d.me.id).slice(0,12),name:String(d.me.name||'Invité').slice(0,18),color:COLORS.includes(d.me.color)?d.me.color:COLORS[0],type:TYPES[d.me.type]?d.me.type:'classique'};
+  const me={id:String(d.me.id).slice(0,12),name:String(d.me.name||'Invité').slice(0,18),color:COLORS.includes(d.me.color)?d.me.color:COLORS[0],type:TYPES[d.me.type]?d.me.type:'classique',size:SIZES[d.me.size]?d.me.size:'normal'};
   const old=net.remotes[peer],isNew=!old;net.remotes[peer]={...me,peer,aim:d.aim,th:d.th,team:old?old.team:autoTeam()};
   if(isNew){SFX.join();if(phase==='menu')$('hostSt').textContent=`${me.name} a rejoint la partie.`}
   if(phase==='menu'){renderRemotes();netLobbyPush();return}
@@ -746,7 +763,7 @@ async function joinGame(){
 }
 function guestPush(force){
   if(net.role!=='guest'||!net.t)return;const me=cfgPlayers[0];
-  const o={r:'g',me:{id:net.myId,name:me.name,color:me.color,type:me.type},aim:net.myAim.map(r3),th:net.lastTh||[0,0,0,0]};
+  const o={r:'g',me:{id:net.myId,name:me.name,color:me.color,type:me.type,size:me.size||'normal'},aim:net.myAim.map(r3),th:net.lastTh||[0,0,0,0]};
   const k=JSON.stringify(o);if(!force&&k===net.sentKey)return;net.sentKey=k;net.t.send(o);
 }
 function guestOnLeave(peer){if(peer==='host'||peer===net.hostPeer){toast('L’hôte a quitté la partie','#ff7a59');later(toMenu,1800)}}
@@ -773,16 +790,16 @@ function startGame(){
   timers.forEach(clearTimeout);timers=[];
   store.teams=$('teams').value;store.relaunch=$('relaunch').value;const NT=nTeams();
   const pl=cfgPlayers.map((p,i)=>({...p,team:teamOf(p,i),id:'h'+i,remote:null}));
-  if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,team:NT?(r.team||0)%NT:0,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
+  if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,size:r.size,team:NT?(r.team||0)%NT:0,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
   uniqColors(pl);
-  game={teams:NT,relaunch:$('relaunch').value==='1',hist:[],coll:$('coll').value,players:pl.map(p=>({...p,T:TYPES[p.type],total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
+  game={teams:NT,relaunch:$('relaunch').value==='1',hist:[],coll:$('coll').value,players:pl.map(p=>({...p,T:makeT(p.type,p.size),total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
   showGameUI();initAudio();nextManche();
 }
 function showGameUI(){$('menu').classList.add('hide');$('hud').classList.remove('hide');$('over').classList.add('hide');$('sum').classList.add('hide')}
 function clearPucks(){pucks.forEach(p=>{pucksG.remove(p.mesh);if(p.lab)pucksG.remove(p.lab)});pucks=[]}
 function nextManche(){
   game.manche++;game.sum=null;clearPucks();$('sum').classList.add('hide');
-  const li=cfgLevel==='all'?(game.manche-1)%LV.length:cfgLevel;let mk=cfgMat;
+  const li=cfgLevel==='all'?(startLvIdx()+game.manche-1)%LV.length:cfgLevel;let mk=cfgMat;
   if(mk==='random'){const ks=Object.keys(MATS).filter(k=>k!==game.lastMat);mk=ks[Math.random()*ks.length|0]}
   if(cfgRails==='mix')opt.rails=game.lastRl=pickOther(['none','part','full','alt'],game.lastRl);
   if(cfgWid==='mix')opt.width=game.lastWd=pickOther(['xxl','big','norm','small'],game.lastWd);
@@ -921,7 +938,7 @@ function applyState(d){
   if(typeof d.ba==='string')lv.bombs.forEach((b,i)=>{if(b.alive&&d.ba[i]==='0')explode(b,true)});
   if(phase==='menu'){showGameUI();initAudio();game={players:[],manches:1,manche:1,cur:-1,li:0}}
   const prevCur=game.cur,prevPh=phase;
-  game.players=(d.pl||[]).map(a=>({name:String(a[0]).slice(0,18),color:COLORS.includes(a[1])?a[1]:'#fff',type:TYPES[a[2]]?a[2]:'classique',T:TYPES[a[2]]||TYPES.classique,total:+a[3]||0,ai:!!a[4],id:String(a[5]),team:(+a[6]||0)%3}));game.teams=[0,2,3].includes(d.tm)?d.tm:0;
+  game.players=(d.pl||[]).map(a=>({name:String(a[0]).slice(0,18),color:COLORS.includes(a[1])?a[1]:'#fff',type:TYPES[a[2]]?a[2]:'classique',size:SIZES[a[7]]?a[7]:'normal',T:makeT(a[2],a[7]),total:+a[3]||0,ai:!!a[4],id:String(a[5]),team:(+a[6]||0)%3}));game.teams=[0,2,3].includes(d.tm)?d.tm:0;
   game.manche=+d.man||1;game.manches=+d.nman||1;game.cur=+d.cur;game.relaunch=!!d.rel;game.hist=Array.isArray(d.hist)?d.hist.map(h=>({l:String(h.l).slice(0,60),pts:Array.isArray(h.pts)?h.pts.map(v=>+v||0):[]})):[];game.histOff=Math.max(0,(+d.hn||0)-game.hist.length);game.fu=Array.isArray(d.fu)?d.fu.map(v=>String(v).slice(0,40)):[];
   if(!(phase==='wait'&&d.ph==='aim'&&prevCur===game.cur))phase=d.ph;
   const pk=d.pk||[];
@@ -942,7 +959,7 @@ function applyState(d){
 }
 function hostState(){
   return {r:'h',ph:phase==='settle'?'rolling':phase,lv:game.li,mat:matKey,rl:opt.rails,wd:opt.width,ss:opt.startS,es:opt.endS,mg:opt.mags,bm:opt.bombs,ba:lv.bombs.map(b=>b.alive?1:0).join(''),man:game.manche,nman:game.manches,cur:game.cur,
-    tm:game.teams,pl:game.players.map(p=>[p.name,p.color,p.type,p.total,p.ai?1:0,p.id,p.team||0]),
+    tm:game.teams,pl:game.players.map(p=>[p.name,p.color,p.type,p.total,p.ai?1:0,p.id,p.team||0,p.size||'normal']),
     pk:pucks.filter(p=>p.state!=='gone'||true).map(p=>[r3(p.x),r3(p.z),r3(p.y),ST.indexOf(p.state),p.player]),
     rel:game.relaunch?1:0,hist:game.hist.slice(-8),hn:game.hist.length,fu:futNames(),lp:pucks.indexOf(lastPuck),aim:[r3(aim.x),r3(aim.ang),r3(aim.pw),aim.from==='last'?1:0],ev,ck:clackCount,sum:game.sum,over:game.over};
 }
@@ -973,7 +990,7 @@ setInterval(()=>{if(game&&phase!=='menu')updateScores()},250);
 $('fNew').onclick=()=>{setFrom('new');SFX.tick()};$('fLast').onclick=()=>{setFrom('last');SFX.tick()};
 try{if(store.mans==='1'||(store.mans!=='0'&&innerWidth>=900))$('mans').classList.add('open')}catch(e){}
 $('tMan').onclick=()=>{const o=$('mans').classList.toggle('open');store.mans=o?'1':'0';save();scoreKey=''};
-function futNames(){if(!game||isGuest())return [];const r=[];for(let k=game.manche+1;k<=game.manches&&r.length<6;k++)r.push(LV[cfgLevel==='all'?(k-1)%LV.length:cfgLevel].name+(cfgMat==='random'?' · surface surprise':''));return r}
+function futNames(){if(!game||isGuest())return [];const r=[];for(let k=game.manche+1;k<=game.manches&&r.length<6;k++)r.push(LV[cfgLevel==='all'?(startLvIdx()+k-1)%LV.length:cfgLevel].name+(cfgMat==='random'?' · surface surprise':''));return r}
 function renderMans(mp){
   const el=$('mans');if(!el.classList.contains('open')||!game)return;
   const units=game.teams?Array.from({length:game.teams},(_,t)=>({i:t,n:TN[t],c:TC[t]})).filter(u=>game.players.some(p=>p.team===u.i)):game.players.map((p,i)=>({i,n:p.name,c:p.color}));
@@ -995,7 +1012,7 @@ function updateHUD(){
   $('turn').textContent=t;$('turn').style.color=p?p.color:'#fff';
   $('bottom').style.visibility=mine&&!inVR()?'visible':'hidden';
   const canR=mine&&game.relaunch&&!inVR()&&lastRestOf(game.cur);$('fromBox').classList.toggle('hide',!canR);$('fNew').classList.toggle('on',aim.from!=='last');$('fLast').classList.toggle('on',aim.from==='last');
-  if(phase==='aim'&&p)vrPanel([t,mine?'Maintiens la gâchette, relâche pour lancer':'',`${lv.name} · ${MATS[matKey].n} · Manche ${game.manche}/${game.manches}`,game.relaunch&&mine&&lastRestOf(game.cur)?`Bouton A/X : ${aim.from==='last'?'relance du dernier palet':'nouveau palet'} (changer)`:'Joystick gauche : marcher · droit : tourner','Bouton poignée : revenir au lancer']);
+  if(phase==='aim'&&p)vrPanel([t,mine?'Maintiens la gâchette, relâche pour lancer':'',`${lv.name} · ${MATS[matKey].n} · Manche ${game.manche}/${game.manches}`,game.relaunch&&mine&&lastRestOf(game.cur)?`Bouton A/X : ${aim.from==='last'?'relance du dernier palet':'nouveau palet'} (changer)`:'Joystick gauche : marcher · droit : tourner','Poignée : revenir · B / Y : monter / baisser']);
 }
 
 /* ---------- Commandes écran ---------- */
@@ -1063,7 +1080,10 @@ const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i);
   c.addEventListener('selectend',()=>{if(charging&&humanAim()){charging=false;launch(Math.max(.03,aim.pw))}charging=false});
   return c});
 active=ctrls[0];
-function vrHome(){world.rotation.y=Math.PI;world.position.set(0,-FLOOR,-.45)}
+let vrH=.85;
+function vrHeightFromMenu(){vrH=$('vrPos').value==='sit'?.6:.85;try{const v=+store.vrH;if(v>=.35&&v<=1.3&&store.vrPos===$('vrPos').value)vrH=v}catch(e){}}
+function setVrH(h){const d=clamp(h,.35,1.3)-vrH;vrH+=d;world.position.y+=d;store.vrH=vrH;store.vrPos=$('vrPos').value;save();toast(`Hauteur de la planche : ${Math.round(vrH*100)} cm`,'#7fe0c4');drawPanel()}
+function vrHome(){vrHeightFromMenu();world.rotation.y=Math.PI;world.position.set(0,vrH,-.45)}
 const snapLock={};
 function vrMove(dt){
   const s=renderer.xr.getSession();if(!s)return;
@@ -1073,6 +1093,7 @@ function vrMove(dt){
   for(const src of s.inputSources){const gp=src.gamepad;if(!gp||gp.axes.length<2)continue;
     const ax=gp.axes.length>=4?gp.axes[2]:gp.axes[0],ay=gp.axes.length>=4?gp.axes[3]:gp.axes[1],hand=src.handedness;
     if(gp.buttons[1]&&gp.buttons[1].pressed){vrHome();continue}
+    const bB=gp.buttons[5]&&gp.buttons[5].pressed;if(bB&&!snapLock['B'+hand])setVrH(vrH+(hand==='left'?-.05:.05));snapLock['B'+hand]=bB;
     const bA=gp.buttons[4]&&gp.buttons[4].pressed;if(bA&&!snapLock['A'+hand]&&humanAim()&&game.relaunch)setFrom(aim.from==='last'?'new':'last');snapLock['A'+hand]=bA;
     if(hand==='right'){
       if(Math.abs(ax)>.6){if(!snapLock[hand]){snapLock[hand]=1;const a=Math.sign(ax)*Math.PI/6;
