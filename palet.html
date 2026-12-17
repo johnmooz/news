@@ -98,6 +98,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
 
     <div class="sec">
       <h2 id="plTitle">Joueurs</h2>
+      <div class="row" id="teamRow" style="margin-bottom:10px"><label>Mode de jeu <select id="teams"><option value="0" selected>Chacun pour soi</option><option value="2">En équipe : 2 équipes</option><option value="3">En équipe : 3 équipes</option></select></label></div>
       <div id="players"></div>
       <button class="btn" id="addPl">+ Ajouter un joueur</button>
     </div>
@@ -115,7 +116,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
     <div class="sec">
       <h2>Partie</h2>
       <div class="row">
-        <label>Manches <select id="nMan"><option>1</option><option selected>3</option><option>5</option><option>7</option><option>10</option><option>17</option></select></label>
+        <label>Manches <select id="nMan"><option>1</option><option selected>3</option><option>5</option><option>7</option><option>10</option><option>22</option></select></label>
         <label>Palets par joueur et par manche <select id="nPal"><option>1</option><option selected>2</option><option>3</option></select></label>
         <label>Chocs entre palets <select id="coll"><option value="all" selected>Pousser tous les palets</option><option value="own">Pousser seulement les siens</option><option value="none">Ne pousser aucun palet</option></select></label>
         <label>Bords <select id="rails"><option value="none" selected>Aucun bord</option><option value="part">Bords partiels (1re moitié)</option><option value="full">Bords sur toute la longueur</option><option value="alt">Bords alternés gauche / droite</option><option value="mix">Mixte (change à chaque manche)</option></select></label>
@@ -237,7 +238,12 @@ const LV=[
   {name:'Le sablier',desc:'Large, étroit, large, étroit.',L:6,hw:z=>.36+.2*Math.cos(2*Math.PI*z/3),h:z=>0,holes:[]},
   {name:'Les portes',desc:'Trois portes de plots à traverser en biais.',L:6,hw:z=>.5,h:z=>0,holes:[],gates:[[2.2,.1],[3.6,-.05],[5,-.2]]},
   {name:'Le dos d’âne',desc:'Une grosse bosse avant le plateau.',L:6,hw:z=>.5,h:z=>.13*Math.exp(-Math.pow((z-3)/.55,2)),holes:[]},
-  {name:'L’infernal',desc:'Dévers alternés, trous et rétrécissement.',L:6.5,hw:z=>.58-.3*(z/6.5),h:z=>.12*ss(4.6,5.4,z),sx:z=>.06*Math.sin(Math.PI*z/2),holes:[[0,2,.09],[.18,3.5,.08],[-.15,4.4,.08]],posts:[[.2,2.7,.045]]}
+  {name:'L’infernal',desc:'Dévers alternés, trous et rétrécissement.',L:6.5,hw:z=>.58-.3*(z/6.5),h:z=>.12*ss(4.6,5.4,z),sx:z=>.06*Math.sin(Math.PI*z/2),holes:[[0,2,.09],[.18,3.5,.08],[-.15,4.4,.08]],posts:[[.2,2.7,.045]]},
+  {name:'Les montagnes russes',desc:'Deux grosses bosses à franchir.',L:6,hw:z=>.5,h:z=>(z<1.2||z>4.8)?0:.06*(1-Math.cos(2*Math.PI*(z-1.2)/1.8)),holes:[]},
+  {name:'Le col',desc:'Longue montée puis descente vers le bord.',L:6,hw:z=>.5,h:z=>.3*ss(.8,3,z)-.12*ss(3.4,4.6,z),holes:[]},
+  {name:'Les escaliers',desc:'Quatre marches en pente douce.',L:6,hw:z=>.5,h:z=>.07*(ss(1.3,1.7,z)+ss(2.3,2.7,z)+ss(3.3,3.7,z)+ss(4.3,4.7,z)),holes:[]},
+  {name:'La vallée',desc:'On descend dans la vallée puis on remonte.',L:6,hw:z=>.5,h:z=>.2-.2*ss(1,2.4,z)+.16*ss(3.2,4.6,z),holes:[]},
+  {name:'Le grand huit',desc:'Montée, plongeon, remontée et trous.',L:6.5,hw:z=>.55,h:z=>.24*ss(.8,2,z)-.3*ss(2.4,3.6,z)+.16*ss(4,5,z),holes:[[-.25,3.8,.09],[.25,3.8,.09]]}
 ];
 
 /* ---------- Réglages (menu) ---------- */
@@ -250,7 +256,12 @@ const lvIdx=()=>cfgLevel==='all'?0:cfgLevel, prevMat=()=>cfgMat==='random'?'bois
 const cfgLabel=()=>(cfgLevel==='all'?'Tous les niveaux':LV[cfgLevel].name)+' · '+(cfgMat==='random'?'Surface aléatoire':MATS[cfgMat].n);
 let musicOn=store.music!==false, sfxOn=store.sfx!==false;
 
+const TN=['Équipe A','Équipe B','Équipe C'],TC=['#ff7a59','#3fc4ff','#ffe14d'];
+const nTeams=()=>+$('teams').value||0;
+const teamOf=(p,i)=>{const n=nTeams();return n?((p.team!=null&&p.team<n)?p.team:i%n):0};
+function autoTeam(){const n=nTeams()||2,c=Array(n).fill(0);cfgPlayers.forEach((p,i)=>c[teamOf(p,i)]++);Object.values(net.remotes).forEach(r=>{if(r.team!=null&&r.team<n)c[r.team]++});return c.indexOf(Math.min(...c))}
 function renderPlayers(){
+  $('teamRow').classList.toggle('hide',mode==='join');
   const list=mode==='join'?cfgPlayers.slice(0,1):cfgPlayers;
   $('plTitle').textContent=mode==='join'?'Ton joueur':mode==='host'?'Joueurs sur cet appareil':'Joueurs';
   $('players').innerHTML=list.map((p,i)=>`
@@ -262,6 +273,7 @@ function renderPlayers(){
     <div class="row">
       ${mode==='join'?'':`<div class="seg"><button data-a="hum" class="${p.ai?'':'on'}">Joueur</button><button data-a="ai" class="${p.ai?'on':''}">Ordinateur</button></div>`}
       ${p.ai&&mode!=='join'?`<select data-k="diff">${Object.keys(DIFF).map(d=>`<option value="${d}" ${d===p.diff?'selected':''}>${DIFF[d].n}</option>`).join('')}</select>`:''}
+      ${nTeams()&&mode!=='join'?`<div class="seg">${Array.from({length:nTeams()},(_,t)=>`<button data-tm="${t}" class="${teamOf(p,i)===t?'on':''}" style="${teamOf(p,i)===t?'box-shadow:inset 0 -3px '+TC[t]:''}">${TN[t]}</button>`).join('')}</div>`:''}
       <select data-k="type" aria-label="Palet">${Object.keys(TYPES).map(t=>`<option value="${t}" ${t===p.type?'selected':''}>Palet ${TYPES[t].name.toLowerCase()}</option>`).join('')}</select>
     </div>
     <div class="row">${COLORS.map(c=>{const t=mode!=='join'&&cfgPlayers.some(q=>q!==p&&q.color===c);return `<button class="sw ${c===p.color?'on':''}" style="background:${c};${t?'opacity:.3':''}" data-c="${c}" aria-label="Couleur${t?' (prise, échange)':''}" title="${t?'Déjà prise : les couleurs seront échangées':''}"></button>`}).join('')}</div>
@@ -273,11 +285,14 @@ $('players').addEventListener('click',e=>{
   if(a==='rnd')p.name=rndName(cfgPlayers.map(q=>q.name));
   else if(a==='del')cfgPlayers.splice(+pl.dataset.i,1);
   else if(a==='hum')p.ai=false;else if(a==='ai')p.ai=true;
+  else if(e.target.dataset.tm!==undefined)p.team=+e.target.dataset.tm;
   else if(e.target.dataset.c){const c=e.target.dataset.c,o=cfgPlayers.find(q=>q!==p&&q.color===c);if(o)o.color=p.color;p.color=c}else return;
   renderPlayers();netLobbyPush();
 });
 $('players').addEventListener('input',e=>{const pl=e.target.closest('.pl');const k=e.target.dataset.k;if(pl&&k){cfgPlayers[+pl.dataset.i][k]=e.target.value;netLobbyPush()}});
 $('players').addEventListener('change',e=>{if(e.target.tagName==='SELECT')renderPlayers();});
+$('teams').addEventListener('change',()=>{store.teams=$('teams').value;save();renderPlayers();renderRemotes();netLobbyPush()});
+if(['0','2','3'].includes(store.teams))$('teams').value=store.teams;
 $('addPl').onclick=()=>{const used=cfgPlayers.map(p=>p.color);cfgPlayers.push({name:rndName(cfgPlayers.map(p=>p.name)),ai:true,diff:'moyen',type:'classique',color:COLORS.find(c=>!used.includes(c))||COLORS[0]});renderPlayers();};
 
 function lvSvg(lv){
@@ -593,7 +608,7 @@ async function startHosting(){
 function hostOnMsg(peer,d){
   if(!d||d.r!=='g'||!d.me)return;
   const me={id:String(d.me.id).slice(0,12),name:String(d.me.name||'Invité').slice(0,18),color:COLORS.includes(d.me.color)?d.me.color:COLORS[0],type:TYPES[d.me.type]?d.me.type:'classique'};
-  const isNew=!net.remotes[peer];net.remotes[peer]={...me,peer,aim:d.aim,th:d.th};
+  const old=net.remotes[peer],isNew=!old;net.remotes[peer]={...me,peer,aim:d.aim,th:d.th,team:old?old.team:autoTeam()};
   if(isNew){SFX.join();if(phase==='menu')$('hostSt').textContent=`${me.name} a rejoint la partie.`}
   if(phase==='menu'){renderRemotes();netLobbyPush();return}
   if(!game)return;
@@ -609,11 +624,13 @@ function hostOnLeave(peer){
   if(phase==='menu'){renderRemotes();netLobbyPush();$('hostSt').textContent=`${r.name} est parti.`;return}
   if(game){const p=game.players.find(q=>q.remote===peer);if(p){p.ai=true;p.diff='moyen';p.remote=null;p.name+=' (ordi)';announce(`${r.name} a quitté : l’ordinateur le remplace`,'#ffb13b');updateHUD();if(phase==='aim'&&curP()===p)later(aiThrow,800)}}
 }
+$('remoteList').addEventListener('click',e=>{const b=e.target.closest('[data-peer]');if(!b)return;const r=net.remotes[b.dataset.peer];const n=nTeams();if(!r||!n)return;r.team=((r.team||0)+1)%n;renderRemotes();netLobbyPush()});
 function renderRemotes(){
   const r=Object.values(net.remotes);
-  $('remoteList').innerHTML=r.length?r.map(p=>`<span class="chip"><span class="dot" style="background:${p.color}"></span>${esc(p.name)} · en ligne</span>`).join(''):'<span class="st" style="margin:0">Personne pour l’instant.</span>';
+  const n=nTeams();
+  $('remoteList').innerHTML=r.length?r.map(p=>n?`<button class="chip" data-peer="${esc(p.peer)}" title="Changer d’équipe" style="border-color:${TC[(p.team||0)%n]}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)} · ${TN[(p.team||0)%n]}</button>`:`<span class="chip"><span class="dot" style="background:${p.color}"></span>${esc(p.name)} · en ligne</span>`).join(''):'<span class="st" style="margin:0">Personne pour l’instant.</span>';
 }
-function lobbyState(){const l=uniqColors([...cfgPlayers.map(p=>({name:p.name,color:p.color,ai:p.ai?1:0})),...Object.values(net.remotes).map(p=>({name:p.name,color:p.color,ai:0}))]);return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,coll:$('coll').value,rl:cfgRails,wd:cfgWid,ss:cfgStart,es:cfgEnd,lob:l.map(p=>[p.name,p.color,p.ai])}}
+function lobbyState(){const l=uniqColors([...cfgPlayers.map((p,i)=>({name:p.name,color:p.color,ai:p.ai?1:0,tm:teamOf(p,i)})),...Object.values(net.remotes).map(p=>({name:p.name,color:p.color,ai:0,tm:p.team||0}))]);return {r:'h',ph:'lobby',lv:cfgLevel,mat:cfgMat,coll:$('coll').value,rl:cfgRails,wd:cfgWid,ss:cfgStart,es:cfgEnd,tm:nTeams(),lob:l.map(p=>[p.name,p.color,p.ai,p.tm])}}
 function netLobbyPush(){if(net.role==='host'&&net.t&&phase==='menu')net.t.send(lobbyState());if(net.role==='guest')guestPush(true)}
 async function joinGame(){
   const code=$('codeIn').value.trim().toUpperCase();if(code.length<4){$('joinSt').textContent='Le code fait 5 caractères.';return}
@@ -636,7 +653,7 @@ function guestOnMsg(peer,d){
   if(d.ph==='lobby'){
     if(phase!=='menu')toMenu(true);
     $('joinSt').textContent=`Connecté à ${net.code}. Niveau : ${LV[d.lv]?LV[d.lv].name:d.lv==='all'?'tous les niveaux':'?'}, surface : ${MATS[d.mat]?MATS[d.mat].n:d.mat==='random'?'aléatoire':'?'}, chocs : ${d.coll==='own'?'on ne pousse que ses palets':d.coll==='none'?'aucun palet poussé':'tous les palets se poussent'}, bords : ${d.rl==='mix'?'mixtes':d.rl==='alt'?'alternés':d.rl==='full'?'complets':d.rl==='part'?'partiels':'aucun'}, largeur ${d.wd==='mix'?'mixte':d.wd==='xxl'?'extra extra large':d.wd==='big'?'grande':d.wd==='small'?'petite':'normale'}, départ ${d.ss==='rand'?'aléatoire':d.ss==='spring'?'ressort':d.ss==='void'?'vide':'butée'}, bout ${d.es==='rand'?'aléatoire':d.es==='spring'?'ressort':'vide'}. Si ta couleur est déjà prise, l’hôte t’en donne une autre. L’hôte va lancer la partie.`;
-    $('lobbyList').innerHTML=(d.lob||[]).map(p=>`<span class="chip"><span class="dot" style="background:${COLORS.includes(p[1])?p[1]:'#fff'}"></span>${esc(String(p[0]).slice(0,18))}${p[2]?' · ordi':''}</span>`).join('');
+    $('lobbyList').innerHTML=(d.lob||[]).map(p=>`<span class="chip"><span class="dot" style="background:${COLORS.includes(p[1])?p[1]:'#fff'}"></span>${esc(String(p[0]).slice(0,18))}${p[2]?' · ordi':''}${d.tm&&TN[p[3]]?' · '+TN[p[3]]:''}</span>`).join('');
     return;
   }
   applyState(d);
@@ -652,10 +669,11 @@ function startGame(){
   cfgPlayers.forEach((p,i)=>{if(!p.name.trim())p.name='Joueur '+(i+1)});
   store.players=cfgPlayers;store.level=cfgLevel;store.mat=cfgMat;store.coll=$('coll').value;save();readOpt();store.rails=cfgRails;store.wid=cfgWid;store.startS=cfgStart;store.endS=cfgEnd;save();
   timers.forEach(clearTimeout);timers=[];
-  const pl=cfgPlayers.map((p,i)=>({...p,id:'h'+i,remote:null}));
-  if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
+  store.teams=$('teams').value;const NT=nTeams();
+  const pl=cfgPlayers.map((p,i)=>({...p,team:teamOf(p,i),id:'h'+i,remote:null}));
+  if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,team:NT?(r.team||0)%NT:0,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
   uniqColors(pl);
-  game={coll:$('coll').value,players:pl.map(p=>({...p,T:TYPES[p.type],total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
+  game={teams:NT,coll:$('coll').value,players:pl.map(p=>({...p,T:TYPES[p.type],total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
   showGameUI();initAudio();nextManche();
 }
 function showGameUI(){$('menu').classList.add('hide');$('hud').classList.remove('hide');$('over').classList.add('hide');$('sum').classList.add('hide')}
@@ -670,7 +688,11 @@ function nextManche(){
   if(cfgEnd==='rand')opt.endS=Math.random()<.5?'void':'spring';
   game.lastMat=mk;game.li=li;buildLevel(LV[li],mk);
   if(cfgLevel==='all'||cfgMat==='random'||cfgRails==='mix'||cfgWid==='mix'||cfgStart==='rand'||cfgEnd==='rand')later(()=>announce(`Manche ${game.manche} : ${LV[li].name} · ${MATS[mk].n}${cfgRails==='mix'?' · '+RL_N[opt.rails]:''}${cfgWid==='mix'?' · largeur '+WD_N[opt.width]:''}${cfgStart==='rand'?' · '+SS_N[opt.startS]:''}${cfgEnd==='rand'?' · '+ES_N[opt.endS]:''}`,'#ffe14d','tick'),150);
-  const n=game.players.length,order=[];for(let i=0;i<n;i++)order.push((i+game.manche-1)%n);
+  const n=game.players.length;let order=[];
+  if(game.teams){const T=game.teams,lists=Array.from({length:T},(_,t)=>game.players.map((p,i)=>i).filter(i=>game.players[i].team===t)).filter(l=>l.length);
+    const L=lists.length,off=(game.manche-1)%L;for(let k=0;k<Math.max(...lists.map(l=>l.length));k++)for(let j=0;j<L;j++){const l=lists[(j+off)%L];order.push(l[(k+game.manche-1)%l.length])}
+    order=order.filter((v,i)=>order.indexOf(v)===i);game.players.forEach((p,i)=>{if(!order.includes(i))order.push(i)})}
+  else for(let i=0;i<n;i++)order.push((i+game.manche-1)%n);
   game.queue=[];for(let k=0;k<game.per;k++)game.queue.push(...order);
   nextThrow();
 }
@@ -720,6 +742,8 @@ function afterThrow(){
   later(nextThrow,1500);
 }
 function toast(t,col){const e=$('toast');e.textContent=t;e.style.color=col||'#fff';e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1300)}
+function teamRows(mp){return Array.from({length:game.teams},(_,t)=>{const m=game.players.map((p,i)=>i).filter(i=>game.players[i].team===t);
+  return {t,name:`${TN[t]} (${m.map(i=>game.players[i].name).join(', ')})`,short:TN[t],color:TC[t],mp:m.reduce((a,i)=>a+(mp?mp[i]:0),0),total:m.reduce((a,i)=>a+game.players[i].total,0),n:m.length}}).filter(r=>r.n)}
 function endManche(){
   const mp=game.players.map(()=>0);let best=null;
   pucks.forEach(pk=>{if(pk.state!=='rest'&&pk.state!=='move')return;const d=distOf(pk);mp[pk.player]+=ptsOf(d);if(!best||d<best.d)best={d,pl:pk.player}});
@@ -728,7 +752,8 @@ function endManche(){
   game.players.forEach((p,i)=>p.total+=mp[i]);
   if(game.manche>=game.manches){gameOver();return}
   phase='summary';
-  game.sum={id:game.manche,t:`Fin de la manche ${game.manche}/${game.manches}`,b:btxt,rows:game.players.map((p,i)=>[p.name,p.color,mp[i],p.total])};
+  if(game.teams&&best)btxt=btxt.replace('Bonus +25 : ',`Bonus +25 pour ${TN[game.players[best.pl].team]} : `);
+  game.sum={id:game.manche,t:`Fin de la manche ${game.manche}/${game.manches}`,b:btxt,rows:game.teams?teamRows(mp).map(t=>[t.name,t.color,t.mp,t.total]):game.players.map((p,i)=>[p.name,p.color,mp[i],p.total])};
   showSummary(game.sum,true);updateHUD();
 }
 function showSummary(s,canGo){
@@ -743,7 +768,8 @@ function gameOver(){
   if(game.players.length===1&&mode==='local'){const p=game.players[0];store.rec=store.rec||{};const key=recKey(),old=store.rec[key];
     if(!old||p.total>old.pts){store.rec[key]={pts:p.total,name:p.name};save();b=`Nouveau record (${cfgLabel()}) !`}else b=`Record à battre : ${old.pts} pts (${old.name})`;}
   else b=r.length>1&&r[0].total===r[1].total?'Égalité en tête !':`${r[0].name} gagne la partie !`;
-  game.over={b,rows:r.map(p=>[p.name,p.color,p.total])};
+  if(game.teams){const tr=teamRows(null).sort((a,b)=>b.total-a.total);b=tr.length>1&&tr[0].total===tr[1].total?'Égalité entre les équipes !':`${tr[0].short} gagne la partie !`;game.over={b,rows:tr.map(t=>[t.name,t.color,t.total])}}
+  else game.over={b,rows:r.map(p=>[p.name,p.color,p.total])};
   showOver(game.over,true);updateHUD();SFX.win();renderLevels();
 }
 function showOver(o,canAgain){
@@ -773,7 +799,7 @@ function applyState(d){
   if(key!==curLvKey&&LV[d.lv]&&MATS[d.mat])buildLevel(LV[d.lv],d.mat);
   if(phase==='menu'){showGameUI();initAudio();game={players:[],manches:1,manche:1,cur:-1,li:0}}
   const prevCur=game.cur,prevPh=phase;
-  game.players=(d.pl||[]).map(a=>({name:String(a[0]).slice(0,18),color:COLORS.includes(a[1])?a[1]:'#fff',type:TYPES[a[2]]?a[2]:'classique',T:TYPES[a[2]]||TYPES.classique,total:+a[3]||0,ai:!!a[4],id:String(a[5])}));
+  game.players=(d.pl||[]).map(a=>({name:String(a[0]).slice(0,18),color:COLORS.includes(a[1])?a[1]:'#fff',type:TYPES[a[2]]?a[2]:'classique',T:TYPES[a[2]]||TYPES.classique,total:+a[3]||0,ai:!!a[4],id:String(a[5]),team:(+a[6]||0)%3}));game.teams=[0,2,3].includes(d.tm)?d.tm:0;
   game.manche=+d.man||1;game.manches=+d.nman||1;game.cur=+d.cur;
   if(!(phase==='wait'&&d.ph==='aim'&&prevCur===game.cur))phase=d.ph;
   const pk=d.pk||[];
@@ -794,7 +820,7 @@ function applyState(d){
 }
 function hostState(){
   return {r:'h',ph:phase==='settle'?'rolling':phase,lv:game.li,mat:matKey,rl:opt.rails,wd:opt.width,ss:opt.startS,es:opt.endS,man:game.manche,nman:game.manches,cur:game.cur,
-    pl:game.players.map(p=>[p.name,p.color,p.type,p.total,p.ai?1:0,p.id]),
+    tm:game.teams,pl:game.players.map(p=>[p.name,p.color,p.type,p.total,p.ai?1:0,p.id,p.team||0]),
     pk:pucks.filter(p=>p.state!=='gone'||true).map(p=>[r3(p.x),r3(p.z),r3(p.y),ST.indexOf(p.state),p.player]),
     lp:pucks.indexOf(lastPuck),aim:[r3(aim.x),r3(aim.ang),r3(aim.pw)],ev,ck:clackCount,sum:game.sum,over:game.over};
 }
@@ -813,9 +839,12 @@ let scoreKey='';
 function updateScores(){
   if(!game)return;const {mp,best}=liveMP();
   const tot=game.players.map((p,i)=>p.total+mp[i]),rank=tot.map(t=>1+tot.filter(o=>o>t).length);
-  const key=JSON.stringify([tot,mp,best,game.cur,phase]);if(key===scoreKey)return;scoreKey=key;
-  $('scores').innerHTML=game.players.map((p,i)=>`<div class="chip ${i===game.cur&&phase==='aim'?'cur':''}" title="Score en direct"><span class="dot" style="background:${esc(p.color)}"></span>${game.players.length>1?`<span style="opacity:.6">${rank[i]}${rank[i]===1?'er':'e'}</span>`:''}${esc(p.name)} <b>${tot[i]}</b>${mp[i]?`<span style="color:var(--mint);font-size:12px">+${mp[i]}${i===best?' · le plus près':''}</span>`:''}</div>`).join('');
+  const key=JSON.stringify([tot,mp,best,game.cur,phase,game.teams]);if(key===scoreKey)return;scoreKey=key;
+  $('scores').innerHTML=game.players.map((p,i)=>`<div class="chip ${i===game.cur&&phase==='aim'?'cur':''}" title="Score en direct"><span class="dot" style="background:${esc(p.color)}"></span>${game.teams?`<span style="color:${TC[p.team]};font-weight:800">${'ABC'[p.team]}</span>`:game.players.length>1?`<span style="opacity:.6">${rank[i]}${rank[i]===1?'er':'e'}</span>`:''}${esc(p.name)} <b>${tot[i]}</b>${mp[i]?`<span style="color:var(--mint);font-size:12px">+${mp[i]}${i===best?' · le plus près':''}</span>`:''}</div>`).join('');
   vrScores=game.players.map((p,i)=>[p.color,`${game.players.length>1?rank[i]+'. ':''}${p.name} : ${tot[i]}${mp[i]?` (+${mp[i]} en jeu)`:''}`]);
+  if(game.teams){const tr=teamRows(mp),tt=tr.map(t=>t.total+t.mp),trk=tt.map(v=>1+tt.filter(o=>o>v).length);
+    $('scores').insertAdjacentHTML('afterbegin',tr.map((t,k)=>`<div class="chip" style="border-color:${t.color};background:color-mix(in srgb,${t.color} 22%,var(--card))"><span style="opacity:.7">${trk[k]}${trk[k]===1?'re':'e'}</span>${t.short} <b>${tt[k]}</b>${t.mp?`<span style="color:var(--mint);font-size:12px">+${t.mp}</span>`:''}</div>`).join(''));
+    vrScores=tr.map((t,k)=>[t.color,`${trk[k]}. ${t.short} : ${tt[k]}${t.mp?` (+${t.mp} en jeu)`:''}`])}
   if(inVR())drawPanel();
 }
 setInterval(()=>{if(game&&phase!=='menu')updateScores()},250);
