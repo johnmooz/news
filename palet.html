@@ -590,7 +590,7 @@ function magAcc(p){let ax=0,az=0;for(const m of lv.mags){const dx=m.x-p.x,dz=m.z
 function step(p,dt){
   if(p.state==='fall'){p.vy-=G*dt;p.x=clamp(p.x+p.vx*dt,-4,4);p.z=clamp(p.z+p.vz*dt,-3,11.3);p.y+=p.vy*dt;
     if(p.y<=FLOOR){p.y=FLOOR;if(Math.abs(p.vy)>1.3){p.vy=-p.vy*.3;p.vx*=.5;p.vz*=.5;p.bounce=1}else{p.vx=p.vz=p.vy=0;p.state='gone'}}return}
-  if(p.state==='rest'&&lv.mags.length){const [mx,mz]=magAcc(p);if(Math.hypot(mx,mz)>p.T.mu*fricAt(p.z)*1.3*G)p.state='move'}
+  if(p.state==='rest'&&lv.mags.length&&!p.frozen){const [mx,mz]=magAcc(p);if(Math.hypot(mx,mz)>p.T.mu*fricAt(p.z)*1.3*G)p.state='move'}
   if(p.state!=='move')return;
   const s=slopeAt(p.z),[mx,mz]=lv.mags.length?magAcc(p):[0,0],az=-G*s/Math.sqrt(1+s*s)+mz,sx=SX(p.z),ax=-G*sx/Math.sqrt(1+sx*sx)+mx,mu=p.T.mu*fricAt(p.z);
   p.vz+=az*dt;p.vx+=ax*dt;
@@ -612,7 +612,8 @@ function step(p,dt){
 function launchV(T,pw){return VMAX*T.k*speedScale()*pw}
 function simulate(T,x,ang,pw,z0){
   const v=launchV(T,pw),p={x,z:z0==null?Z0:z0,y:0,vx:v*Math.sin(ang),vz:v*Math.cos(ang),vy:0,T,state:'move'};
-  for(let i=0;i<4000&&p.state==='move';i++){step(p,DT);if(p.boom!=null)return -1}
+  let slow=0;for(let i=0;i<1800&&p.state==='move';i++){step(p,DT);if(p.boom!=null)return -1;slow=Math.hypot(p.vx,p.vz)<.15?slow+1:0;if(slow>240){p.state='rest';break}}
+  if(p.state==='move')p.state='rest';
   return p.state==='rest'?p.z:-1;
 }
 let clackCount=0;
@@ -623,7 +624,7 @@ function collide(a,b){
   a.x-=nx*ov*ia/(ia+ib);a.z-=nz*ov*ia/(ia+ib);b.x+=nx*ov*ib/(ia+ib);b.z+=nz*ov*ib/(ia+ib);
   const vr=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz;if(vr<=0)return;
   const j=1.85*vr/(ia+ib);a.vx-=j*ia*nx;a.vz-=j*ia*nz;b.vx+=j*ib*nx;b.vz+=j*ib*nz;
-  a.state='move';b.state='move';SFX.clack(vr);clackCount++;
+  a.state='move';b.state='move';a.frozen=b.frozen=false;SFX.clack(vr);clackCount++;
 }
 
 /* ---------- Palets (rendu) ---------- */
@@ -634,7 +635,7 @@ function explode(b,visualOnly){
   if(visualOnly)return;
   pucks.forEach(p=>{if(p.state!=='rest'&&p.state!=='move')return;const dx=p.x-b.x,dz=p.z-b.z,d=Math.hypot(dx,dz)||.01;if(d>.7)return;
     if(d<.2){p.state='fall';p.vy=3.2+Math.random();p.vx=dx/d*2.2;p.vz=dz/d*2.2;p.spin=(Math.random()-.5)*20}
-    else{const k=4.5*(1-d/.7);p.vx+=dx/d*k;p.vz+=dz/d*k;p.state='move'}});
+    else{const k=4.5*(1-d/.7);p.vx+=dx/d*k;p.vz+=dz/d*k;p.state='move';p.frozen=false}});
   if(game)game.boomN=(game.boomN||0)+1;
 }
 function boomFX(x,y,z){
@@ -856,11 +857,12 @@ function launch(pw){
   if(phase!=='aim')return;
   if(isGuest()){net.mySeq=Math.max(net.mySeq,(net.lastTh||[0])[0])+1;net.lastTh=[net.mySeq,r3(aim.x),r3(aim.ang),r3(pw),aim.from==='last'?1:0];net.myAim=[aim.x,aim.ang,0];guestPush(true);phase='wait';aim.pw=0;SFX.launch();updateHUD();return}
   const p=curP();const v=launchV(p.T,pw),st=aimStart();
-  if(st.pk){const pk=st.pk;pk.vx=v*Math.sin(aim.ang);pk.vz=v*Math.cos(aim.ang);pk.state='move';lastPuck=pk;phase='rolling';aim.pw=0;aim.from='new';SFX.launch();updateHUD();return}
+  if(st.pk){const pk=st.pk;pk.frozen=false;pk.vx=v*Math.sin(aim.ang);pk.vz=v*Math.cos(aim.ang);pk.state='move';lastPuck=pk;phase='rolling';aim.pw=0;aim.from='new';SFX.launch();updateHUD();return}
   const pk={x:aim.x,z:Z0,y:surfY(aim.x,Z0),vx:v*Math.sin(aim.ang),vz:v*Math.cos(aim.ang),vy:0,T:p.T,state:'move',player:game.cur,spin:(Math.random()-.5)*8};
   pk.mesh=puckMesh(p.T,p.color);pucksG.add(pk.mesh);pucks.push(pk);lastPuck=pk;
   phase='rolling';aim.pw=0;SFX.launch();updateHUD();
 }
+let rollT=0,slowT=0;
 const distOf=pk=>Math.max(0,lv.endZ-(pk.z+pk.T.r));
 const ptsOf=d=>Math.max(0,Math.round(100*Math.pow(1-d/lv.L,3)));
 const fmt=d=>d<.005?'Pile au bord !':d<1?Math.round(d*100)+' cm du bord':d.toFixed(2).replace('.',',')+' m du bord';
@@ -1147,6 +1149,8 @@ renderer.setAnimationLoop(()=>{
     if(p.state==='fall'){p.mesh.rotation.x+=p.spin*dt;p.mesh.rotation.z+=p.spin*.6*dt}else if(p.state==='gone')p.mesh.rotation.set(0,p.spin,0);else p.mesh.rotation.set(-Math.atan(slopeAt(clamp(Z,0,lv.L))),0,Math.atan(SX(Z)));
   });
   if(slideG){const s=MATS[matAt(sndZ)].snd;slideF.frequency.setTargetAtTime(s[0],AC.currentTime,.05);slideF.Q.value=s[1];slideG.gain.setTargetAtTime(Math.min(.5,speedSum*.09*s[2]),AC.currentTime,.05)}
+  if(!guest&&phase==='rolling'){rollT+=dt;let mx=0;pucks.forEach(p=>{if(p.state==='move')mx=Math.max(mx,Math.hypot(p.vx,p.vz))});slowT=mx<.15?slowT+dt:0;
+    if(slowT>2||rollT>15)pucks.forEach(p=>{if(p.state==='move'){p.vx=p.vz=0;p.state='rest';p.frozen=true}})}else{rollT=0;slowT=0}
   if(!guest&&phase==='rolling'&&!pucks.some(p=>p.state==='move'||p.state==='fall')){phase='settle';later(afterThrow,500)}
   updFX(dt);const tsec=now/1000;
   lv.mags.forEach(m=>{if(m.ring){const k=(tsec*.8)%1,s2=m.t>0?1-k:k;m.ring.scale.setScalar(Math.max(.05,s2));m.ring.material.opacity=.45*(m.t>0?k:1-k)}if(m.u)m.u.position.y+=Math.sin(tsec*3)*.0004});
