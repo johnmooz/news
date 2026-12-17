@@ -779,10 +779,23 @@ setInterval(()=>{if(net.role==='host'&&net.t&&game&&phase!=='menu')net.t.send(ho
 setInterval(()=>{if(net.role==='guest')guestPush(false)},80);
 setInterval(()=>{if(net.role==='host'&&phase==='menu')netLobbyPush();if(net.role==='guest')guestPush(true)},2500);
 
-function updateScores(){
-  if(!game)return;
-  $('scores').innerHTML=game.players.map((p,i)=>`<div class="chip ${i===game.cur&&phase==='aim'?'cur':''}"><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)} <span style="opacity:.8">${p.total}</span></div>`).join('');
+function liveMP(){
+  const mp=game.players.map(()=>0);let best=null;
+  if(!['aim','rolling','settle','wait'].includes(phase))return {mp,best:-1};
+  pucks.forEach(pk=>{if(pk.state!=='rest'&&pk.state!=='move')return;if(!game.players[pk.player])return;const d=distOf(pk);mp[pk.player]+=ptsOf(d);if(!best||d<best.d)best={d,pl:pk.player}});
+  if(best&&game.players.length>1)mp[best.pl]+=25;
+  return {mp,best:best?best.pl:-1};
 }
+let scoreKey='';
+function updateScores(){
+  if(!game)return;const {mp,best}=liveMP();
+  const tot=game.players.map((p,i)=>p.total+mp[i]),rank=tot.map(t=>1+tot.filter(o=>o>t).length);
+  const key=JSON.stringify([tot,mp,best,game.cur,phase]);if(key===scoreKey)return;scoreKey=key;
+  $('scores').innerHTML=game.players.map((p,i)=>`<div class="chip ${i===game.cur&&phase==='aim'?'cur':''}" title="Score en direct"><span class="dot" style="background:${esc(p.color)}"></span>${game.players.length>1?`<span style="opacity:.6">${rank[i]}${rank[i]===1?'er':'e'}</span>`:''}${esc(p.name)} <b>${tot[i]}</b>${mp[i]?`<span style="color:var(--mint);font-size:12px">+${mp[i]}${i===best?' · le plus près':''}</span>`:''}</div>`).join('');
+  vrScores=game.players.map((p,i)=>[p.color,`${game.players.length>1?rank[i]+'. ':''}${p.name} : ${tot[i]}${mp[i]?` (+${mp[i]} en jeu)`:''}`]);
+  if(inVR())drawPanel();
+}
+setInterval(()=>{if(game&&phase!=='menu')updateScores()},250);
 function updateHUD(){
   if(!game)return;
   $('info').textContent=`${lv.name} · ${MATS[matKey].n} · Manche ${Math.min(game.manche,game.manches)}/${game.manches}${net.role?' · '+net.code:''}`;
@@ -835,13 +848,18 @@ setMode('local');renderLevels();
 
 /* ---------- VR ---------- */
 const inVR=()=>renderer.xr.isPresenting;
-const pc=document.createElement('canvas');pc.width=1024;pc.height=440;const px=pc.getContext('2d');
+let vrScores=[],vrLines=[];
+const pc=document.createElement('canvas');pc.width=1024;pc.height=720;const px=pc.getContext('2d');
 const panelTex=new THREE.CanvasTexture(pc);panelTex.encoding=THREE.sRGBEncoding;
-const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.6),new THREE.MeshBasicMaterial({map:panelTex,transparent:true}));
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.984),new THREE.MeshBasicMaterial({map:panelTex,transparent:true}));
 panel.visible=false;world.add(panel);
-function vrPanel(lines){
-  px.clearRect(0,0,1024,440);px.fillStyle='rgba(28,22,64,.88)';px.beginPath();if(px.roundRect)px.roundRect(0,0,1024,440,40);else px.rect(0,0,1024,440);px.fill();
-  px.textAlign='center';lines.filter(Boolean).slice(0,7).forEach((l,i)=>{px.fillStyle=i?'#fff4e8':'#ff9a76';px.font=(i?'600 40px':'800 64px')+' Nunito, sans-serif';px.fillText(l,512,i?110+i*52:90)});
+function vrPanel(lines){vrLines=lines;drawPanel()}
+function drawPanel(){
+  px.clearRect(0,0,1024,720);px.fillStyle='rgba(28,22,64,.88)';px.beginPath();if(px.roundRect)px.roundRect(0,0,1024,720,40);else px.rect(0,0,1024,720);px.fill();
+  px.textAlign='center';const L=vrLines.filter(Boolean),showSc=vrScores.length&&['aim','rolling','settle','wait'].includes(phase);
+  L.slice(0,showSc?5:9).forEach((l,i)=>{px.fillStyle=i?'#fff4e8':'#ff9a76';px.font=(i?'600 38px':'800 60px')+' Nunito, sans-serif';px.fillText(l,512,i?100+i*48:80)});
+  if(showSc){px.fillStyle='rgba(255,255,255,.18)';px.fillRect(60,368,904,3);px.textAlign='left';
+    vrScores.slice(0,6).forEach(([c,t],i)=>{const y=420+i*50;px.fillStyle=c;px.beginPath();px.arc(90,y-12,14,0,7);px.fill();px.fillStyle='#fff4e8';px.font='700 38px Nunito, sans-serif';px.fillText(t,120,y)})}
   panelTex.needsUpdate=true;
 }
 let active=null,charging=false,chargeT=0;
@@ -879,7 +897,7 @@ async function enterVR(){
   if(!navigator.xr)return;
   try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
     renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);
-    vrHome();panel.visible=true;panel.position.set(-1.15,.55,1.1);panel.rotation.y=Math.atan2(1.15,-1.55);updateHUD();
+    vrHome();panel.visible=true;panel.position.set(-1.15,.72,1.1);panel.rotation.y=Math.atan2(1.15,-1.55);updateHUD();
     s.addEventListener('end',()=>{world.rotation.y=0;world.position.set(0,0,0);panel.visible=false;updateHUD()});
   }catch(e){toast('VR indisponible ici','#ff7a59')}
 }
