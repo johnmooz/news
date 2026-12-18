@@ -23,7 +23,7 @@
    [
      { "jeu": "yetisport", "mode": "Pingouin", "titre": "YetiSport", "page": "YetiSport.html",
        "unite": " m", "plusGrandEstMieux": true,
-       "scores": [ { "joueur": "Jonathan", "score": 1234, "date": "2026-12-18" }, ... ] }
+       "scores": [ { "joueur": "Jonathan", "score": 1234, "date": "2026-12-18 18:58" }, ... ] }
    ]
    ===================================================================== */
 
@@ -86,7 +86,7 @@ export default {
           if (v.unite !== null) entree.unite = v.unite;
 
           entree.scores.splice(rang - 1, 0, {
-            joueur: v.joueur, score: v.score, date: new Date().toISOString().slice(0, 10)
+            joueur: v.joueur, score: v.score, date: maintenant()
           });
           entree.scores = entree.scores.slice(0, TAILLE_TOP);
 
@@ -104,6 +104,15 @@ export default {
     }
   }
 };
+
+/* ---------------- date et heure (heure de Paris) : "2026-12-18 18:58" ---------------- */
+function maintenant() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
 
 /* ---------------- règles du top 5 ---------------- */
 function meilleur(a, b, plusGrand) { return plusGrand ? a > b : a < b; }

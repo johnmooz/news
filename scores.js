@@ -53,10 +53,16 @@
     return n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
   }
   function formatScore(s, unite, decimales) { return formatNombre(s, decimales) + (unite || ""); }
+  // "2026-12-18" -> "18/12/2026" ; "2026-12-18 18:58" -> "18/12/2026 à 18h58"
   function formatDate(d) {
     if (!d) return "";
-    const p = String(d).slice(0, 10).split("-");
-    return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : String(d);
+    const t = String(d), p = t.slice(0, 10).split("-");
+    const h = /^\d{2}:\d{2}/.test(t.slice(11, 16)) ? " à " + t.slice(11, 13) + "h" + t.slice(14, 16) : "";
+    return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] + h : t;
+  }
+  function maintenant() {
+    const d = new Date(), z = n => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
   }
   function meilleur(a, b, plusGrand) { return plusGrand ? a > b : a < b; }
   function rangPour(score, e) {
@@ -222,7 +228,7 @@
                             plusGrandEstMieux: cfg.plusGrandEstMieux, scores: [] };
       const rang = rangPour(score, e);
       if (rang) {
-        e.scores.splice(rang - 1, 0, { joueur, score, date: new Date().toISOString().slice(0, 10) });
+        e.scores.splice(rang - 1, 0, { joueur, score, date: maintenant() });
         e.scores = e.scores.slice(0, TAILLE_TOP);
         entree = e; enLigne = false; ecrireCache(e); afficher();
       }
