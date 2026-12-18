@@ -29,6 +29,10 @@ header p{margin:10px auto 0;max-width:60ch}
 </header>
 
 <style>
+.hsrow{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 0 14px}
+.hsrow a{color:var(--ink);font-weight:600}
+.hsbox{background:#0b1726;color:#ffd84d;border-radius:14px;padding:8px 16px;font-weight:600;font-size:15px;max-width:100%}
+.hsbox table{color:#e8f6ff}
 main{max-width:1240px;margin:0 auto;padding:8px 16px 0;display:flex;flex-direction:column;align-items:center}
 .cab{background:var(--cab);border:6px solid var(--ice);border-radius:26px 26px 14px 14px;padding:12px 14px 16px;width:min(100%,calc((100svh - 150px)*.8));min-width:260px;box-shadow:0 10px 0 #154f80,0 18px 30px #0004;position:relative}
 .cab:fullscreen{width:auto;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:0;background:#081322}
@@ -46,6 +50,7 @@ canvas#game{display:block;width:100%;aspect-ratio:224/256;image-rendering:pixela
 .jb{width:96px;height:96px;border-radius:50%;background:#ffd23f;color:#5a3300;font-family:"Press Start 2P";font-size:12px;box-shadow:0 5px 0 #b38b00}
 </style>
 <main>
+<div class="hsrow"><div id="hsBox" class="hsbox">🏆 Chargement du record…</div><a href="tableau-des-records.html">Tableau des records →</a></div>
 <div class="cab" id="cab">
  <div class="mq px">LA TOUR <span>DU YÉTI</span></div>
  <div class="screen"><canvas id="game" width="224" height="256" aria-label="Écran de jeu"></canvas></div>
@@ -68,9 +73,11 @@ canvas#game{display:block;width:100%;aspect-ratio:224/256;image-rendering:pixela
 .bar button:focus-visible,.dp button:focus-visible,.jb:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 .vol{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;background:var(--snow);font-weight:600}
 .vol input{width:110px;accent-color:var(--acc)}
+.vol input[type=text]{width:150px;font:16px Outfit,sans-serif;padding:6px 10px;border:2px solid var(--ice);border-radius:8px;background:#fff;color:#0b2236}
 #msg{text-align:center;min-height:1.6em;padding:0 16px;font-weight:600}
 </style>
 <div class="bar">
+ <label class="vol">Joueur <input type="text" id="pName" maxlength="20" autocomplete="off"></label>
  <button class="main" id="bPlay">Jouer</button>
  <button id="bPause">Pause</button>
  <button id="bMus">Musique : oui</button>
@@ -95,10 +102,11 @@ canvas#game{display:block;width:100%;aspect-ratio:224/256;image-rendering:pixela
   <div><h2>Sur PC</h2><ul><li>Flèches ou ZQSD : marcher, monter, descendre</li><li><b>Espace</b> : sauter (et démarrer)</li><li>P ou Échap : pause</li><li>Une manette branchée marche aussi</li><li>Son coupé ? Monte le volume ici et clique une fois dans la page</li></ul></div>
   <div><h2>Sur téléphone</h2><ul><li>Croix à gauche pour bouger et grimper</li><li>Gros bouton <b>SAUT</b> à droite</li><li>Touche l'écran pour démarrer</li><li>Plein écran conseillé, téléphone en portrait</li><li>iPhone : le son marche même en mode silencieux sur iOS récent, sinon enlève le silencieux</li></ul></div>
   <div><h2>En VR (Quest)</h2><ul><li>Bouton « Mode VR » : tu joues sur une borne d'arcade</li><li>Joystick : bouger et grimper</li><li><b>Gâchette ou A</b> : sauter</li><li><b>B</b> : écran géant ou borne</li></ul></div>
-  <div><h2>Règles</h2><ul><li>Sauter une boule : <b>100</b> points</li><li>La torche fait fondre les boules (300) et les esprits de givre (500), sauf pendant qu'on grimpe à une échelle</li><li>Une flèche jaune clignote au-dessus de toi devant une échelle</li><li>Le bonus baisse avec le temps : il s'ajoute au score en arrivant</li><li>Dès le niveau 2, des esprits de givre rôdent ; au niveau 3, des boules géantes</li></ul></div>
+  <div><h2>Règles</h2><ul><li>Sauter une boule : <b>100</b> points</li><li>La torche fait fondre les boules (300) et les esprits de givre (500), sauf pendant qu'on grimpe à une échelle</li><li>Une flèche jaune clignote au-dessus de toi devant une échelle</li><li>Le bonus baisse avec le temps : il s'ajoute au score en arrivant</li><li>Les 5 meilleurs scores vont au tableau des records : mets ton nom dans « Joueur » avant de jouer</li><li>Dès le niveau 2, des esprits de givre rôdent ; au niveau 3, des boules géantes</li></ul></div>
  </div>
 </section>
 
+<script src="scores.js"></script>
 <script>
 {
 const W=224,H=256;
@@ -146,7 +154,7 @@ function drawBg(){
 
 /* ---------- État ---------- */
 let mode='title',score=0,best=0,level=1,lives=3,bonus=5000,frame=0,timer=0,paused=false;
-let P,balls=[],wisps=[],pops=[],torch=0,throwCD=90,bonusT=0,wispT=0,startReq=0;
+let sent=false,rank=-1,recBeat=false,recBanner=0,P,balls=[],wisps=[],pops=[],torch=0,throwCD=90,bonusT=0,wispT=0,startReq=0;
 try{best=+localStorage.getItem('tourYetiBest')||0}catch(e){}
 function saveBest(){if(score>best){best=score;try{localStorage.setItem('tourYetiBest',best)}catch(e){}}}
 function resetLevel(){
@@ -155,10 +163,28 @@ function resetLevel(){
  P={x:sx,g:0,y:gy(G[0],sx),vx:0,vy:0,st:'walk',f:mir?-1:1,an:0,ld:null,y0:0};
  mode='intro';timer=130;
 }
-function newGame(){score=0;lives=3;level=1;resetLevel()}
-function add(n,x,y){score+=n;pops.push({n,x,y,t:50})}
+function newGame(){score=0;lives=3;level=1;sent=false;rank=-1;recBeat=false;recBanner=0;resetLevel()}
+function add(n,x,y){score+=n;pops.push({n,x,y,t:50});checkRec()}
+/* ---------- Records en ligne (scores.js → records.json) ---------- */
+const HS=window.HighScore||null;
+if(HS)HS.init({jeu:'tour-du-yeti',titre:'La Tour du Yéti',unite:' pts',cible:'hsBox'});
+else document.getElementById('hsBox').textContent='🏆 Records en ligne disponibles sur la page du GitHub';
+setInterval(()=>{if(HS&&mode!=='play')HS.rafraichir()},60000);
+const NOMS=['Pic Gelé','Flocon Furtif','Grimpe-Tout','Piolet Fou','Bonnet Rouge','Yéti Junior','Glaçon Agile','Avalanche'];
+let pname='';try{pname=localStorage.getItem('tourYetiNom')||''}catch(e){}
+if(!pname)pname=NOMS[Math.random()*NOMS.length|0]+' '+(10+Math.random()*90|0);
+const nameIn=document.getElementById('pName');nameIn.value=pname;
+nameIn.addEventListener('input',()=>{pname=nameIn.value.trim().slice(0,20);try{localStorage.setItem('tourYetiNom',pname)}catch(e){}});
+nameIn.addEventListener('keydown',e=>e.stopPropagation());
+function recTop(){return HS&&HS.get()||null}
+function checkRec(){const r=recTop();if(!recBeat&&r&&score>r.score){recBeat=true;recBanner=150;sfx('pick')}}
+function sendScore(){
+ if(sent||score<=0)return;sent=true;saveBest();
+ if(!HS)return;rank=-2;
+ HS.envoyer(pname||'Anonyme',score).then(r=>{rank=r;$('msg').textContent=r===1?'🏆 Nouveau record en ligne pour '+(pname||'Anonyme')+' !':r>1?'Bravo, '+r+'e du top 5 en ligne !':''}).catch(()=>{rank=0});
+}
 function die(){mode='dying';timer=120;sfx('die')}
-function win(){mode='win';timer=160;score+=bonus;saveBest();sfx('win')}
+function win(){mode='win';timer=160;score+=bonus;checkRec();saveBest();sfx('win')}
 build(1);P={x:16,g:0,y:gy(G[0],16),st:'walk',f:1,an:0};
 
 /* ---------- Entrées ---------- */
@@ -190,7 +216,7 @@ function step(){
  for(const p of pops)p.t--;pops=pops.filter(p=>p.t>0);
  if(mode==='title'||mode==='over'){if(jp||startReq){startReq=0;au();newGame()}return}
  if(mode==='intro'){if(timer===130)sfx('start');if(--timer<=0){mode='play';sfx('roar')}return}
- if(mode==='dying'){if(--timer<=0){lives--;if(lives<=0){mode='over';saveBest();timer=60;sfx('over')}else resetLevel()}return}
+ if(mode==='dying'){if(--timer<=0){lives--;if(lives<=0){mode='over';sendScore();timer=60;sfx('over')}else resetLevel()}return}
  if(mode==='win'){if(--timer<=0){level++;resetLevel()}return}
  updYeti();updBalls();updWisps();updPlayer(I,jp);
  if(mode==='play'&&++bonusT>=120){bonusT=0;bonus-=100;if(bonus<=1000&&bonus>0)sfx('alarm');if(bonus<=0){bonus=0;die()}}
@@ -353,7 +379,10 @@ function drawPlayer(){
 function pad6(n){return String(n).padStart(6,'0')}
 function hud(){
  txt('SCORE',6,10,'#ff8a4a');txt(pad6(score),6,20,'#fff');
- txt('RECORD',112,10,'#ff8a4a','center');txt(pad6(Math.max(best,score)),112,20,'#fff','center');
+ const rc=recTop();
+ if(rc&&!recBeat){txt('RECORD '+String(rc.joueur).toUpperCase().slice(0,8),112,10,'#ff8a4a','center');txt(pad6(rc.score),112,20,'#fff','center')}
+ else if(recBeat){if((frame>>4)%2)txt('RECORD : TOI',112,10,'#ffd23f','center');txt(pad6(score),112,20,'#ffd23f','center')}
+ else{txt('RECORD',112,10,'#ff8a4a','center');txt(pad6(Math.max(best,score)),112,20,'#fff','center')}
  for(let i=0;i<Math.max(0,lives-1);i++){R(6+i*9,25,6,2,'#fff');R(5+i*9,27,8,2,'#e2333a')}
  R(174,3,47,27,'#000a');ctx.strokeStyle=theme.lad;ctx.lineWidth=1;ctx.strokeRect(174.5,3.5,46,26);
  txt('NIV'+level,197,13,'#ffd23f','center');txt(String(bonus).padStart(4,'0'),197,25,'#7ff3ff','center');
@@ -370,6 +399,7 @@ function draw(){
  if(mode==='win'){const hx=(P.x+peng.x)/2,hy=30+Math.sin(frame/6)*2;R(hx-5,hy,4,3,'#ff3b6b');R(hx+1,hy,4,3,'#ff3b6b');R(hx-5,hy+3,10,3,'#ff3b6b');R(hx-3,hy+6,6,2,'#ff3b6b');R(hx-1,hy+8,2,1,'#ff3b6b');
   shade(.35);txt('BRAVO !',112,120,'#ffd23f','center');txt('BONUS +'+bonus,112,136,'#fff','center')}
  hud();
+ if(recBanner>0&&mode==='play'){recBanner--;R(32,52,160,16,'#000c');txt('NOUVEAU RECORD !',112,64,(frame>>3)%2?'#ffd23f':'#ff6a2b','center')}
  if(mode==='title'){
   shade(.62);
   ctx.font='16px "Press Start 2P", monospace';ctx.textAlign='center';
@@ -378,9 +408,11 @@ function draw(){
   txt('SAUVE PINGO !',112,140,'#ffd23f','center');
   if((frame>>5)%2===0){txt('ESPACE / TOUCHE',112,172,'#fff','center');txt("L'ÉCRAN POUR JOUER",112,184,'#fff','center')}
   txt('SAUT = 100  TORCHE = 300',112,214,'#9fc4ff','center');
+  txt('JOUEUR : '+(pname||'ANONYME').toUpperCase().slice(0,14),112,232,'#ffd23f','center');
  }
  if(mode==='intro'){shade(.45);txt('NIVEAU '+level,112,120,'#ffd23f','center');txt(level>=2?'ATTENTION AU GIVRE !':'GRIMPE JUSQU\'EN HAUT',112,138,'#fff','center')}
- if(mode==='over'){shade(.6);txt('PARTIE TERMINÉE',112,116,'#ff6a2b','center');txt('SCORE '+score,112,134,'#fff','center');if((frame>>5)%2===0)txt('SAUT POUR REJOUER',112,160,'#8fe0ff','center')}
+ if(mode==='over'){shade(.6);txt('PARTIE TERMINÉE',112,116,'#ff6a2b','center');txt('SCORE '+score,112,134,'#fff','center');
+  const rt=rank===1?'NOUVEAU RECORD !':rank>1?'TOP 5 : '+rank+'E PLACE':rank===-2?'ENVOI DU SCORE...':'';if(rt)txt(rt,112,146,'#ffd23f','center');if((frame>>5)%2===0)txt('SAUT POUR REJOUER',112,164,'#8fe0ff','center')}
  if(paused){shade(.5);txt('PAUSE',112,128,'#fff','center')}
 }
 
@@ -476,7 +508,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&m
 
 /* ---------- Boutons ---------- */
 const msg=s=>{$('msg').textContent=s};
-$('bPlay').onclick=()=>{au();paused=false;$('bPause').textContent='Pause';newGame();cv.focus?.()};
+$('bPlay').onclick=()=>{au();if(mode!=='title'&&mode!=='over')sendScore();paused=false;$('bPause').textContent='Pause';newGame();cv.focus?.()};
 $('bPause').onclick=()=>togglePause();
 const musLbl=()=>{$('bMus').textContent='Musique : '+(musicOn?'oui':'non')};musLbl();
 $('bMus').onclick=()=>{au();musicOn=!musicOn;setVol();saveVol();musLbl()};
