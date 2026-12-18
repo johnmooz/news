@@ -16,6 +16,8 @@
   #topbar .b.off{opacity:.45}
   #stats{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;margin-left:6px}
   #stats span b{color:var(--gold)}
+  #sOnline{color:var(--gold);font-weight:600;cursor:pointer}
+  #sOnline table{color:#fff;font-size:13px}
   #hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#0d3b66cc;color:#fff;padding:9px 16px;border-radius:20px;font-size:15px;text-align:center;max-width:92vw;z-index:4;pointer-events:none}
   #big{position:fixed;top:34%;left:50%;transform:translate(-50%,-50%) scale(.6);font-size:clamp(34px,8vw,78px);font-weight:900;color:#fff;text-shadow:0 4px 0 #0d3b66,0 0 24px #38b6ff;opacity:0;transition:transform .25s,opacity .25s;pointer-events:none;z-index:4;text-align:center;white-space:nowrap}
   #big.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
@@ -66,7 +68,8 @@
     <span id="sWho"></span>
     <span id="sThrow"></span>
     <span>⭐ Meilleur : <b id="sBest">–</b></span>
-    <span>🏆 Record : <b id="sRec">–</b></span>
+    <span id="sOnline" title="Voir le top 5 du tableau des records">🏆 Record : chargement…</span>
+    <span>📱 Appareil : <b id="sRec">–</b></span>
   </div>
 </div>
 <div id="live"></div>
@@ -102,7 +105,10 @@
   </div>
   <div id="err"></div>
 
-  <h3>🏆 Records (sur cet appareil)</h3>
+  <h3>🌍 Tableau des records</h3>
+  <div id="onlineList" class="small">Chargement…</div>
+  <p class="small"><a href="tableau-des-records.html" target="_blank">Voir le tableau de tous mes jeux ↗</a></p>
+  <h3>📱 Records sur cet appareil</h3>
   <div id="recList" class="small"></div>
   <p class="small">Commandes : clic / espace / toucher l'écran = faire sauter puis frapper · B = changer de batte · O = changer d'objet.<br>
   En VR : la batte est dans ta main droite, frappe pour de vrai ! Gâchette droite = faire sauter l'objet · gâchette gauche = changer d'objet · bouton de prise = changer de batte.</p>
@@ -140,6 +146,7 @@
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="scores.js"></script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -186,6 +193,40 @@ let records = store.get('records', {best:null, perObj:{}});
 let myName = store.get('name', '') || randName();
 let cur = { bat: BATS.find(b=>b.id===store.get('bat','bois')) || BATS[0],
             obj: OBJS.find(o=>o.id===store.get('obj','pingouin')) || OBJS[0] };
+
+/* =====================================================================
+   TABLEAU DES RECORDS EN LIGNE (scores.js → tableau-des-records.html)
+   ===================================================================== */
+const HS = window.HighScore || null;
+let onlineBest = null;              // { joueur, score, date } — record du tableau
+function frDate(d){ const p=String(d||'').slice(0,10).split('-'); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:''; }
+function onlineLoaded(){
+  if(!HS) return;
+  onlineBest = HS.get();
+  const top = HS.top5(), med=['🥇','🥈','🥉','4.','5.'];
+  const el = document.getElementById('onlineList');
+  if(el) el.innerHTML = top.length
+    ? top.map((s,i)=>`${med[i]} <b>${esc(s.joueur)}</b> — ${fmt(Number(s.score))} <span style="opacity:.7">(${frDate(s.date)})</span>`).join('<br>')
+    : 'Pas encore de record en ligne : sois le premier !';
+  if(typeof refreshRecFlag==='function') refreshRecFlag();
+}
+if(HS){
+  HS.init({ jeu:'yetisport', titre:'YetiSport', unite:' m', decimales:1, cible:'sOnline' });
+  HS.rafraichir().then(onlineLoaded).catch(()=>onlineLoaded());
+} else document.addEventListener('DOMContentLoaded', ()=>{ const el=document.getElementById('sOnline'); if(el) el.textContent=''; });
+async function sendOnlineScore(dist){
+  if(!HS || !(dist>0)) return;
+  const before = onlineBest ? Number(onlineBest.score) : 0;
+  let rang = 0;
+  try{ rang = await HS.envoyer(myName, Math.round(dist*10)/10); }catch(e){ return; }
+  onlineLoaded();
+  if(rang===1){
+    SFX.cheer();
+    bigMsg('🏆 NOUVEAU RECORD !', `${fmt(dist)}${before?` (ancien : ${fmt(before)})`:''}`);
+  } else if(rang>1){
+    setTimeout(()=>bigMsg(`Top 5 : ${rang}e place !`, fmt(dist)), 1800);
+  }
+}
 
 /* =====================================================================
    AUDIO (bruitages + musique synthétisés)
@@ -619,7 +660,10 @@ let myFlags = [], recFlag = null;
 const netFlags = {};
 function refreshRecFlag(){
   if(recFlag){ scene.remove(recFlag); recFlag=null; }
-  if(records.best) recFlag = makeFlag(HIT_X+records.best.dist, -3.2, '#e0a800', '🏆 '+fmt(records.best.dist));
+  const ob = (typeof onlineBest!=='undefined' && onlineBest) ? Number(onlineBest.score) : 0;
+  const lb = records.best ? records.best.dist : 0;
+  if(ob >= lb && ob > 0) recFlag = makeFlag(HIT_X+ob, -3.2, '#e0a800', `🏆 ${onlineBest.joueur} ${fmt(ob)}`);
+  else if(lb > 0) recFlag = makeFlag(HIT_X+lb, -3.2, '#e0a800', '🏆 '+fmt(lb));
 }
 
 /* =====================================================================
@@ -636,7 +680,7 @@ function drawVR(){
   x.font='bold 60px sans-serif'; x.fillText(`${cur.bat.icon} ${cur.bat.name}   ${cur.obj.icon} ${cur.obj.name}`, 512, 90);
   x.font='bold 130px sans-serif'; x.fillStyle='#ffc83d'; x.fillText(liveDist!==null?fmt(liveDist):'—', 512, 250);
   x.font='bold 46px sans-serif'; x.fillStyle='#fff';
-  x.fillText(`⭐ ${bestThis?fmt(bestThis):'–'}    🏆 ${records.best?fmt(records.best.dist):'–'}`, 512, 340);
+  x.fillText(`⭐ ${bestThis?fmt(bestThis):'–'}    🏆 ${onlineBest?onlineBest.joueur+' '+fmt(Number(onlineBest.score)):(records.best?fmt(records.best.dist):'–')}`, 512, 340);
   x.font='36px sans-serif'; x.fillStyle='#cfe8ff'; x.fillText(vrHint, 512, 420);
   if(game.total) x.fillText(`Lancer ${Math.min(game.done+1,game.total)} / ${game.total}`, 512, 475);
   vrTex.needsUpdate = true;
@@ -734,10 +778,11 @@ function finishThrow(dist, missed){
     store.set('records', records);
     const f = makeFlag(HIT_X+dist, -1.6, COLORS[0], fmt(dist)); myFlags.push(f);
     while(myFlags.length>5) scene.remove(myFlags.shift());
-    if(isRec){ refreshRecFlag(); SFX.cheer(); bigMsg('NOUVEAU RECORD !', fmt(dist)); }
+    if(isRec){ refreshRecFlag(); SFX.land(); bigMsg('Record de l\'appareil !', fmt(dist)); }
     else { SFX.land(); bigMsg(fmt(dist)); }
   }
   net.sendResult(dist);
+  if(!missed) sendOnlineScore(dist);
   updateHUD();
   if(game.total && game.done >= game.total){
     if(net.active){ state='wait'; hint('Terminé ! En attente des autres joueurs…'); vrHint='En attente des autres…'; net.checkEnd(); }
