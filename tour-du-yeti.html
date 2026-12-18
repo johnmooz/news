@@ -66,12 +66,16 @@ canvas#game{display:block;width:100%;aspect-ratio:224/256;image-rendering:pixela
 .bar button{min-height:44px;padding:0 18px;border-radius:12px;border:3px solid var(--ice);background:var(--snow);color:var(--ink);font-weight:600}
 .bar button.main{background:var(--acc);border-color:var(--acc);color:#fff}
 .bar button:focus-visible,.dp button:focus-visible,.jb:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.vol{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;background:var(--snow);font-weight:600}
+.vol input{width:110px;accent-color:var(--acc)}
 #msg{text-align:center;min-height:1.6em;padding:0 16px;font-weight:600}
 </style>
 <div class="bar">
  <button class="main" id="bPlay">Jouer</button>
  <button id="bPause">Pause</button>
  <button id="bMus">Musique : oui</button>
+ <label class="vol">Musique <input type="range" id="vM" min="0" max="1" step="0.05"></label>
+ <label class="vol">Bruitages <input type="range" id="vS" min="0" max="1" step="0.05"></label>
  <button id="bFull">Plein écran</button>
  <button id="bVR">Mode VR</button>
 </div>
@@ -88,10 +92,10 @@ canvas#game{display:block;width:100%;aspect-ratio:224/256;image-rendering:pixela
 </style>
 <section class="help">
  <div class="in">
-  <div><h2>Sur PC</h2><ul><li>Flèches ou ZQSD : marcher, monter, descendre</li><li><b>Espace</b> : sauter (et démarrer)</li><li>P ou Échap : pause</li><li>Une manette branchée marche aussi</li></ul></div>
-  <div><h2>Sur téléphone</h2><ul><li>Croix à gauche pour bouger et grimper</li><li>Gros bouton <b>SAUT</b> à droite</li><li>Touche l'écran pour démarrer</li><li>Plein écran conseillé, téléphone en portrait</li></ul></div>
+  <div><h2>Sur PC</h2><ul><li>Flèches ou ZQSD : marcher, monter, descendre</li><li><b>Espace</b> : sauter (et démarrer)</li><li>P ou Échap : pause</li><li>Une manette branchée marche aussi</li><li>Son coupé ? Monte le volume ici et clique une fois dans la page</li></ul></div>
+  <div><h2>Sur téléphone</h2><ul><li>Croix à gauche pour bouger et grimper</li><li>Gros bouton <b>SAUT</b> à droite</li><li>Touche l'écran pour démarrer</li><li>Plein écran conseillé, téléphone en portrait</li><li>iPhone : le son marche même en mode silencieux sur iOS récent, sinon enlève le silencieux</li></ul></div>
   <div><h2>En VR (Quest)</h2><ul><li>Bouton « Mode VR » : tu joues sur une borne d'arcade</li><li>Joystick : bouger et grimper</li><li><b>Gâchette ou A</b> : sauter</li><li><b>B</b> : écran géant ou borne</li></ul></div>
-  <div><h2>Règles</h2><ul><li>Sauter une boule : <b>100</b> points</li><li>La torche fait fondre les boules (300) et les esprits de givre (500), mais on ne peut plus grimper</li><li>Le bonus baisse avec le temps : il s'ajoute au score en arrivant</li><li>Dès le niveau 2, des esprits de givre rôdent ; au niveau 3, des boules géantes</li></ul></div>
+  <div><h2>Règles</h2><ul><li>Sauter une boule : <b>100</b> points</li><li>La torche fait fondre les boules (300) et les esprits de givre (500), sauf pendant qu'on grimpe à une échelle</li><li>Une flèche jaune clignote au-dessus de toi devant une échelle</li><li>Le bonus baisse avec le temps : il s'ajoute au score en arrivant</li><li>Dès le niveau 2, des esprits de givre rôdent ; au niveau 3, des boules géantes</li></ul></div>
  </div>
 </section>
 
@@ -185,11 +189,12 @@ function step(){
  frame++;const I=readInput(),jp=I.j&&!prevJ;prevJ=I.j;
  for(const p of pops)p.t--;pops=pops.filter(p=>p.t>0);
  if(mode==='title'||mode==='over'){if(jp||startReq){startReq=0;au();newGame()}return}
- if(mode==='intro'){if(--timer<=0)mode='play';return}
+ if(mode==='intro'){if(timer===130)sfx('start');if(--timer<=0){mode='play';sfx('roar')}return}
  if(mode==='dying'){if(--timer<=0){lives--;if(lives<=0){mode='over';saveBest();timer=60;sfx('over')}else resetLevel()}return}
  if(mode==='win'){if(--timer<=0){level++;resetLevel()}return}
  updYeti();updBalls();updWisps();updPlayer(I,jp);
- if(mode==='play'&&++bonusT>=120){bonusT=0;bonus-=100;if(bonus<=0){bonus=0;die()}}
+ if(mode==='play'&&++bonusT>=120){bonusT=0;bonus-=100;if(bonus<=1000&&bonus>0)sfx('alarm');if(bonus<=0){bonus=0;die()}}
+ if(mode==='play'&&balls.length&&frame%18===0)sfx('roll');
 }
 function updYeti(){
  if(yeti.pound>0){yeti.pound--;if(yeti.pound%20===0)sfx('thud');return}
@@ -249,8 +254,8 @@ function updPlayer(I,jp){
  const p=P;if(torch>0)torch--;
  if(p.st==='walk'){
   const g=G[p.g];
-  if(I.u&&!torch){const l=L.find(l=>l.lo===p.g&&Math.abs(p.x-l.x)<5);if(l){p.st='climb';p.ld=l;p.x=l.x}}
-  if(p.st==='walk'&&I.d&&!torch){const l=L.find(l=>l.hi===p.g&&Math.abs(p.x-l.x)<5);if(l){p.st='climb';p.ld=l;p.x=l.x;p.y+=1}}
+  if(I.u){const l=L.find(l=>l.lo===p.g&&Math.abs(p.x-l.x)<8);if(l){p.st='climb';p.ld=l;p.x=l.x}}
+  if(p.st==='walk'&&I.d){const l=L.find(l=>l.hi===p.g&&Math.abs(p.x-l.x)<8);if(l){p.st='climb';p.ld=l;p.x=l.x;p.y+=1}}
   if(p.st==='walk'){
    p.vx=(I.r-I.l)*.85;
    if(p.vx){p.f=Math.sign(p.vx);p.an++;if(p.an%10===0)sfx('step')}
@@ -271,20 +276,20 @@ function updPlayer(I,jp){
   if(p.vy>0){
    let bst=null;
    G.forEach((g,i)=>{if(p.x>=g.x0&&p.x<=g.x1){const yg=gy(g,p.x);if(py<=yg+.5&&p.y>=yg&&(!bst||yg<bst.y))bst={i,y:yg}}});
-   if(bst){p.y=bst.y;p.g=bst.i;p.st='walk';if(p.y-p.y0>18){die();return}if(p.g===6){win();return}}
+   if(bst){p.y=bst.y;p.g=bst.i;p.st='walk';sfx('land');if(p.y-p.y0>18){die();return}if(p.g===6){win();return}}
   }
   if(p.y>H+10){die();return}
   for(const b of balls)if(!b.jumped&&Math.abs(b.x-p.x)<8&&b.y>p.y+2&&b.y-p.y<32){b.jumped=1;add(100,b.x,b.y-16);sfx('bonus')}
  }
- const hy=p.y-7;
+ const hy=p.y-7,arm=torch&&p.st!=='climb';
  for(const b of balls){
-  const r=b.big?8:6,reach=torch?r+10:r+3;
+  const r=b.big?8:6,reach=arm?r+10:r+3;
   if(Math.abs(b.x-p.x)<reach&&Math.abs((b.y-r)-hy)<r+6){
-   if(torch){b.dead=1;add(b.big?600:300,b.x,b.y-12);sfx('smash')}else{die();return}}
+   if(arm){b.dead=1;add(b.big?600:300,b.x,b.y-12);sfx('smash')}else{die();return}}
  }
  for(const w of wisps){
-  if(Math.abs(w.x-p.x)<(torch?14:8)&&Math.abs((w.y-6)-hy)<11){
-   if(torch){w.dead=1;add(500,w.x,w.y-12);sfx('smash')}else{die();return}}
+  if(Math.abs(w.x-p.x)<(arm?14:8)&&Math.abs((w.y-6)-hy)<11){
+   if(arm){w.dead=1;add(500,w.x,w.y-12);sfx('smash')}else{die();return}}
  }
  wisps=wisps.filter(w=>!w.dead);
  if(p.g===5&&p.st!=='climb'&&Math.abs(p.x-yeti.x)<15){die();return}
@@ -360,6 +365,7 @@ function draw(){
  drawYeti();drawPeng();T.forEach(drawTorch);
  balls.forEach(drawBall);wisps.forEach(drawWisp);
  if(mode!=='title')drawPlayer();
+ if(mode==='play'&&P.st==='walk'){const l=L.find(l=>(l.lo===P.g||l.hi===P.g)&&Math.abs(P.x-l.x)<8);if(l&&(frame>>4)%2){const up=l.lo===P.g,y=P.y-26;R(l.x-1,y,2,6,'#ffd23f');if(up){R(l.x-3,y+2,6,1,'#ffd23f');R(l.x-2,y+1,4,1,'#ffd23f')}else{R(l.x-3,y+3,6,1,'#ffd23f');R(l.x-2,y+4,4,1,'#ffd23f')}}}
  for(const p of pops)txt(String(p.n),p.x,p.y-(50-p.t)/4,'#ffd23f','center');
  if(mode==='win'){const hx=(P.x+peng.x)/2,hy=30+Math.sin(frame/6)*2;R(hx-5,hy,4,3,'#ff3b6b');R(hx+1,hy,4,3,'#ff3b6b');R(hx-5,hy+3,10,3,'#ff3b6b');R(hx-3,hy+6,6,2,'#ff3b6b');R(hx-1,hy+8,2,1,'#ff3b6b');
   shade(.35);txt('BRAVO !',112,120,'#ffd23f','center');txt('BONUS +'+bonus,112,136,'#fff','center')}
@@ -379,46 +385,81 @@ function draw(){
 }
 
 /* ---------- Son ---------- */
-let ac=null,master=null,musicOn=true,nextT=0,mstep=0;
+let ac=null,master=null,mBus=null,sBus=null,musicOn=true,nextT=0,mstep=0,curTr=null;
+let volM=.6,volS=.8;
+try{const v=JSON.parse(localStorage.getItem('tourYetiVol')||'null');if(v){volM=v.m;volS=v.s;musicOn=v.on!==false}}catch(e){}
+function saveVol(){try{localStorage.setItem('tourYetiVol',JSON.stringify({m:volM,s:volS,on:musicOn}))}catch(e){}}
 function au(){
- try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.35;master.connect(ac.destination);setInterval(music,50)}
- if(ac.state==='suspended')ac.resume()}catch(e){}
+ try{
+  if(navigator.audioSession)navigator.audioSession.type='playback';
+  if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.9;
+   const comp=ac.createDynamicsCompressor();master.connect(comp);comp.connect(ac.destination);
+   mBus=ac.createGain();sBus=ac.createGain();mBus.connect(master);sBus.connect(master);setVol();setInterval(music,40)}
+  if(ac.state==='suspended')ac.resume();
+ }catch(e){}
 }
-function tone(f,d,type='square',v=.15,dt=0,slide=0){
- if(!ac)return;const t=ac.currentTime+dt,o=ac.createOscillator(),g=ac.createGain();
+function setVol(){if(mBus){mBus.gain.value=musicOn?volM:0;sBus.gain.value=volS}}
+function tone(f,d,type='square',v=.2,dt=0,slide=0,bus){
+ if(!ac)return;const t=ac.currentTime+Math.max(0,dt),o=ac.createOscillator(),g=ac.createGain();
  o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);
- g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.03);
+ g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+d);
+ o.connect(g);g.connect(bus||sBus);o.start(t);o.stop(t+d+.03);
 }
-function noise(d,v=.2,dt=0){
- if(!ac)return;const n=ac.sampleRate*d|0,b=ac.createBuffer(1,n,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=(Math.random()*2-1)*(1-i/n);
- const s=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=900;s.buffer=b;g.gain.value=v;s.connect(f);f.connect(g);g.connect(master);s.start(ac.currentTime+dt);
+function noise(d,v=.2,dt=0,fq=900,bus,type='lowpass'){
+ if(!ac)return;const n=Math.max(1,ac.sampleRate*d|0),b=ac.createBuffer(1,n,ac.sampleRate),c=b.getChannelData(0);
+ for(let i=0;i<n;i++)c[i]=(Math.random()*2-1)*(1-i/n);
+ const s=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();f.type=type;f.frequency.value=fq;s.buffer=b;g.gain.value=v;
+ s.connect(f);f.connect(g);g.connect(bus||sBus);s.start(ac.currentTime+Math.max(0,dt));
 }
 const SFX={
- jump:()=>tone(320,.16,'square',.12,0,760),
- step:()=>tone(140,.03,'triangle',.08),
- climb:()=>tone(520,.04,'square',.05),
- bonus:()=>{tone(880,.08,'square',.1);tone(1320,.1,'square',.1,.07)},
- smash:()=>{noise(.25,.35);tone(200,.2,'sawtooth',.1,0,60)},
- pick:()=>[523,659,784,1046].forEach((f,i)=>tone(f,.09,'square',.1,i*.06)),
- throw:()=>noise(.12,.25),
- thud:()=>tone(90,.12,'triangle',.18,0,50),
- grr:()=>tone(110,.25,'sawtooth',.08,0,70),
- wisp:()=>tone(1200,.3,'sine',.08,0,300),
- die:()=>[784,698,622,523,466,392,330,262].forEach((f,i)=>tone(f,.13,'square',.12,i*.11)),
- win:()=>[523,659,784,1046,784,1046,1318].forEach((f,i)=>tone(f,.14,'square',.12,i*.11)),
- over:()=>[392,370,349,330,262].forEach((f,i)=>tone(f,.3,'triangle',.15,i*.28))};
+ jump:()=>{tone(300,.18,'square',.22,0,780);tone(600,.1,'triangle',.1,0,1200)},
+ land:()=>noise(.06,.25,0,500),
+ step:()=>{noise(.04,.18,0,2500,null,'bandpass')},
+ climb:()=>{tone(620,.05,'square',.1);noise(.03,.1,0,3000,null,'bandpass')},
+ bonus:()=>{tone(880,.08,'square',.18);tone(1320,.12,'square',.18,.07)},
+ smash:()=>{noise(.35,.5,0,1800);tone(240,.25,'sawtooth',.18,0,50);tone(1400,.2,'sine',.1,.05,300)},
+ pick:()=>[523,659,784,1046,1318].forEach((f,i)=>tone(f,.1,'square',.16,i*.06)),
+ throw:()=>{noise(.18,.4,0,700);tone(160,.15,'triangle',.25,0,80)},
+ thud:()=>{tone(100,.16,'triangle',.35,0,45);noise(.08,.2,0,400)},
+ roll:()=>noise(.12,.12,0,220),
+ grr:()=>{tone(95,.35,'sawtooth',.16,0,60);tone(140,.3,'square',.06,0,80)},
+ roar:()=>{tone(180,.7,'sawtooth',.2,0,70);tone(120,.7,'square',.12,0,55);noise(.6,.25,0,600)},
+ wisp:()=>{tone(1200,.35,'sine',.14,0,300);tone(1800,.3,'sine',.08,.05,500)},
+ alarm:()=>{tone(1000,.08,'square',.14);tone(1000,.08,'square',.14,.12)},
+ start:()=>[60,64,67,72,67,72,76,79].forEach((n,i)=>{tone(mf(n),.12,'square',.16,i*.1);if(i%2===0)tone(mf(n-24),.2,'triangle',.22,i*.1)}),
+ die:()=>{noise(.2,.4,0,1500);[784,698,622,523,466,392,330,262].forEach((f,i)=>tone(f,.14,'square',.18,.15+i*.11))},
+ win:()=>[72,76,79,84,79,84,88,91].forEach((n,i)=>{tone(mf(n),.16,'square',.18,i*.12);tone(mf(n-12),.16,'triangle',.18,i*.12)}),
+ over:()=>[67,66,65,64,60].forEach((n,i)=>{tone(mf(n),.35,'triangle',.25,i*.3);tone(mf(n-12),.35,'square',.08,i*.3)})};
 function sfx(n){try{SFX[n]&&SFX[n]()}catch(e){}}
 const mf=n=>440*2**((n-69)/12);
-const MEL=[69,-1,72,74,76,-1,74,72,69,-1,67,69,72,-1,-1,-1, 69,-1,72,74,76,79,81,79,76,-1,74,72,74,-1,-1,-1, 81,-1,79,76,79,-1,76,74,72,-1,74,76,69,-1,-1,-1, 72,74,76,74,72,69,67,69,72,-1,69,-1,69,-1,-1,-1];
-const BAS=[45,45,52,45,41,41,48,41,43,43,50,43,40,40,47,40];
+/* Musiques originales composées pour le jeu : mélodie, basse (1 note / 4 pas), batterie */
+const TR={
+ title:{sp:.16,m:[72,-1,76,-1,79,-1,76,-1,77,-1,74,-1,71,-1,-1,-1, 72,-1,76,-1,79,-1,84,-1,83,-1,79,-1,76,-1,-1,-1],b:[48,55,48,55,53,50,47,43],dr:0},
+ l1:{sp:.15,m:[69,-1,72,74,76,-1,74,72,69,-1,67,69,72,-1,-1,-1, 69,-1,72,74,76,79,81,79,76,-1,74,72,74,-1,-1,-1, 81,-1,79,76,79,-1,76,74,72,-1,74,76,69,-1,-1,-1, 72,74,76,74,72,69,67,69,72,-1,69,-1,69,-1,-1,-1],b:[45,45,41,41,43,43,40,40,45,45,41,41,43,40,45,45],dr:1},
+ l2:{sp:.15,m:[62,65,69,65,62,-1,60,-1,62,65,70,69,65,-1,-1,-1, 62,65,69,72,74,72,69,65,67,-1,65,-1,62,-1,-1,-1],b:[38,38,46,46,41,41,45,45],dr:1},
+ l3:{sp:.14,m:[67,71,74,71,72,-1,71,69,67,-1,64,-1,66,67,69,-1, 71,72,74,76,74,72,71,69,67,69,71,67,-1,67,-1,-1],b:[43,40,36,38,43,40,38,38],dr:1},
+ torch:{sp:.1,m:[76,79,76,79,77,81,77,81,79,83,79,83,84,-1,84,-1],b:[52,53,55,48],dr:2}};
+function track(){
+ if(mode==='title'||mode==='over')return TR.title;
+ if(torch>0&&mode==='play')return TR.torch;
+ return [TR.l1,TR.l2,TR.l3][(level-1)%3];
+}
 function music(){
- if(!ac)return;const live=musicOn&&!paused&&(mode==='play'||mode==='intro');
- if(!live||nextT<ac.currentTime-.2){nextT=ac.currentTime+.05;if(!live)return}
+ if(!ac)return;
+ const live=musicOn&&!paused&&mode!=='dying'&&mode!=='win';
+ if(!live){nextT=ac.currentTime+.05;return}
+ const tr=track();if(tr!==curTr){curTr=tr;mstep=0;nextT=ac.currentTime+.05}
+ if(nextT<ac.currentTime-.2)nextT=ac.currentTime+.05;
  while(nextT<ac.currentTime+.2){
-  const n=MEL[mstep%MEL.length];if(n>0)tone(mf(n),.16,'square',.035,nextT-ac.currentTime);
-  if(mstep%2===0)tone(mf(BAS[(mstep>>1)%BAS.length]),.2,'triangle',.08,nextT-ac.currentTime);
-  if(mstep%4===2)noise(.04,.05,nextT-ac.currentTime);
-  mstep++;nextT+=.17;
+  const dt=nextT-ac.currentTime,i=mstep%tr.m.length,n=tr.m[i];
+  if(n>0){tone(mf(n),tr.sp*1.6,'square',.09,dt,0,mBus);tone(mf(n+12),tr.sp*.8,'triangle',.025,dt,0,mBus)}
+  if(mstep%2===0)tone(mf(tr.b[(mstep>>2)%tr.b.length]),tr.sp*1.8,'triangle',.22,dt,0,mBus);
+  if(tr.dr){
+   if(mstep%8===0||(tr.dr===2&&mstep%4===0))tone(130,.12,'sine',.35,dt,40,mBus);
+   if(mstep%8===4)noise(.09,.18,dt,1800,mBus,'highpass');
+   if(mstep%2===1)noise(.025,.06,dt,6000,mBus,'highpass');
+  }
+  mstep++;nextT+=tr.sp;
  }
 }
 
@@ -437,7 +478,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&m
 const msg=s=>{$('msg').textContent=s};
 $('bPlay').onclick=()=>{au();paused=false;$('bPause').textContent='Pause';newGame();cv.focus?.()};
 $('bPause').onclick=()=>togglePause();
-$('bMus').onclick=()=>{au();musicOn=!musicOn;$('bMus').textContent='Musique : '+(musicOn?'oui':'non')};
+const musLbl=()=>{$('bMus').textContent='Musique : '+(musicOn?'oui':'non')};musLbl();
+$('bMus').onclick=()=>{au();musicOn=!musicOn;setVol();saveVol();musLbl()};
+$('vM').value=volM;$('vS').value=volS;
+$('vM').oninput=e=>{au();volM=+e.target.value;setVol();saveVol()};
+$('vS').oninput=e=>{au();volS=+e.target.value;setVol();saveVol();if(!(frame%6))sfx('bonus')};
 $('bFull').onclick=async()=>{au();try{if(document.fullscreenElement)await document.exitFullscreen();else await $('cab').requestFullscreen()}catch(e){msg("Le plein écran n'est pas permis ici.")}};
 
 /* ---------- VR ---------- */
