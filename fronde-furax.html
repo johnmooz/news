@@ -64,6 +64,9 @@ input[type=text]{font:500 16px Fredoka,sans-serif;border:2px solid #e6dcc6;borde
 #lbList i{width:14px;height:14px;border-radius:50%}
 #lbStatus{min-height:22px;color:#5e5470}
 #lbStatus.err{color:#c0392b;font-weight:600}
+.hsrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.hsbox{background:#2a2238;color:#ffd84d;border-radius:14px;padding:7px 14px;font-weight:600;font-size:15px;max-width:100%}
+.hsbox table{color:#f1eadb}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#2a2238;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:9;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
 #toast.err{background:#b03a2e}
@@ -77,6 +80,7 @@ input[type=text]{font:500 16px Fredoka,sans-serif;border:2px solid #e6dcc6;borde
   <div class="topbar"><a class="back" href="index.html">← Portail</a><div class="treasure">🏆 Trésor : <b id="tres">0</b> pts</div></div>
   <h1>Fronde <span>Furax</span></h1>
   <p class="sub">Tends la fronde, dose ta puissance et fais tout dégringoler ! Les Grognons se cachent dans leurs constructions : renverse-les tous.</p>
+  <div class="hsrow"><div id="hsBox" class="hsbox">🏆 Chargement du record…</div><a class="back" href="tableau-des-records.html">Tableau des records →</a></div>
   <div class="grid2">
    <div class="card">
     <h3>Joueurs</h3>
@@ -127,6 +131,7 @@ input[type=text]{font:500 16px Fredoka,sans-serif;border:2px solid #e6dcc6;borde
 <div id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/planck@1.3.0/dist/planck.min.js"></script>
+<script src="scores.js"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -518,7 +523,9 @@ function finishLevel(win){
  const lines=[`Score : ${sc.toLocaleString('fr-FR')}`+(bonus?` (dont bonus essais restants ${bonus.toLocaleString('fr-FR')})`:''),...extra];
  if(S.mode==='solo'){
   if(isNewBest&&sc>0)lines.push('Nouveau record sur ce niveau !');else lines.push('Record : '+(save.best[n]||0).toLocaleString('fr-FR'));
-  const btns=[];if(win&&n<30)btns.push({l:'Niveau suivant ▶',a:()=>{S.li++;startLevel()},main:true});btns.push({l:'↻ Rejouer',a:()=>startLevel(),main:!win});btns.push({l:'Menu',a:showMenu});
+  if(!win||n===30){sendScores();lines.push('Total de la partie : '+P.total.toLocaleString('fr-FR')+' pts')}
+  const btns=[];if(win&&n<30)btns.push({l:'Niveau suivant ▶',a:()=>{S.li++;startLevel()},main:true});
+  btns.push({l:'↻ Rejouer',a:()=>{if(S.sent){P.total=0;P.levels=[];S.sent=false}else{P.total-=sc;P.levels.pop()}startLevel()},main:!win});btns.push({l:'Menu',a:showMenu});
   G.panel={title:win?(n===30?'Les 30 niveaux sont finis ! 🎉':'Bravo !'):'Raté…',sub:win?'':'Il reste des Grognons. Essaie un autre projectile ou une autre fronde !',stars:win?st:-1,lines,btns}}
  else if(S.mode==='local'){
   const last=S.cur>=S.players.length-1;
@@ -529,8 +536,15 @@ function finishLevel(win){
   const endS=S.li>=S.levels.length-1;if(endS)P.done=true;netStatus();
   G.panel={title:win?'Réussi !':'Raté…',stars:win?st:-1,lines,rank:true,btns:endS?[{l:'Résultats ▶',a:finalPanel,main:true}]:[{l:'Niveau suivant ▶',a:()=>{S.li++;startLevel()},main:true}]}}
 }
+// ---- High score en ligne (scores.js → records.json) ----
+const HS=window.HighScore||null;
+if(HS)HS.init({jeu:'fronde-furax',titre:'Fronde Furax',unite:' pts',cible:'hsBox'});
+function sendScores(){if(!S||S.sent)return;S.sent=true;
+ const list=S.mode==='online'?[S.players[S.me]]:S.players;
+ list.forEach(p=>{if(!HS||!(p.total>0))return;HS.envoyer(p.name,p.total).then(r=>{if(r===1)toast('🏆 Nouveau record en ligne pour '+p.name+' : '+p.total.toLocaleString('fr-FR')+' pts !');else if(r>1)toast('Bravo '+p.name+', '+r+'e du top 5 en ligne !')}).catch(()=>{})})}
 function ranking(){return S.players.map((p,i)=>({p,i})).sort((a,b)=>b.p.total-a.p.total)}
 function finalPanel(){
+ sendScores();
  const r=ranking(),waiting=S.mode==='online'&&S.players.some(p=>!p.done&&!p.left);
  G.phase='end';
  G.panel={title:waiting?'En attente des autres joueurs…':(r.length>1?(r[0].p.total===r[1].p.total?'Égalité au sommet !':'🏆 Victoire de '+r[0].p.name+' !'):'Partie terminée'),final:true,rank:true,stars:-1,lines:waiting?['Le classement se met à jour en direct.']:[],
@@ -774,7 +788,7 @@ function projsUI(){const box=$('#projs');box.innerHTML='';PROJ.forEach(p=>{const
  const t=document.createElement('div');t.innerHTML=`<b>${p.n}</b>${p.pw}`;d.appendChild(t);d.onclick=()=>{ensureAudio();(SND[p.cry]||SND.tick)()};box.appendChild(d)})}
 function syncOpts(){$('#optMus').checked=save.music;$('#optSfx').checked=save.sfx;$('#optFree').checked=save.free}
 $('#optMus').onchange=e=>{ensureAudio();setMusic(e.target.checked)};$('#optSfx').onchange=e=>{ensureAudio();setSfx(e.target.checked)};$('#optFree').onchange=e=>{save.free=e.target.checked;persist();levelsUI()};
-function showMenu(){if(vrOn&&xrSession)xrSession.end();S=null;G=null;stretchStop();$('#lobby').hidden=true;$('#menu').hidden=false;
+function showMenu(){if(vrOn&&xrSession)xrSession.end();if(S&&S.mode==='solo')sendScores();S=null;if(HS)HS.rafraichir();G=null;stretchStop();$('#lobby').hidden=true;$('#menu').hidden=false;
  if(menuCfg.start>save.max&&!save.free)menuCfg.start=save.max;loadLevel(menuCfg.start,true);levelsUI();slingsUI();segAll();syncOpts()}
 function playerNames(){return $$('#names input').map((inp,i)=>{let n=cleanName(inp.value);if(!n){n=randName();inp.value=n;save.names[i]=n}return n})}
 function cfgFromMenu(){const names=playerNames();persist();const st=menuCfg.start,count=menuCfg.mode==='solo'?31-st:menuCfg.ser;
