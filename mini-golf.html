@@ -121,7 +121,12 @@ button:focus-visible{outline:3px solid #ffb199;outline-offset:2px}
 #hud button{pointer-events:auto}
 .top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .pill{background:#000a;border-radius:14px;padding:6px 14px;line-height:1.15;backdrop-filter:blur(4px)}
-.pill b{font-size:22px;display:block}.pill small{font-size:14px;opacity:.85}
+.pill b{font-size:22px;display:block}
+.lcol{display:flex;flex-direction:column;gap:6px;align-items:flex-start;max-width:min(420px,58vw)}
+.rec{pointer-events:auto;color:#ffd84d;font-size:14px;line-height:1.3;padding:5px 12px;max-width:100%}
+.rec table{font-size:13px}
+.pill.rec b{display:inline;font-size:inherit}
+.live{color:#fff;pointer-events:none}.live.beat{background:#2f9e44e6}.live.lost{opacity:.8}.pill small{font-size:14px;opacity:.85}
 .btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .ib{width:44px;height:44px;border-radius:12px;border:0;background:#000a;display:grid;place-items:center;backdrop-filter:blur(4px)}
 .ib svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -153,7 +158,7 @@ td.u{color:#2f9e44;font-weight:800}td.o{color:#d9480f}td.ace{background:#ffe066;
 </style>
 <div id="hud" hidden>
  <div class="top">
-  <div class="pill"><b id="hHole">Trou 1</b><small id="hSub">Par 2</small></div>
+  <div class="lcol"><div class="pill"><b id="hHole">Trou 1</b><small id="hSub">Par 2</small></div><div class="pill rec" id="hRec" hidden></div><div class="pill rec live" id="hLive" hidden></div></div>
   <div class="btns">
    <button class="ib" id="bSnd" aria-label="Bruitages"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
    <button class="ib" id="bMus" aria-label="Musique"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></button>
@@ -219,6 +224,7 @@ td.u{color:#2f9e44;font-weight:800}td.o{color:#d9480f}td.ace{background:#ffe066;
  </div>
 </div>
 
+<script src="scores.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -756,10 +762,33 @@ function toast(msg,dur=1.8){$('toast').textContent=msg;$('toast').classList.add(
 function holeNo(){return game.holes[game.hi]+1}
 function total(p){return p.strokes.reduce((a,b)=>a+(b||0),0)}
 function parTo(i){let s=0;for(let k=0;k<=i;k++)s+=game.pars[k]||0;return s}
+/* ---- Records en ligne (scores.js -> tableau des records) ---- */
+const HS=window.HighScore||null;
+function recMode(t=game.theme,h=game.hsel){return `${(THEMES[t]||THEMES.jardin).name} · ${{'18':'18 trous','f9':'trous 1 à 9','b9':'trous 10 à 18'}[h]||'18 trous'}`}
+function recTxt(){if(!HS)return '';const r=HS.get();return r?`Record ${HS.getMode()} : ${r.joueur} — ${r.score} coups (${HS.formatDate(r.date)})`:`Pas encore de record (${HS.getMode()})`}
+function recLive(){
+ const el=$('hLive');if(!HS||!game.info){el.hidden=true;return}
+ const p=game.players.find((q,i)=>i===game.cur&&!q.ai&&!q.remote)||game.players.find(q=>!q.ai&&!q.remote);
+ if(!p||p.strokes.some((x,i)=>x==null&&i<game.hi)){el.hidden=true;return}
+ const r=HS.get(),t=total(p),k=game.hi+(p.done?1:0);el.hidden=false;
+ el.classList.remove('beat','lost');
+ if(!r){el.textContent=`${p.name} : ${t} coups après ${k} trou${k>1?'s':''}`;return}
+ if(game.state==='end'||k>=game.holes.length){if(t<r.score){el.textContent=`${p.name} bat le record ! ${t} coups (ancien : ${r.score})`;el.classList.add('beat')}else{el.textContent=`${p.name} : ${t} coups`}return}
+ const left=r.score-1-t;
+ if(left<0){el.textContent=`${p.name} : ${t} coups · record hors d'atteinte`;el.classList.add('lost')}
+ else el.textContent=`${p.name} : ${t} coups · il te reste ${left} coup${left>1?'s':''} pour battre le record`;
+}
+function recSend(){
+ if(!HS)return;let chain=Promise.resolve();
+ for(const p of game.players){if(p.ai||p.remote||p.strokes.length<game.holes.length||p.strokes.some(x=>x==null))continue;const t=total(p);
+  chain=chain.then(()=>HS.envoyer(p.name,t,recMode())).then(r=>{if(r===1)toast(`Nouveau record pour ${p.name} : ${t} coups !`,4.5);else if(r>1)toast(`Bravo ${p.name}, ${r}e du top 5 !`,3.5);recLive();vrPanel()}).catch(()=>{})}
+}
+if(HS){HS.init({jeu:'mini-golf',titre:'Mini-Golf 3D',page:'mini-golf.html',mode:recMode(store.get('theme','jardin'),'18'),plusGrandEstMieux:false,unite:' coups',cible:'hRec'})}
 function hud(){
  $('hHole').textContent=`Trou ${holeNo()}`;$('hSub').textContent=`Par ${game.info.par} · ${THEMES[game.theme].name} · ${game.hi+1}/${game.holes.length}`;
  $('plist').innerHTML=game.players.map((p,i)=>`<div class="pl${i===game.cur&&!p.done?' on':''}"><i style="background:${p.col}"></i><b></b><span>${p.strokes[game.hi]||0} coup${(p.strokes[game.hi]||0)>1?'s':''} · total ${total(p)}${p.done?' ✓':''}</span></div>`).join('');
  [...$('plist').querySelectorAll('b')].forEach((b,i)=>b.textContent=game.players[i].name);
+ $('hRec').hidden=!HS;recLive();
  vrPanel();
 }
 function cardHTML(){
@@ -801,6 +830,7 @@ function startGame(cfg){
  game.pars=new Array(game.holes.length).fill(null);game.hi=0;
  game.timers=[];pending=null;aiJob=null;game.autoT=null;game.paused=false;$('pause').hidden=true;vr.card=vr.final=false;buildTheme(game.theme);themeBallLook();musicStart(game.theme);
  $('menu').hidden=true;$('cardOv').hidden=true;$('lobby').hidden=true;$('hud').hidden=vr.on;
+ if(HS)HS.setMode(recMode()).then(()=>{recLive();vrPanel()});
  loadHole();startTurn(0);
 }
 function loadHole(){
@@ -869,6 +899,7 @@ function nextHole(){
 function endGame(){
  game.state='end';SFX.fanfare();
  if(game.players.length&&game.holes.length===18&&!game.players[0].remote&&game.players[0].strokes.every(x=>x!=null)){const k='best_'+game.theme,b=store.get(k,null),t=total(game.players[0]);if(b==null||t<b)store.set(k,t)}
+ recSend();
  if(vr.on){vr.card=true;vr.final=true;vrPanelFront();return}
  showCard('end');
 }
@@ -1125,7 +1156,7 @@ function vrPanel(){
  if(!vr.on||!game.info)return;const g=panelC.getContext('2d');g.clearRect(0,0,1024,512);
  g.fillStyle='#fffdf5f0';g.beginPath();g.roundRect(8,8,1008,496,40);g.fill();g.fillStyle='#17251b';
  g.font='800 56px "Baloo 2",sans-serif';g.fillText(vr.card?(vr.final?'Partie terminée':`Fin du trou ${holeNo()}`):`Trou ${holeNo()} · Par ${game.info.par}`,48,86);
- g.font='600 30px "Baloo 2",sans-serif';g.fillStyle='#6b6a5e';g.fillText(`${THEMES[game.theme].name} · trou ${game.hi+1} sur ${game.holes.length}`,50,130);
+ g.font='600 30px "Baloo 2",sans-serif';g.fillStyle='#6b6a5e';g.fillText(`${THEMES[game.theme].name} · trou ${game.hi+1} sur ${game.holes.length}`,50,130);if(HS){g.font='600 24px "Baloo 2",sans-serif';g.fillStyle='#b8860b';const lv=$('hLive');g.fillText((recTxt()+(lv.hidden?'':' · '+lv.textContent)).slice(0,90),50,160)};
  game.players.forEach((p,i)=>{const y=190+i*(game.players.length>2?56:78);g.fillStyle=p.col;g.beginPath();g.arc(70,y-12,22,0,TAU);g.fill();g.strokeStyle='#0003';g.lineWidth=3;g.stroke();g.fillStyle='#17251b';g.font=(i===game.cur&&!vr.card?'800 ':'600 ')+'44px "Baloo 2",sans-serif';g.fillText(p.name,110,y);g.font='600 38px "Baloo 2",sans-serif';g.fillText(`${p.strokes[game.hi]||0} coup${(p.strokes[game.hi]||0)>1?'s':''} · total ${total(p)}`,500,y)});
  g.fillStyle='#ff5a36';g.font='800 40px "Baloo 2",sans-serif';
  const m=vr.card?(NET.on&&!NET.host?"En attente de l'hôte…":vr.final?'Gâchette : rejouer':`Trou suivant dans ${Math.max(0,Math.ceil(game.autoT||0))} s · gâchette`):(vr.msgT>0?vr.msg:(game.players[game.cur]?.ai?"L'ordinateur joue…":vr.club?'Frappe la balle avec le club':'Vise et appuie sur la gâchette'));g.fillText(m,48,450);
@@ -1303,10 +1334,10 @@ $('lbCopy').onclick=()=>{const web=/^https?:$/.test(location.protocol)&&!/claude
  try{navigator.clipboard.writeText(txt).then(()=>{$('lbCopy').textContent='Copié !';setTimeout(()=>$('lbCopy').textContent='Copier',1500)}).catch(()=>{})}catch(e){}};
 {const m=location.hash.match(/^#join-([A-Za-z0-9]{5})$/);if(m){game.opp='online';seg('oppSeg','online',v=>{game.opp=v;modeUI()});$('codeIn').value=m[1].toUpperCase()}}
 modeUI();
-seg('vrSeg',vr.club?1:0,v=>{vr.club=v==='1';store.set('vrClub',vr.club)});seg('diffSeg',game.diff,v=>game.diff=+v);seg('holesSeg','18',v=>game.hsel=v);seg('helpSeg',game.help?1:0,v=>game.help=v==='1');
+seg('vrSeg',vr.club?1:0,v=>{vr.club=v==='1';store.set('vrClub',vr.club)});seg('diffSeg',game.diff,v=>game.diff=+v);seg('holesSeg','18',v=>{game.hsel=v;showBest()});seg('helpSeg',game.help?1:0,v=>game.help=v==='1');
 function pickCourse(v){game.theme=v;document.body.dataset.course=v;$('courses').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));showBest()}
 $('courses').querySelectorAll('button').forEach(b=>b.onclick=()=>pickCourse(b.dataset.v));
-function showBest(){const b=store.get('best_'+game.theme,null);$('best').textContent=b!=null?`Ton record sur ${THEMES[game.theme].name} : ${b} coups (18 trous)`:''}
+function showBest(){if(HS){$('best').textContent='';const m=recMode();HS.setMode(m).then(()=>{if(game.state==='menu'&&recMode()===m)$('best').textContent=recTxt()}).catch(()=>{});return}const b=store.get('best_'+game.theme,null);$('best').textContent=b!=null?`Ton record sur ${THEMES[game.theme].name} : ${b} coups (18 trous)`:''}
 pickCourse(game.theme);
 $('nameIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&game.opp!=='online')startGame()});
 document.addEventListener('visibilitychange',()=>{if(!A.ctx)return;document.hidden?A.ctx.suspend():A.ctx.resume()});
