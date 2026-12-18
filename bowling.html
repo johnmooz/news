@@ -31,6 +31,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .row{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(9,minmax(0,1fr)) minmax(0,1.35fr) minmax(0,1.3fr);gap:2px;margin:2px 0;opacity:.55;transition:opacity .3s}
 .row.cur{opacity:1}
 .row.gone{opacity:.25;text-decoration:line-through}
+.hs{margin-top:4px;padding:3px 8px;border-radius:8px;background:rgba(255,210,63,.12);color:var(--yel);font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hs.beat{background:var(--pink);color:#fff;animation:hsb 1s ease-in-out infinite alternate}
+@keyframes hsb{to{transform:scale(1.02)}}
 .nm{display:flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap;overflow:hidden}
 .nm span{overflow:hidden;text-overflow:ellipsis}
 .dot{width:11px;height:11px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
@@ -122,6 +125,7 @@ h1 span{color:var(--pink);text-shadow:0 0 18px rgba(51,225,255,.7),0 4px 0 #3b0b
   <div class="card">
     <h1>Bowling<span> 3D</span></h1>
     <p class="sub">Choisis ton décor et le nombre de joueurs, puis lance la boule.</p>
+    <p id="recMenu" class="note" style="color:var(--yel);font-weight:600;margin-top:-8px"></p>
     <div class="lbl">Décor</div>
     <div id="levels" class="levels"></div>
     <div class="lbl">Mode de jeu</div>
@@ -166,6 +170,7 @@ h1 span{color:var(--pink);text-shadow:0 0 18px rgba(51,225,255,.7),0 4px 0 #3b0b
 <div id="toast"></div>
 <div id="load">Chargement de la piste…</div>
 
+<script src="scores.js"></script>
 <script type="importmap">
 {"imports":{
  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -938,6 +943,7 @@ function startGame(cfg){
  cur=0;gameOn=true;removeBall();resetRack(true);
  hideOverlays();$('#hud').classList.remove('hide');$('#score').classList.remove('hide');
  toAim(false);renderScore();drawBoard();
+ hsBeat=new Set();hsRefresh();
  if(players.length>1)showMsg(players[0].name,'à toi de jouer !',1.4);
 }
 function toAim(playReturn=true){
@@ -967,7 +973,7 @@ function evaluate(forced){
   if(!fresh&&standing.length===0){big='SPARE !';sSpare();haptic(0.7,120);}
   else if(knocked===0){big=inGutter?'Gouttière…':'Raté…';sSad();}
   else{big=String(knocked);small=knocked>1?'quilles':'quille';if(fresh&&isSplit(standing))small+=' · split !';sCount(knocked);}}
- showMsg(big,small,1.7);renderScore();drawBoard();
+ showMsg(big,small,1.7);renderScore();drawBoard();hsCheck();
  state='result';resT=1.9;
 }
 function nextTurn(){
@@ -990,6 +996,7 @@ function gameOver(){
  $('#rank').innerHTML=list.map((e,i)=>`<li><span><i style="background:${e.p.color}"></i>${i+1}. ${esc(e.p.name)}${e.p.gone?' <span class="tag">(parti)</span>':''}</span><b>${e.t}</b></li>`).join('');
  $('#again').textContent=NET.on&&!NET.host?'Attendre l’hôte':'Rejouer';
  setTimeout(()=>{if(!xrActive){$('#over').classList.remove('hide');$('#hud').classList.add('hide');}applause(3,120,0.5);},1200);
+ hsSendAll();
  showMsg(players.length>1?`${list[0].p.name} gagne`:`${list[0].t} points`,'fin de partie',3);
 }
 function updateGame(dt){
@@ -1277,6 +1284,29 @@ function netClose(){clearInterval(NET.hb);if(NET.tr)NET.tr.close();Object.assign
 function saveOnline(){const v=$('#myName').value.trim();store.set('myName',v);}
 addEventListener('beforeunload',()=>{if(NET.tr)NET.send({t:'bye'});});
 
+/* ================= records en ligne (scores.js -> records.json -> tableau-des-records.html) ================= */
+const HS=window.HighScore||null,HS_MODE='Partie classique · 10 frames';let hsBeat=new Set();
+if(HS){try{HS.init({jeu:'bowling',mode:HS_MODE,titre:'Bowling 3D',page:'bowling.html',unite:' pts',plusGrandEstMieux:true,position:'aucun'});}catch(e){}}
+function hsRec(){try{return HS?HS.get():null;}catch(e){return null;}}
+function hsRecText(r){return r?`Record : ${r.joueur} — ${r.score} pts (${HS.formatDate(r.date)})`:'Pas encore de record : à toi de le poser !';}
+function hsState(){
+ if(!HS)return null;const r=hsRec();
+ if(gameOn&&r){let bi=-1,bt=0;players.forEach((p,i)=>{const t=totalOf(scores(p.rolls));if(!p.gone&&t>r.score&&t>bt){bi=i;bt=t;}});
+  if(bi>=0)return{beat:true,text:`${players[bi].name} bat le record ! ${bt} pts (ancien : ${r.score} pts, ${r.joueur})`};}
+ return{beat:false,text:hsRecText(r)};
+}
+function hsCheck(){
+ const r=hsRec();if(!HS||!r)return;
+ players.forEach(p=>{const t=totalOf(scores(p.rolls));if(!p.gone&&t>r.score&&!hsBeat.has(p)){hsBeat.add(p);setTimeout(()=>{toast(`${p.name} bat le record de ${r.joueur} (${r.score} pts) !`,3);fanfare([79,84,88,91],0.08,'triangle',0.12);},1900);}});
+}
+function hsRefresh(){if(!HS)return;try{HS.rafraichir().then(hsUpdate,hsUpdate);}catch(e){}}
+function hsUpdate(){const st=hsState();$('#recMenu').textContent=st?hsRecText(hsRec()):'';renderScore();drawBoard();}
+async function hsSendAll(){
+ if(!HS)return;const loc=players.filter(p=>!p.remote&&!p.gone).map(p=>({p,t:totalOf(scores(p.rolls))})).filter(e=>e.t>0).sort((a,b)=>b.t-a.t);
+ for(const e of loc){try{const rg=await HS.envoyer(e.p.name,e.t);if(rg===1)toast(`Nouveau record pour ${e.p.name} : ${e.t} pts !`,4);else if(rg>1)toast(`Bravo ${e.p.name}, ${rg}e du top 5 !`,4);}catch(err){}}
+ hsUpdate();
+}
+
 /* ================= interface ================= */
 let toastT=null;
 function toast(t,dur=2){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),dur*1000);}
@@ -1291,14 +1321,14 @@ function setHint(t){const h=$('#hint');if(!t||!gameOn||xrActive){h.classList.add
 function renderScore(){
  if(!players.length)return;
  $('#score').innerHTML=players.map((p,i)=>{const mk=frameMarks(p.rolls),sc=scores(p.rolls),info=analyze(p.rolls);
-  return `<div class="row ${i===cur?'cur':''} ${p.gone?'gone':''}"><div class="nm"><i class="dot" style="background:${p.color};color:${p.color}"></i><span>${esc(p.name)}</span></div>${mk.map((m,f)=>`<div class="fr ${i===cur&&!info.done&&info.frame===f?'now':''}"><div class="m">${m.map(x=>`<b>${x}</b>`).join('')}</div><div class="s">${sc[f]??''}</div></div>`).join('')}<div class="tot">${totalOf(sc)}</div></div>`;}).join('');
+  return `<div class="row ${i===cur?'cur':''} ${p.gone?'gone':''}"><div class="nm"><i class="dot" style="background:${p.color};color:${p.color}"></i><span>${esc(p.name)}</span></div>${mk.map((m,f)=>`<div class="fr ${i===cur&&!info.done&&info.frame===f?'now':''}"><div class="m">${m.map(x=>`<b>${x}</b>`).join('')}</div><div class="s">${sc[f]??''}</div></div>`).join('')}<div class="tot">${totalOf(sc)}</div></div>`;}).join('')+(()=>{const st=hsState();return st?`<div class="hs ${st.beat?'beat':''}">${esc(st.text)}</div>`:'';})();
 }
 function drawBoard(){
  const g=bctx,W=1024,H=420;
  g.fillStyle='#0b0720';g.fillRect(0,0,W,H);g.strokeStyle='#ff3d8b';g.lineWidth=6;g.strokeRect(3,3,W-6,H-6);
  g.textBaseline='middle';g.textAlign='left';g.font='30px Bungee, Rubik, sans-serif';g.fillStyle='#ffd23f';g.fillText(LEVELS[levelIdx].name.toUpperCase(),24,38);
  if(players.length){const p=players[cur],info=analyze(p.rolls);g.textAlign='right';g.font='600 28px Rubik, sans-serif';g.fillStyle='#fff';g.fillText(`${p.name} · frame ${Math.min(10,info.frame+1)}/10`,W-24,38);g.textAlign='left';}
- const top=74,rowH=Math.min(84,(H-top-46)/Math.max(1,players.length)),fw=(W-48-150-110)/10;
+ const top=74,rowH=Math.min(84,(H-top-(xrActive?80:52))/Math.max(1,players.length)),fw=(W-48-150-110)/10;
  players.forEach((p,i)=>{const y=top+i*rowH;g.globalAlpha=i===cur?1:0.5;g.fillStyle=p.color;g.fillRect(24,y+8,10,rowH-16);
   g.fillStyle='#fff';g.font=`600 ${Math.round(Math.min(28,rowH*0.38))}px Rubik, sans-serif`;g.fillText(p.name.slice(0,9),42,y+rowH/2);
   const mk=frameMarks(p.rolls),sc=scores(p.rolls);
@@ -1309,7 +1339,8 @@ function drawBoard(){
  g.globalAlpha=1;
  if(!players.length){g.textAlign='center';g.font='44px Bungee, Rubik, sans-serif';g.fillStyle='#fff';g.fillText('BIENVENUE !',W/2,H/2);g.textAlign='left';}
  if(boardMsg){g.fillStyle='rgba(11,7,32,.86)';g.fillRect(6,6,W-12,H-12);g.textAlign='center';g.font='110px Bungee, Rubik, sans-serif';g.shadowColor='#ff3d8b';g.shadowBlur=30;g.fillStyle='#ffd23f';g.fillText(boardMsg.big,W/2,H/2-24,W-60);g.shadowBlur=0;g.font='600 40px Rubik, sans-serif';g.fillStyle='#fff';g.fillText(boardMsg.small||'',W/2,H/2+74);g.textAlign='left';}
- if(xrActive){g.font='21px Rubik, sans-serif';g.fillStyle='rgba(255,255,255,.75)';g.fillText('Gâchette : prendre puis lancer · A/X : décor · B/Y : nouvelle partie',24,H-24);}
+ {const st=hsState();if(st&&!boardMsg){g.font='600 23px Rubik, sans-serif';g.fillStyle=st.beat?'#ff6fae':'#ffd23f';g.fillText(st.text,24,H-26,W-48);}}
+ if(xrActive&&!boardMsg){g.font='20px Rubik, sans-serif';g.fillStyle='rgba(255,255,255,.7)';g.fillText('Gâchette : prendre puis lancer · A/X : décor · B/Y : nouvelle partie',24,H-56);}
  boardTex.needsUpdate=true;
 }
 function renderLevelCards(){
@@ -1394,6 +1425,7 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(state=
 renderer.setAnimationLoop(loop);
 $('#load').classList.add('hide');
 showMenu();
+hsRefresh();
 </script>
 </body>
 </html>
