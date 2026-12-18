@@ -114,7 +114,7 @@ select,input[type=text]{min-height:44px;border-radius:9px;border:1px solid var(-
 <style>
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5;font-weight:700;text-shadow:0 1px 3px #000}
 #hTL{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:2px}
-#hName{font-size:18px}#hInfo{color:#ffd9b8;font-size:15px}
+#hName{font-size:18px}#hInfo{color:#ffd9b8;font-size:15px}#hRec{color:#ffd84d;font-size:14px;max-width:min(520px,60vw)}#hRec.beat{color:#7dff8a}
 #hTR{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));text-align:right;pointer-events:auto}
 #hScore{font-family:'Black Ops One';font-size:24px;color:var(--acc)}
 #feed{font-size:14px;margin-top:4px}#feed div{background:rgba(0,0,0,.45);padding:2px 8px;border-radius:6px;margin-top:3px}
@@ -158,7 +158,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
  <div id="dmgFx"></div>
  <div id="scope" hidden><div class="ret"><i style="left:40%;top:50%"></i><i style="left:30%;top:50%"></i><i style="left:60%;top:50%"></i><i style="left:70%;top:50%"></i><i style="left:50%;top:60%"></i><i style="left:50%;top:70%"></i><i style="left:50%;top:40%"></i><b></b></div><span id="zoomTxt"></span><div class="bar" id="brBox"><i id="brBar"></i></div></div>
  <div id="cross"></div><div id="hitm"></div>
- <div id="hTL"><span id="hName"></span><span id="hInfo"></span></div>
+ <div id="hTL"><span id="hName"></span><span id="hInfo"></span><span id="hRec"></span></div>
  <div id="hTR"><span id="hScore"></span><div id="feed"></div></div>
  <div id="hBL"><div id="hpTxt"></div><div class="bar"><i id="hpBar"></i></div></div>
  <div id="hBR"><div id="wName"></div><div id="ammo"></div><div class="bar" id="rlBox"><i id="rlBar"></i></div></div>
@@ -212,6 +212,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 <div id="ovl" hidden><div id="ovlCard"></div></div>
 <div id="toast" hidden></div>
 
+<script src="scores.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -571,7 +572,7 @@ function setupGame(mode,o,seed,humans,myId){
   else if(owns(e))spawnEnt(e);
   e.tgt.copy(e.pos);e.tyaw=e.yaw}
  P.yaw=me.yaw;st.ammo=W().mag;st.reload=0;st.cool=0;st.scoped=false;st.zi=99;
- G.timeLeft=mode==='cibles'?o.duree:mode==='duel'?420:0;
+ G.timeLeft=mode==='cibles'?o.duree:mode==='duel'?420:0;G.hsSent=false;hsInit(mode);
  Object.assign(Z,{wave:0,left:0,spawnT:0,brk:4,fort:100,next:1,tick:0,remain:0,groanT:2,bangT:0});
  rig.rotation.set(0,0,0);camera.fov=70;camera.updateProjectionMatrix();
  $('hBL').hidden=mode==='cibles';
@@ -941,6 +942,7 @@ function loop(t){
   }
   netT-=dt;if(G.net&&netT<=0){netT=1/12;sendState()}
   hudT-=dt;if(hudT<=0){hudT=.08;hud()}
+  G.hsT=(G.hsT||45)-dt;if(G.hsT<=0){G.hsT=45;if(HS)HS.rafraichir().catch(()=>{})}
   birdT-=dt;if(birdT<=0){birdT=rnd(2,7);if(G.mode!=='zombies')S.bird()}
   if(windG)windG.gain.value=G.mode==='zombies'?.05:.035;
   for(const f of feedL){f.ti-=dt}if(feedL.length&&feedL[0].ti<0){feedL.shift();renderFeed()}
@@ -965,7 +967,7 @@ function hudInfo(){
 }
 function hudScore(){return G.mode==='duel'?me.kills+' élim. · '+me.deaths+' morts':me.score+' pts'}
 function hud(){
- const w=W();set('hName',me.name+(G.net?' · en ligne':''));set('hInfo',hudInfo());set('hScore',hudScore());
+ const w=W();set('hName',me.name+(G.net?' · en ligne':''));set('hInfo',hudInfo());set('hScore',hudScore());const rb=HS&&HS.get(),beat=HS&&me.score>0&&(!rb||me.score>rb.score);set('hRec',beat?'Tu bats le record !'+(rb?' (ancien : '+rb.joueur+' — '+rb.score+' pts)':''):recTxt());$('hRec').classList.toggle('beat',!!beat);
  if(G.mode==='duel'){set('hpTxt','Vie '+Math.max(0,Math.round(me.hp)));$('hpBar').style.width=Math.max(0,me.hp)+'%';$('hpBar').style.background=me.hp>50?'#5fd35f':me.hp>25?'#f2c12e':'#ff4a3a'}
  else if(G.mode==='zombies'){set('hpTxt','Tour '+Math.ceil(Z.fort)+' %');$('hpBar').style.width=Math.max(0,Z.fort)+'%';$('hpBar').style.background=Z.fort>50?'#5fd35f':Z.fort>25?'#f2c12e':'#ff4a3a'}
  set('wName',w.nom+' · x'+w.zoom);
@@ -1007,11 +1009,11 @@ function cfgHumans(){return cfg.players.slice(0,cfg.n).map((p,i)=>({id:'me',name
 function startLocal(){ac();G.net=false;G.players=cfgHumans();G.idx=0;G.results=[];G.mode=cfg.mode;G.o={...cfg.o};G.seed=Math.floor(Math.random()*1e9);beginTurn()}
 function beginTurn(){
  const p=G.players[G.idx];setupGame(G.mode,G.o,G.seed,[p],'me');showGameUI(false);$('menu').hidden=true;
- const w=WP[p.weapon];overlay(`<h2>${esc(MODES[G.mode].nom)}</h2><p>${G.players.length>1?'Au tour de ':''}<b style="color:${p.color}">${esc(p.name)}</b></p><p>Fusil : ${esc(w.nom)} — zoom x${w.zoom}, ${w.mag} balles, rechargement ${w.reload} s</p>`,goBtns());
+ const w=WP[p.weapon];overlay(`<h2>${esc(MODES[G.mode].nom)}</h2><p>${G.players.length>1?'Au tour de ':''}<b style="color:${p.color}">${esc(p.name)}</b></p><p>Fusil : ${esc(w.nom)} — zoom x${w.zoom}, ${w.mag} balles, rechargement ${w.reload} s</p>${HS?`<p style="color:#ffd84d">${esc(recTxt())}</p>`:''}`,goBtns());
 }
 function finishTurn(res){
  if(!G.running)return;G.running=false;setScope(false);if(document.pointerLockElement)document.exitPointerLock();
- const p=G.players[G.idx];G.results.push({...p,...res});G.idx++;
+ const p=G.players[G.idx];G.results.push({...p,...res});G.idx++;hsSend(p.name,res.score);
  const sum=G.mode==='cibles'?`${res.score} points (${res.hits}/${res.shots} touchés)`:G.mode==='duel'?`${res.kills} éliminations, ${res.deaths} morts`:`Vague ${res.wave} · ${res.score} points · ${res.kills} zombies`;
  if(G.idx<G.players.length){const n=G.players[G.idx];overlay(`<h2>${esc(p.name)}</h2><p>${esc(sum)}</p><p>Au tour de <b style="color:${n.color}">${esc(n.name)}</b></p>`,[{label:'Continuer',fn:beginTurn},{label:'Menu',fn:quitToMenu}]);return}
  const r=G.results.slice();if(G.mode==='duel')r.sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths);else if(G.mode==='zombies')r.sort((a,b)=>b.wave-a.wave||b.score-a.score);else r.sort((a,b)=>b.score-a.score);
@@ -1032,7 +1034,7 @@ function checkDuelEnd(){
   if(G.net){send({t:'end'});netEnd()}else setTimeout(()=>finishTurn({kills:me.kills,deaths:me.deaths,score:me.score}),2200)}
 }
 function netEnd(){
- G.endShown=true;G.running=false;setScope(false);if(document.pointerLockElement)document.exitPointerLock();
+ G.endShown=true;G.running=false;setScope(false);if(!G.hsSent&&me){G.hsSent=true;hsSend(me.name,me.score)}if(document.pointerLockElement)document.exitPointerLock();
  const r=rows();overlay(`<h2>${esc(r[0]?.name||'')} gagne !</h2>${G.mode==='zombies'?`<p>Vague ${Z.wave} atteinte</p>`:''}${tableHTML(r)}`,[{label:'Retour au salon',fn:()=>{hideOverlay();showGameUI(false);$('menu').hidden=false;renderMenu();renderLobby()}}]);
 }
 
@@ -1107,7 +1109,7 @@ function startNet(m){
  ac();G.net=true;G.mode=m.mode;const humans=m.players.map(p=>({id:p.id,name:clean(p.name),weapon:WP[p.weapon]?p.weapon:'faucon',color:p.color}));
  if(!humans.find(h=>h.id===NET.id))return;
  setupGame(m.mode,m.o,m.seed,humans,NET.id);showGameUI(false);$('menu').hidden=true;
- overlay(`<h2>${esc(MODES[m.mode].nom)}</h2><p>Partie en ligne · ${humans.length} joueur(s)${m.mode==='zombies'?' · tous ensemble sur la tour':''}</p>`,goBtns());
+ overlay(`<h2>${esc(MODES[m.mode].nom)}</h2><p>Partie en ligne · ${humans.length} joueur(s)${m.mode==='zombies'?' · tous ensemble sur la tour':''}</p>${HS?`<p style="color:#ffd84d">${esc(recTxt())}</p>`:''}`,goBtns());
 }
 function renderLobby(){
  const L=$('lobby');if(!NET.on){L.hidden=true;$('bHost').disabled=$('bJoin').disabled=false;return}
@@ -1133,6 +1135,7 @@ function drawVrHud(){const x=vrPanelC.getContext('2d'),w=W();x.clearRect(0,0,512
  x.fillStyle='#fff';x.font='28px Barlow';x.fillText(hudInfo(),20,96);x.fillText(w.nom+' · zoom x'+curZoom(),20,136);
  x.fillStyle='#ffe2a8';x.font='bold 34px Barlow';x.fillText(st.reload>0?'Rechargement…':'▮'.repeat(st.ammo)+'▯'.repeat(w.mag-st.ammo),20,182);
  x.fillStyle='#fff';x.font='26px Barlow';if(G.mode==='duel')x.fillText('Vie '+Math.max(0,Math.round(me.hp)),20,226);if(G.mode==='zombies')x.fillText('Tour '+Math.ceil(Z.fort)+' %',20,226);
+ if(HS){x.fillStyle='#ffd84d';x.font='20px Barlow';x.fillText(recTxt().slice(0,46),20,250)}
  if(vrFlashT>0){vrFlashT-=.25;x.fillStyle='#7cf';x.font='bold 24px Barlow';x.fillText(vrFlash.slice(0,40),200,226)}vrPanelT.needsUpdate=true}
 function haptic(v,ms){try{for(const s of renderer.xr.getSession().inputSources)if(s.handedness==='right'&&s.gamepad&&s.gamepad.hapticActuators&&s.gamepad.hapticActuators[0])s.gamepad.hapticActuators[0].pulse(v,ms)}catch(e){}}
 for(const i of [0,1]){const c=renderer.xr.getController(i);rig.add(c);
@@ -1157,6 +1160,15 @@ async function enterVR(){
   s.addEventListener('end',()=>{xrOn=false;vrMsg.visible=false;camera.position.set(0,P.eyeCur,0);camera.quaternion.identity();camera.fov=70;camera.updateProjectionMatrix();if(G.running&&!G.paused)pause()});
  }catch(e){toast('Impossible de démarrer la VR ici.')}
 }
+
+// ============ RECORDS EN LIGNE (scores.js → records.json) ============
+const HS=window.HighScore||null;
+const HSM={cibles:['sniper-cibles','Sniper — Stand de tir'],duel:['sniper-duel','Sniper — Duel en forêt'],zombies:['sniper-zombies','Sniper — Zombies']};
+let hsMode=null;
+function hsInit(mode){if(!HS||!HSM[mode])return;if(hsMode===mode){HS.rafraichir().catch(()=>{});return}hsMode=mode;const [jeu,titre]=HSM[mode];
+ try{HS.init({jeu,titre,page:'sniper.html',unite:' pts',plusGrandEstMieux:true,position:'aucun',cible:null})}catch(e){}}
+function recTxt(){if(!HS)return '';const r=HS.get();return r?`Record ${MODES[hsMode]?.nom||''} : ${r.joueur} — ${HS.formatScore(r.score,' pts')} (${HS.formatDate(r.date)})`:'Pas encore de record dans ce mode'}
+function hsSend(name,score){if(!HS||!(score>0))return;HS.envoyer(name,Math.round(score)).then(r=>{if(r===1)toast('Nouveau record pour '+name+' : '+score+' pts !',4500);else if(r>1)toast('Bravo '+name+', '+r+'e du top 5 !',3500)}).catch(()=>{})}
 
 // ============ MENU ============
 function renderMenu(){
