@@ -19,6 +19,7 @@
             border: 1px solid rgba(255, 255, 255, 0.08);
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
+        #bloc-table.glass-card:hover { transform: none; box-shadow: none; border-color: rgba(255, 255, 255, 0.08); }
         .glass-card:hover {
             transform: translateY(-4px);
             border-color: rgba(250, 204, 21, 0.35);
@@ -31,12 +32,21 @@
         }
         .sort-btn:hover { color: #fff; }
         .sort-btn.active { background: #6366f1; color: #fff; }
-        .rang-1 { background: linear-gradient(90deg, rgba(250, 204, 21, 0.18), transparent); }
-        .rang-2 { background: linear-gradient(90deg, rgba(203, 213, 225, 0.12), transparent); }
-        .rang-3 { background: linear-gradient(90deg, rgba(217, 119, 6, 0.14), transparent); }
+        .rang-1 { background: rgba(250, 204, 21, 0.10); }
+        .rang-2 { background: rgba(203, 213, 225, 0.06); }
+        .rang-3 { background: rgba(217, 119, 6, 0.08); }
+        #table-records td, #table-records th { padding-left: 0.6rem; padding-right: 0.6rem; }
+        @media (min-width: 640px) { #table-records td, #table-records th { padding-left: 1rem; padding-right: 1rem; } }
+        @media (max-width: 639px) { .sens-texte { display: none; } #table-records { font-size: 0.78rem; } #table-records td, #table-records th { padding-left: 0.4rem; padding-right: 0.4rem; } #table-records td.cellule-jeu a { min-width: 0; } }
         .nouveau { animation: brille 2.2s ease-in-out 3; }
         @keyframes brille { 50% { box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.7), 0 0 28px rgba(250, 204, 21, 0.35); } }
         .tronque { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #table-records { border-collapse: separate; border-spacing: 0; }
+        #table-records th { position: sticky; top: 0; background: #0f172a; z-index: 1; }
+        #table-records td, #table-records th { border-bottom: 1px solid rgba(255,255,255,0.06); }
+        #table-records tr.debut-jeu td { border-top: 2px solid rgba(250, 204, 21, 0.18); }
+        #table-records td.cellule-jeu, #table-records td.cellule-mode { vertical-align: top; background: rgba(15, 23, 42, 0.55); }
+        #table-records tbody tr:hover td:not(.cellule-jeu):not(.cellule-mode) { background-color: rgba(99, 102, 241, 0.08); }
     </style>
 </head>
 <body class="min-h-full flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
@@ -83,7 +93,20 @@
             <div id="joueurs" class="flex gap-3 overflow-x-auto pb-2"></div>
         </section>
 
-        <div id="grille" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        <div id="bloc-table" class="glass-card rounded-2xl overflow-x-auto hidden" style="transform:none">
+            <table id="table-records" class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-xs uppercase tracking-wider text-slate-400">
+                        <th class="py-3 px-4">Jeu</th>
+                        <th class="py-3 px-4">Mode</th>
+                        <th class="py-3 px-4">Joueur</th>
+                        <th class="py-3 px-4 text-right whitespace-nowrap">Score</th>
+                        <th class="py-3 px-4 text-right hidden sm:table-cell">Date</th>
+                    </tr>
+                </thead>
+                <tbody id="corps"></tbody>
+            </table>
+        </div>
 
         <div id="vide" class="hidden text-center py-20 text-slate-400">
             <div class="text-6xl mb-4">🏆</div>
@@ -93,7 +116,7 @@
     </main>
 
     <footer class="text-center text-xs text-slate-500 py-6 border-t border-slate-800">
-        Les 5 meilleures performances de chaque jeu · mise à jour automatique toutes les minutes
+        Les 5 meilleures performances de chaque jeu et de chaque mode · mise à jour automatique toutes les minutes
         · <span id="maj"></span>
     </footer>
 
@@ -114,19 +137,32 @@
         function derniereDate(j) {
             return (j.scores || []).reduce((m, s) => (s.date || "") > m ? s.date : m, "");
         }
-        function cle(j) { return j.scores && j.scores[0] ? j.jeu + "|" + j.scores[0].joueur + "|" + j.scores[0].score : j.jeu; }
+        function cle(j) { return j.jeu + "|" + (j.mode || "") + "|" + (j.scores[0] ? j.scores[0].joueur + "|" + j.scores[0].score : ""); }
 
         async function charger() {
             const btn = document.querySelector("#actualiser i");
             btn.classList.add("fa-spin");
             try {
-                jeux = (await HighScore.tousLesRecords()).filter(j => j && j.scores && j.scores.length);
+                jeux = (await HighScore.tousLesRecords())
+                    .filter(j => j && j.scores && j.scores.length)
+                    .map(j => {
+                        j.mode = j.mode || "";
+                        // ancien format « Titre — Mode » : on sépare le mode du titre
+                        const morceaux = String(j.titre || "").split(" — ");
+                        if (!j.mode && morceaux.length > 1) {
+                            j.mode = morceaux.slice(1).join(" — ");
+                            j.titre = morceaux[0];
+                            j.jeu = j.jeu.replace(/-[^-]+$/, "") || j.jeu;
+                        }
+                        return j;
+                    });
                 document.getElementById("maj").textContent =
                     "dernière lecture à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
                 afficher();
             } catch (e) {
                 console.error(e);
                 document.getElementById("resume").textContent = "Impossible de lire les records pour le moment.";
+                document.getElementById("bloc-table").classList.add("hidden");
                 document.getElementById("vide-titre").textContent = "Records indisponibles";
                 document.getElementById("vide-texte").textContent = "Vérifie ta connexion puis clique sur « Actualiser ».";
                 document.getElementById("vide").classList.remove("hidden");
@@ -137,16 +173,30 @@
 
         function afficher() {
             const q = sansAccents(document.getElementById("recherche").value.trim());
-            let liste = jeux.filter(j => !q ||
-                sansAccents(j.titre || j.jeu).includes(q) || sansAccents(j.jeu).includes(q) ||
-                j.scores.some(s => sansAccents(s.joueur).includes(q)));
 
-            if (tri === "alpha") liste.sort((a, b) => sansAccents(a.titre || a.jeu).localeCompare(sansAccents(b.titre || b.jeu)));
-            else liste.sort((a, b) => derniereDate(b).localeCompare(derniereDate(a)));
+            // regroupe les lignes jeu + mode par jeu
+            const groupes = {};
+            jeux.forEach(j => {
+                const g = groupes[j.jeu] = groupes[j.jeu] || { jeu: j.jeu, titre: j.titre || j.jeu, page: "", modes: [] };
+                if (j.page) g.page = j.page;
+                if (j.titre) g.titre = j.titre;
+                g.modes.push(j);
+            });
+            let liste = Object.values(groupes).map(g => {
+                const titreOk = !q || sansAccents(g.titre).includes(q) || sansAccents(g.jeu).includes(q);
+                const modes = g.modes.filter(m => titreOk || sansAccents(m.mode).includes(q) ||
+                                                  m.scores.some(s => sansAccents(s.joueur).includes(q)));
+                modes.sort((a, b) => sansAccents(a.mode).localeCompare(sansAccents(b.mode), "fr", { numeric: true }));
+                return Object.assign({}, g, { modes, derniere: g.modes.map(derniereDate).sort().pop() || "" });
+            }).filter(g => g.modes.length);
 
+            if (tri === "alpha") liste.sort((a, b) => sansAccents(a.titre).localeCompare(sansAccents(b.titre)));
+            else liste.sort((a, b) => b.derniere.localeCompare(a.derniere));
+
+            const nbJeux = Object.keys(groupes).length;
             const nbScores = jeux.reduce((n, j) => n + j.scores.length, 0);
-            document.getElementById("resume").textContent = jeux.length
-                ? `${jeux.length} jeu${jeux.length > 1 ? "x" : ""} classé${jeux.length > 1 ? "s" : ""} · ${nbScores} performance${nbScores > 1 ? "s" : ""}`
+            document.getElementById("resume").textContent = nbJeux
+                ? `${nbJeux} jeu${nbJeux > 1 ? "x" : ""} classé${nbJeux > 1 ? "s" : ""} · ${jeux.length} classement${jeux.length > 1 ? "s" : ""} · ${nbScores} performance${nbScores > 1 ? "s" : ""}`
                 : "Aucun jeu classé pour le moment";
 
             const nouveaux = new Set();
@@ -154,49 +204,57 @@
             if (dejaVus) actuels.forEach(k => { if (!dejaVus.has(k)) nouveaux.add(k); });
             dejaVus = actuels;
 
-            const grille = document.getElementById("grille");
-            grille.innerHTML = liste.map(j => carte(j, nouveaux.has(cle(j)))).join("");
+            document.getElementById("corps").innerHTML = liste.map(g => lignesJeu(g, nouveaux)).join("");
+            document.getElementById("bloc-table").classList.toggle("hidden", !liste.length);
 
             const vide = document.getElementById("vide");
             if (!liste.length) {
                 vide.classList.remove("hidden");
                 document.getElementById("vide-titre").textContent = jeux.length ? "Aucun résultat" : "Aucun record pour le moment";
                 document.getElementById("vide-texte").textContent = jeux.length
-                    ? "Aucun jeu ni joueur ne correspond à ta recherche."
+                    ? "Aucun jeu, mode ou joueur ne correspond à ta recherche."
                     : "Les 5 meilleures performances de chaque jeu apparaîtront ici dès qu'une partie sera enregistrée.";
             } else vide.classList.add("hidden");
 
             afficherJoueurs();
         }
 
-        function carte(j, nouveau) {
-            const [nomJeu, ...reste] = String(j.titre || j.jeu).split(" — ");
-            const titre = echapper(nomJeu);
-            const mode = reste.join(" — ");
-            const lien = j.page ? `href="${encodeURI(j.page)}"` : "";
-            const sens = j.plusGrandEstMieux === false
-                ? '<i class="fa-solid fa-arrow-down-short-wide"></i> le plus petit gagne'
-                : '<i class="fa-solid fa-arrow-up-wide-short"></i> le plus grand gagne';
-            const lignes = j.scores.map((s, i) => `
-                <tr class="rang-${i + 1}">
-                    <td class="py-1.5 pl-2 pr-2 w-8 text-center ${i < 3 ? "text-lg" : "text-sm font-bold " + COULEURS_RANG[i]}">${MEDAILLES[i]}</td>
-                    <td class="py-1.5 pr-2 tronque max-w-[9rem] ${i === 0 ? "font-bold text-slate-100" : "text-slate-300"}">${echapper(s.joueur)}</td>
-                    <td class="py-1.5 pr-2 text-right font-mono font-semibold ${COULEURS_RANG[i]}">${echapper(HighScore.formatScore(s.score, j.unite))}</td>
-                    <td class="py-1.5 pr-2 text-right text-xs text-slate-500 whitespace-nowrap">${HighScore.formatDate(s.date)}</td>
-                </tr>`).join("");
-            return `
-            <div class="glass-card rounded-2xl p-5 flex flex-col ${nouveau ? "nouveau" : ""}">
-                <div class="flex items-start justify-between gap-3 mb-4">
-                    <div class="min-w-0">
-                        <a ${lien} class="text-lg font-bold text-slate-100 ${j.page ? "hover:text-amber-300" : ""} transition tronque block">${titre}</a>
-                        ${mode ? `<p class="text-xs font-semibold text-amber-300/90 mt-0.5 tronque">Mode : ${echapper(mode)}</p>` : ""}
-                        <p class="text-[11px] text-slate-500 mt-0.5">${sens}</p>
+        function lignesJeu(g, nouveaux) {
+            const total = g.modes.reduce((n, m) => n + m.scores.length, 0);
+            const lien = g.page ? `href="${encodeURI(g.page)}"` : "";
+            const celluleJeu = `
+                <td class="cellule-jeu py-3 px-4" rowspan="${total}">
+                    <div class="flex items-center gap-3">
+                        ${g.page ? `<a ${lien} title="Jouer" class="hidden sm:flex shrink-0 w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 items-center justify-center text-amber-400 hover:bg-amber-500 hover:text-white transition"><i class="fa-solid fa-play text-xs"></i></a>` : ""}
+                        <a ${lien} class="font-bold text-slate-100 min-w-[5rem] ${g.page ? "hover:text-amber-300" : ""} transition">${echapper(g.titre)}</a>
                     </div>
-                    ${j.page ? `<a ${lien} title="Jouer" class="shrink-0 w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 hover:bg-amber-500 hover:text-white transition"><i class="fa-solid fa-play"></i></a>` : ""}
-                </div>
-                <table class="w-full text-sm border-separate border-spacing-y-1">${lignes}</table>
-                ${j.scores.length < 5 ? `<p class="text-[11px] text-slate-500 mt-2 italic">${5 - j.scores.length} place${5 - j.scores.length > 1 ? "s" : ""} libre${5 - j.scores.length > 1 ? "s" : ""} dans le top 5</p>` : ""}
-            </div>`;
+                </td>`;
+            let html = "";
+            g.modes.forEach((m, mi) => {
+                const sens = m.plusGrandEstMieux === false
+                    ? '<i class="fa-solid fa-arrow-down-short-wide" title="le plus petit gagne"></i> plus petit gagne'
+                    : '<i class="fa-solid fa-arrow-up-wide-short" title="le plus grand gagne"></i> plus grand gagne';
+                const celluleMode = `
+                    <td class="cellule-mode py-3 px-4" rowspan="${m.scores.length}">
+                        <div class="font-semibold ${m.mode ? "text-indigo-300" : "text-slate-500"}">${m.mode ? echapper(m.mode) : "—"}</div>
+                        <div class="sens-texte text-[11px] text-slate-500 mt-0.5 whitespace-nowrap">${sens}</div>
+                    </td>`;
+                const neuf = nouveaux.has(cle(m));
+                m.scores.forEach((s, i) => {
+                    html += `
+                    <tr class="${mi === 0 && i === 0 ? "debut-jeu" : ""}">
+                        ${mi === 0 && i === 0 ? celluleJeu : ""}
+                        ${i === 0 ? celluleMode : ""}
+                        <td class="rang-${i + 1} py-2 px-4 whitespace-nowrap ${i === 0 && neuf ? "nouveau" : ""}">
+                            <span class="inline-block w-6 text-center ${i < 3 ? "text-base" : "text-xs font-bold " + COULEURS_RANG[i]}">${MEDAILLES[i]}</span>
+                            <span class="inline-block align-middle max-w-[6.5rem] sm:max-w-[16rem] tronque ${i === 0 ? "font-bold text-slate-100" : "text-slate-300"}" title="${echapper(s.joueur)}">${echapper(s.joueur)}</span>
+                        </td>
+                        <td class="rang-${i + 1} py-2 px-4 text-right font-mono font-semibold whitespace-nowrap ${COULEURS_RANG[i]}">${echapper(HighScore.formatScore(s.score, m.unite))}<div class="sm:hidden text-[10px] font-sans font-normal text-slate-500">${HighScore.formatDate(s.date)}</div></td>
+                        <td class="rang-${i + 1} py-2 px-4 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${HighScore.formatDate(s.date)}</td>
+                    </tr>`;
+                });
+            });
+            return html;
         }
 
         function afficherJoueurs() {

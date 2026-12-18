@@ -15,7 +15,12 @@
    Pour un temps (plus petit = mieux) :
      HighScore.init({ jeu: "luge", titre: "Schuss !", plusGrandEstMieux: false, unite: " s", decimales: 2 });
 
-   Options de init : jeu (obligatoire : minuscules, chiffres, - et _), titre, unite,
+   Avec un mode (un top 5 séparé par mode : difficulté, personnage, objet…) :
+     HighScore.init({ jeu: "fronde-furax", mode: "Normal" });
+     HighScore.setMode("Difficile");                 // change le top 5 affiché
+     HighScore.envoyer("Jonathan", 4200, "Facile");  // ou mode donné à l'envoi
+
+   Options de init : jeu (obligatoire : minuscules, chiffres, - et _), mode, titre, unite,
      plusGrandEstMieux (true par défaut), decimales, position ("haut" | "bas" | "aucun"),
      cible (id d'un élément où afficher le record au lieu du badge flottant).
    Le badge est cliquable : il déplie le top 5.
@@ -32,7 +37,7 @@
   const workerConfigure = !/VOTRE-NOM/.test(WORKER_URL);
   const TAILLE_TOP = 5;
 
-  const cfg = { jeu: null, titre: "", page: "", unite: "", plusGrandEstMieux: true,
+  const cfg = { jeu: null, mode: "", titre: "", page: "", unite: "", plusGrandEstMieux: true,
                 decimales: null, position: "haut", cible: null, format: null };
   let badge = null, ouvert = false;
   let entree = null;          // { jeu, titre, page, unite, plusGrandEstMieux, scores: [...] }
@@ -71,11 +76,13 @@
 
   /* ---------- cache local ---------- */
   function lireCache() {
-    try { return normaliser(JSON.parse(localStorage.getItem("top5_" + cfg.jeu))); } catch (e) { return null; }
+    try { return normaliser(JSON.parse(localStorage.getItem(cleCache()))); } catch (e) { return null; }
   }
   function ecrireCache(e) {
-    try { localStorage.setItem("top5_" + cfg.jeu, JSON.stringify(e)); } catch (err) {}
+    try { localStorage.setItem(cleCache(), JSON.stringify(e)); } catch (err) {}
   }
+  function cleCache() { return "top5_" + cfg.jeu + (cfg.mode ? "_" + cfg.mode : ""); }
+  function nettoyerMode(m) { return String(m == null ? "" : m).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40); }
 
   /* ---------- badge ---------- */
   function creerBadge() {
@@ -102,9 +109,10 @@
     if (!badge) return;
     const scores = (entree && entree.scores) || [];
     const hl = enLigne ? "" : " <span style='opacity:.6;font-weight:400'>· hors ligne</span>";
-    if (!scores.length) { badge.innerHTML = "🏆 Pas encore de record" + hl; return; }
+    const lm = cfg.mode ? " <span style='opacity:.75;font-weight:400'>(" + echapper(cfg.mode) + ")</span>" : "";
+    if (!scores.length) { badge.innerHTML = "🏆 Pas encore de record" + lm + hl; return; }
     const r = scores[0];
-    let html = "<div style='white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>🏆 Record : <b>" +
+    let html = "<div style='white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>🏆 Record" + lm + " : <b>" +
       echapper(r.joueur) + "</b> — " + echapper(formatScore(r.score, cfg.unite, cfg.decimales)) +
       " <span style='opacity:.65;font-weight:400'>(" + formatDate(r.date) + ")</span>" + hl +
       " <span style='opacity:.6'>" + (ouvert ? "▲" : "▼") + "</span></div>";
@@ -139,17 +147,21 @@
   async function chargerJeu() {
     if (workerConfigure) {
       try {
-        const rep = await fetch(WORKER_URL + "/records?jeu=" + encodeURIComponent(cfg.jeu), { cache: "no-store" });
+        const rep = await fetch(WORKER_URL + "/records?jeu=" + encodeURIComponent(cfg.jeu) +
+                                "&mode=" + encodeURIComponent(cfg.mode), { cache: "no-store" });
         if (rep.ok) return normaliser(await rep.json());
       } catch (e) { /* secours */ }
     }
     const tout = await chargerTout();
-    return tout.find(r => r.jeu === cfg.jeu) || null;
+    return tout.find(r => r.jeu === cfg.jeu && (r.mode || "") === cfg.mode) || null;
   }
 
   async function rafraichir() {
+    const modeDemande = cfg.mode;
     try {
-      entree = await chargerJeu();
+      const e = await chargerJeu();
+      if (modeDemande !== cfg.mode) return entree;   // le mode a changé entre-temps
+      entree = e;
       enLigne = true;
       ecrireCache(entree);
     } catch (e) {
@@ -167,6 +179,7 @@
     init(options) {
       Object.assign(cfg, options || {});
       cfg.jeu = String(cfg.jeu || "").trim().toLowerCase();
+      cfg.mode = nettoyerMode(cfg.mode);
       if (!/^[a-z0-9_-]{1,60}$/.test(cfg.jeu)) {
         console.error("[HighScore] nom de jeu invalide : minuscules, chiffres, - et _ uniquement");
         return;
@@ -179,9 +192,10 @@
 
     /** Envoie un score en fin de partie.
         Renvoie le rang obtenu (1 = nouveau record, 2 à 5 = dans le top 5, 0 = pas classé). */
-    async envoyer(joueur, score) {
+    async envoyer(joueur, score, mode) {
       score = Number(score);
       if (!cfg.jeu || !isFinite(score)) return 0;
+      if (mode !== undefined && nettoyerMode(mode) !== cfg.mode) await HighScore.setMode(mode);
       joueur = String(joueur || "Anonyme").trim().slice(0, 30) || "Anonyme";
 
       // inutile de déranger le serveur si ce score n'entre pas dans le top 5 connu
@@ -192,7 +206,7 @@
           const rep = await fetch(WORKER_URL + "/score", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jeu: cfg.jeu, joueur, score, plusGrandEstMieux: cfg.plusGrandEstMieux,
+            body: JSON.stringify({ jeu: cfg.jeu, mode: cfg.mode, joueur, score, plusGrandEstMieux: cfg.plusGrandEstMieux,
                                    titre: cfg.titre, page: cfg.page, unite: cfg.unite })
           });
           const res = await rep.json();
@@ -204,7 +218,7 @@
       }
 
       // hors ligne (ou Worker pas encore configuré) : top 5 gardé sur cet appareil
-      const e = entree || { jeu: cfg.jeu, titre: cfg.titre, page: cfg.page, unite: cfg.unite,
+      const e = entree || { jeu: cfg.jeu, mode: cfg.mode, titre: cfg.titre, page: cfg.page, unite: cfg.unite,
                             plusGrandEstMieux: cfg.plusGrandEstMieux, scores: [] };
       const rang = rangPour(score, e);
       if (rang) {
@@ -215,7 +229,17 @@
       return rang;
     },
 
-    /** Le top 5 connu de ce jeu (tableau de { joueur, score, date }) */
+    /** Change de mode (top 5 séparé) et recharge son top 5 */
+    async setMode(mode) {
+      cfg.mode = nettoyerMode(mode);
+      entree = lireCache(); afficher();
+      return rafraichir();
+    },
+
+    /** Le mode actuel ("" = sans mode) */
+    getMode() { return cfg.mode; },
+
+    /** Le top 5 connu de ce jeu (dans le mode actuel) (tableau de { joueur, score, date }) */
     top5() { return ((entree && entree.scores) || []).slice(); },
 
     /** Le meilleur score connu (ou null) */

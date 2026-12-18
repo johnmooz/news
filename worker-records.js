@@ -1,6 +1,7 @@
 /* =====================================================================
    Worker Cloudflare — Records des jeux de Jonathan stockés sur GitHub
-   Garde les 5 meilleures performances de chaque jeu dans records.json
+   Garde les 5 meilleures performances de chaque jeu ET de chaque mode
+   dans records.json
    ---------------------------------------------------------------------
    Variables à définir dans Cloudflare (Settings > Variables and Secrets) :
      GITHUB_TOKEN    (type SECRET)  jeton fine-grained, dépôt "news" seul,
@@ -12,22 +13,22 @@
                                     (plusieurs possibles, séparées par des virgules)
 
    Adresses :
-     GET  /records              -> tous les jeux avec leur top 5
-     GET  /records?jeu=luge     -> un jeu (ou null)
-     POST /score  {jeu, joueur, score, plusGrandEstMieux, titre, page, unite}
+     GET  /records                       -> tous les jeux/modes avec leur top 5
+     GET  /records?jeu=luge&mode=Petit   -> un jeu dans un mode (ou null)
+     POST /score  {jeu, mode, joueur, score, plusGrandEstMieux, titre, page, unite}
                                 -> { rang: 1..5 (0 = pas dans le top 5),
                                      nouveauRecord: true/false, entree: {...} }
 
    Format de records.json :
    [
-     { "jeu": "yetisport", "titre": "YetiSport", "page": "YetiSport.html",
+     { "jeu": "yetisport", "mode": "Pingouin", "titre": "YetiSport", "page": "YetiSport.html",
        "unite": " m", "plusGrandEstMieux": true,
        "scores": [ { "joueur": "Jonathan", "score": 1234, "date": "2026-12-18" }, ... ] }
    ]
    ===================================================================== */
 
 const TAILLE_TOP = 5;
-const MAX_JEUX = 500;
+const MAX_JEUX = 2000; // nombre maximum de lignes jeu + mode
 
 export default {
   async fetch(request, env) {
@@ -45,7 +46,10 @@ export default {
       if (request.method === "GET" && url.pathname === "/records") {
         const { records } = await lireFichier(env);
         const jeu = url.searchParams.get("jeu");
-        if (jeu) return json(records.find(r => r.jeu === jeu.toLowerCase()) || null, 200, cors);
+        if (jeu) {
+          const mode = nettoyer(url.searchParams.get("mode"), 40);
+          return json(records.find(r => r.jeu === jeu.toLowerCase() && r.mode === mode) || null, 200, cors);
+        }
         return json(records, 200, cors);
       }
 
@@ -60,14 +64,15 @@ export default {
         // Jusqu'à 4 essais si deux joueurs écrivent en même temps
         for (let essai = 0; essai < 4; essai++) {
           const { records, sha } = await lireFichier(env);
-          let i = records.findIndex(r => r.jeu === v.jeu);
+          const trouve = r => r.jeu === v.jeu && r.mode === v.mode;
+          let i = records.findIndex(trouve);
 
           if (i < 0) {
             if (records.length >= MAX_JEUX) return json({ erreur: "Trop de jeux enregistrés" }, 400, cors);
-            records.push({ jeu: v.jeu, titre: v.titre || v.jeu, page: v.page || "", unite: v.unite || "",
+            records.push({ jeu: v.jeu, mode: v.mode, titre: v.titre || v.jeu, page: v.page || "", unite: v.unite || "",
                            plusGrandEstMieux: v.plusGrandEstMieux, scores: [] });
-            records.sort((a, b) => a.jeu.localeCompare(b.jeu));
-            i = records.findIndex(r => r.jeu === v.jeu);
+            records.sort((a, b) => a.jeu.localeCompare(b.jeu) || a.mode.localeCompare(b.mode));
+            i = records.findIndex(trouve);
           }
           const entree = normaliser(records[i]);
           records[i] = entree;
@@ -86,7 +91,7 @@ export default {
           entree.scores = entree.scores.slice(0, TAILLE_TOP);
 
           const ok = await ecrireFichier(env, records, sha,
-            `Score ${entree.titre} : ${v.joueur} — ${v.score} (${rang}e)`);
+            `Score ${entree.titre}${v.mode ? " [" + v.mode + "]" : ""} : ${v.joueur} — ${v.score} (${rang}e)`);
           if (ok) return json({ rang, nouveauRecord: rang === 1, entree }, 200, cors);
           await new Promise(r => setTimeout(r, 300 + Math.random() * 500));
         }
@@ -119,6 +124,7 @@ function normaliser(r) {
       ? [{ joueur: r.joueur, score: r.score, date: r.date || "" }] : [];
     delete r.joueur; delete r.score; delete r.date;
   }
+  r.mode = typeof r.mode === "string" ? r.mode : "";
   r.plusGrandEstMieux = r.plusGrandEstMieux !== false;
   if (r.titre == null) r.titre = r.jeu;
   if (r.page == null) r.page = "";
@@ -138,11 +144,12 @@ function valider(c) {
   const score = Number(c.score);
   if (!Number.isFinite(score) || Math.abs(score) > 1e12) return { erreur: "Score invalide" };
   const plusGrandEstMieux = c.plusGrandEstMieux !== false;
+  const mode = nettoyer(c.mode, 40);
   const titre = nettoyer(c.titre, 50);
   let page = String(c.page || "").trim();
   if (!/^[A-Za-z0-9_.\-]{1,80}\.html$/.test(page)) page = "";
   const unite = c.unite == null ? null : String(c.unite).replace(/[\u0000-\u001f<>]/g, "").slice(0, 8);
-  return { jeu, joueur, score, plusGrandEstMieux, titre, page, unite };
+  return { jeu, mode, joueur, score, plusGrandEstMieux, titre, page, unite };
 }
 
 /* ---------------- GitHub ---------------- */
