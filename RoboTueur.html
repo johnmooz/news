@@ -48,7 +48,7 @@ input{min-width:0}
 #hud{position:fixed;left:0;right:0;top:0;z-index:10;pointer-events:none;padding:6px}
 #hudBar{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;padding-right:0}
 .rc{background:#000a;border-radius:9px;padding:4px 7px;min-width:110px;border-left:5px solid;font-size:12px}
-.rc .n{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.rc .n{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
 .rc .hb{height:6px;background:#333;border-radius:3px;margin:3px 0;overflow:hidden}.rc .hb i{display:block;height:100%}
 .rc .pp{letter-spacing:2px;font-size:12px}.rc.dead{opacity:.45}
 .rc .off{opacity:.2;filter:grayscale(1)}
@@ -90,6 +90,11 @@ input{min-width:0}
 #rcTurbo,#rcHorn{top:62px;width:42px;height:42px}
 #rcTurbo{left:calc(50% - 47px);background:radial-gradient(circle at 40% 35%,#ffe066,#c79200);color:#222}
 #rcHorn{left:calc(50% + 5px);background:radial-gradient(circle at 40% 35%,#5aa0ff,#1442a8)}
+#hRec{pointer-events:auto;margin:5px auto 0;width:fit-content;max-width:94vw;background:#0f172ae0;color:#ffd84d;font:600 12px system-ui,sans-serif;padding:4px 12px;border-radius:14px;border:1px solid #ffd84d40;cursor:pointer}
+#hRec:empty{display:none}
+#hBeat{margin:4px auto 0;width:fit-content;max-width:94vw;background:linear-gradient(90deg,#ff5a1f,#ffd60a);color:#1a0d00;font:800 13px system-ui,sans-serif;padding:4px 12px;border-radius:14px;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.06)}}
+.rc .pts{color:#ffd84d;font-weight:600}
 .final li{font-size:20px;margin:6px 0}
 </style>
 </head>
@@ -144,7 +149,7 @@ input{min-width:0}
   <button class="big go" id="edOk">✔ OK</button>
 </div></div>
 
-<div id="hud" class="hidden"><div id="hudBar"></div></div>
+<div id="hud" class="hidden"><div id="hudBar"></div><div id="hRec"></div><div id="hBeat" class="hidden"></div></div>
 <div id="timer" class="hidden"></div>
 <div id="hudBtns" class="hidden"><button id="hRemote" title="Changer de télécommande">🎛️</button><button id="hCam" title="Caméra">🎥</button><button id="hVR" title="Réalité virtuelle">🥽</button><button id="hSnd" title="Son">🔊</button><button id="hMenu" title="Pause">⏸</button></div>
 <div id="msg"></div>
@@ -168,6 +173,7 @@ input{min-width:0}
   <button class="big" id="fMenu">🏠 Menu</button>
 </div></div>
 
+<script src="scores.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -551,7 +557,7 @@ function setupRound(){
  G.phase='count';G.pt=3.99;G.timer=G.time;G.gt=0;buildHud();
 }
 function startMatch(){
- G.scores=G.players.map(()=>0);buildArena(G.arena);
+ G.scores=G.players.map(()=>0);G.stats=G.players.map(()=>({dmg:0,ko:0}));G.pts=G.players.map(()=>0);G.beatShown=false;buildArena(G.arena);hsMode(G.arena);
  showScreen(null);$('#hud').classList.remove('hidden');$('#hudBtns').classList.remove('hidden');$('#timer').classList.remove('hidden');
  const touchDev='ontouchstart' in window||navigator.maxTouchPoints>0;
  const humanHere=NET.mode==='client'||G.players.some(p=>p.kind==='human');
@@ -599,8 +605,13 @@ function damage(t,amt,sx,sz,src){
  if(aa<.8){if(P.blindage>0){partHit(t,'blindage',amt*.75);hull=amt*.3}else{hull=amt*1.15;if(P.arme>0)partHit(t,'arme',amt*.35)}}
  else if(aa<2.3){const side=ang>0?'roueG':'roueD';if(P[side]>0){partHit(t,side,amt*.6);hull=amt*.55}else hull=amt*.9;if(P.arme>0&&Math.random()<.35)partHit(t,'arme',amt*.3)}
  else hull=amt*1.25;
- t.hp-=hull;if(t.hp<=0){t.hp=0;t.alive=false}
+ const dealt=Math.min(hull,t.hp);t.hp-=hull;
+ if(src&&src!==t){if(G.stats)G.stats[src.i].dmg+=dealt;t.lastHit=src;t.lastHitT=G.gt}
+ if(t.hp<=0){t.hp=0;killed(t,src)}
 }
+function killed(t,src){if(!t.alive)return;t.alive=false;let k=src&&src!==t?src:null;
+ if(!k&&t.lastHit&&G.gt-t.lastHitT<6)k=t.lastHit;if(k&&G.stats)G.stats[k.i].ko++}
+const pts=i=>G.stats?Math.round(G.stats[i].dmg+150*G.stats[i].ko+250*(G.scores[i]||0)):0;
 function knock(o,nx,nz,f){o.vx+=nx*f/o.mass;o.vz+=nz*f/o.mass}
 function hitFx(a,b,k,n=10,p){const x=(a.x+b.x)/2,z=(a.z+b.z)/2;emit({t:'fx',k,x:+x.toFixed(2),z:+z.toFixed(2),y:1,n,p})}
 function step(dt){
@@ -620,7 +631,7 @@ function step(dt){
   r.x+=r.vx*dt;r.z+=r.vz*dt;
   if(r.y>0||r.vy!==0||!ground){r.vy-=25*dt;r.y+=r.vy*dt;
    if(floorAt(r.x,r.z)&&r.y<=0&&r.y>-.5&&r.vy<0){if(r.vy<-9){damage(r,4,r.x,r.z+1,null);emit({t:'fx',k:'wall',x:r.x,z:r.z,n:6})}r.y=0;r.vy=0}}
-  if(r.y<-3&&r.alive){r.alive=false;r.hp=0}
+  if(r.y<-3&&r.alive){r.hp=0;killed(r,null)}
   if(r.y<-40){r.y=-40;r.vy=0;r.vx=r.vz=0}
   // armes
   const fx=Math.sin(r.h),fz=Math.cos(r.h),armed=r.parts.arme>0&&r.stun<=0&&r.alive&&G.phase==='fight';r.firing=false;
@@ -742,12 +753,13 @@ function showMsg(t,d){const m=$('#msg');m.textContent=t;m.style.opacity=1;msgT=d
  const g=msgC.getContext('2d');g.clearRect(0,0,1024,200);g.font='italic 900 92px sans-serif';g.textAlign='center';g.lineWidth=12;g.strokeStyle='#000';g.strokeText(t,512,130,1000);g.fillStyle='#fff';g.fillText(t,512,130,1000);msgTex.needsUpdate=true}
 let toastT=0;function toast(t){if(msgT>0)return;const m=$('#msg');m.textContent=t;m.style.opacity=1;m.style.fontSize='28px';toastT=1.4}
 function buildHud(){const b=$('#hudBar');b.innerHTML='';G.robots.forEach(r=>{const d=document.createElement('div');d.className='rc';d.style.borderColor=r.color;
- d.innerHTML=`<div class="n" style="color:${r.color}">${esc(r.name)} <span class="sc"></span></div><div class="hb"><i></i></div><div class="pp"><span>${WEAPONS[r.cfg.weapon].ic}</span><span>◀</span><span>▶</span><span>🛡</span></div>`;b.appendChild(d);r.hud=d;r.hudKey=''})}
+ d.innerHTML=`<div class="n" style="color:${r.color}">${esc(r.name)} <span class="sc"></span> <span class="pts"></span></div><div class="hb"><i></i></div><div class="pp"><span>${WEAPONS[r.cfg.weapon].ic}</span><span>◀</span><span>▶</span><span>🛡</span></div>`;b.appendChild(d);r.hud=d;r.hudKey=''})}
 function updHud(){if(!G||!G.robots)return;for(const r of G.robots){if(!r.hud)continue;const P=r.parts,f=r.hp/r.maxhp;
- const key=Math.round(f*50)+'|'+(P.arme>0)+(P.roueG>0)+(P.roueD>0)+(P.blindage>0)+r.alive+G.scores[r.i];if(key===r.hudKey)continue;r.hudKey=key;
+ const key=Math.round(f*50)+'|'+(P.arme>0)+(P.roueG>0)+(P.roueD>0)+(P.blindage>0)+r.alive+G.scores[r.i]+'|'+ptsOf(r.i);if(key===r.hudKey)continue;r.hudKey=key;r.hud.querySelector('.pts').textContent=ptsOf(r.i)+' pts';
  const i=r.hud.querySelector('.hb i');i.style.width=f*100+'%';i.style.background=f>.5?'#3ddc6a':f>.25?'#ffd60a':'#ff3b30';
  const sp=r.hud.querySelectorAll('.pp span');['arme','roueG','roueD','blindage'].forEach((p,k)=>sp[k].classList.toggle('off',P[p]<=0));
  r.hud.classList.toggle('dead',!r.alive);r.hud.querySelector('.sc').textContent='★'.repeat(G.scores[r.i])}
+ checkBeat();
  if(REMOTE==='rc'){const me=myRobot();if(me){const n=Math.round(me.hp/me.maxhp*8);const tb=NET.mode==='client'?(me.boostT>0?'>>>':'OK'):(me.boostT>0?'>>>':me.boostCd>0?Math.ceil(me.boostCd)+'s':'OK');const key=me.name+n+tb+me.alive;if(key!==G.lcdKey){G.lcdKey=key;$('#rcLcd').innerHTML=esc(me.name.slice(0,14))+'<br>'+(me.alive?'█'.repeat(n)+'░'.repeat(8-n)+' T'+tb:'*** K.O. ***')}}}
  const t=Math.max(0,Math.ceil(G.timer||0));$('#timer').textContent=`⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -830,7 +842,7 @@ function netTick(dt){
  NET.sendT-=dt;if(NET.sendT>0)return;NET.sendT=.05;
  if(NET.mode==='host'&&G&&G.robots){
   const msg={t:'s',r:G.robots.map(r=>[+r.x.toFixed(2),+r.z.toFixed(2),+r.h.toFixed(3),+r.y.toFixed(2),Math.round(r.hp*10)/10,Math.ceil(r.parts.arme),Math.ceil(r.parts.roueG),Math.ceil(r.parts.roueD),Math.ceil(r.parts.blindage),r.alive?1:0,+r.pose.toFixed(2),+r.spinA.toFixed(2),r.firing?1:0,r.stun>0?1:0,r.boostT>0?1:0]),
-   sc:G.scores,tm:Math.ceil(G.timer),gt:+G.gt.toFixed(2),ev:NET.evq};NET.evq=[];
+   sc:G.scores,pt:G.players.map((p,i)=>pts(i)),tm:Math.ceil(G.timer),gt:+G.gt.toFixed(2),ev:NET.evq};NET.evq=[];
   for(const c of NET.conns)if(c.open)c.send(msg)}
  else if(NET.mode==='client'&&NET.conn&&NET.conn.open&&G)NET.conn.send({t:'in',v:readSlot(0)});
 }
@@ -851,10 +863,10 @@ function onClientData(d){
  switch(d.t){
   case'lobby':NET.myIdx=d.you;renderLobbyList(d.players,d.arena);break;
   case'full':lstatus('❌ Partie pleine ou déjà commencée.');break;
-  case'start':NET.myIdx=d.you;AILVL=1;G={players:d.players,arena:d.arena,rounds:d.rounds,time:d.time,robots:null,scores:d.players.map(()=>0),gt:0,timer:d.time};startMatch();break;
+  case'start':NET.myIdx=d.you;AILVL=1;G={players:d.players,arena:d.arena,rounds:d.rounds,time:d.time,robots:null,scores:d.players.map(()=>0),gt:0,timer:d.time};startMatch();G.stats=null;break;
   case's':{if(!G)return;for(const ev of d.ev||[])handleEvent(ev);if(!G.robots)return;
    d.r.forEach((a,i)=>{const r=G.robots[i];if(!r)return;r.x=a[0];r.z=a[1];r.h=a[2];r.y=a[3];r.hp=a[4];r.parts.arme=a[5];r.parts.roueG=a[6];r.parts.roueD=a[7];r.parts.blindage=a[8];r.alive=!!a[9];r.pose=a[10];r.spinA=a[11];r.firing=!!a[12];r.stun=a[13]?1:0;r.boostT=a[14]?1:0});
-   G.scores=d.sc;G.timer=d.tm;G.gt=d.gt;break}
+   G.scores=d.sc;G.pts=d.pt||G.pts;G.timer=d.tm;G.gt=d.gt;break}
  }
 }
 function renderLobbyList(pl,arena){$('#lList').innerHTML=`<p>Arène : <b>${ARENAS[arena]?.ic} ${ARENAS[arena]?.n}</b></p>`+pl.map((p,i)=>`<div class="prow" style="border-color:${p.color}"><span class="dot" style="background:${p.color};display:inline-block"></span><b>${esc(p.name)}${i===NET.myIdx?' (toi)':''}</b><span>${p.kind==='ai'?'🤖':p.kind==='net'?'🌐':'👤'}</span><div class="l2 hint">${WEAPONS[p.cfg.weapon].ic} ${esc(cfgName(p.cfg))} · ${CHASSIS[p.cfg.chassis].n} · ${PROP[p.cfg.prop].n}</div></div>`).join('')}
@@ -864,6 +876,24 @@ function renderMyRow(){const d=$('#myRow');
  d.querySelector('.nm').oninput=e=>{ME.name=e.target.value;saveMe(ME);sendMe()};
  d.querySelector('.rn').onclick=()=>{ME.name=randName();saveMe(ME);renderMyRow();sendMe()};
  d.querySelector('.ed').onclick=()=>openEditor(ME,()=>{saveMe(ME);renderMyRow();sendMe()});
+}
+
+// ===================== RECORDS EN LIGNE (scores.js → tableau des records) =====================
+const HS=window.HighScore||null;
+const ptsOf=i=>G?(G.stats?pts(i):(G.pts&&G.pts[i])||0):0;
+if(HS)HS.init({jeu:'robotueur',titre:'RoboTueur',unite:' pts',mode:ARENAS[SETUP_ARENA()].n,cible:'hRec'});
+function SETUP_ARENA(){return ARENAS[localStorage.rt_arena]?localStorage.rt_arena:'murs'}
+function hsMode(k){if(HS&&HS.getMode()!==ARENAS[k].n)HS.setMode(ARENAS[k].n)}
+function checkBeat(){const el=$('#hBeat');if(!HS||!G||!G.players){el.classList.add('hidden');return}
+ const rb=HS.get();let best=-1,bi=-1;G.players.forEach((p,i)=>{if(p.kind!=='ai'&&ptsOf(i)>best){best=ptsOf(i);bi=i}});
+ const beat=bi>=0&&best>0&&(!rb||best>rb.score);el.classList.toggle('hidden',!beat);
+ if(beat){const t='🔥 '+G.players[bi].name+' bat le record ! '+best+' pts'+(rb?' (ancien : '+rb.joueur+' — '+rb.score+')':'');if(el.textContent!==t)el.textContent=t;
+  if(!G.beatShown){G.beatShown=true;sfx('win')}}}
+async function sendScores(){
+ if(!HS||NET.mode==='client'||!G.stats)return;const mode=ARENAS[G.arena].n,res=[];
+ for(let i=0;i<G.players.length;i++){const p=G.players[i];if(p.kind==='ai')continue;const sc=pts(i);if(sc<=0)continue;
+  try{const r=await HS.envoyer(p.name,sc,mode);if(r===1)res.push('🏆 Nouveau record pour '+p.name+' : '+sc+' pts !');else if(r>1)res.push('Bravo '+p.name+', '+r+'e du top 5 ('+mode+') !')}catch(e){}}
+ const el=$('#fRec');if(el&&res.length)el.innerHTML=res.map(esc).join('<br>')+'<br><a href="tableau-des-records.html" style="color:#ffd84d">Voir le tableau des records</a>';
 }
 
 // ===================== MENUS =====================
@@ -942,7 +972,9 @@ $('#pResume').onclick=togglePause;
 $('#pRestart').onclick=()=>{$('#pause').classList.add('hidden');launch(G.players)};
 $('#pQuit').onclick=()=>quitToMenu();
 function showFinal(){const o=G.players.map((p,i)=>({p,s:G.scores[i]})).sort((a,b)=>b.s-a.s);
- $('#fList').innerHTML=o.map((e,k)=>`<li><span style="color:${e.p.color}">●</span> ${['🥇','🥈','🥉'][k]||''} <b>${esc(e.p.name)}</b> — ${e.s} manche${e.s>1?'s':''}</li>`).join('');
+ const o2=G.players.map((p,i)=>({p,s:G.scores[i],pt:ptsOf(i)})).sort((a,b)=>b.s-a.s||b.pt-a.pt);
+ $('#fList').innerHTML=o2.map((e,k)=>`<li><span style="color:${e.p.color}">●</span> ${['🥇','🥈','🥉'][k]||''} <b>${esc(e.p.name)}</b> — ${e.s} manche${e.s>1?'s':''} · <span style="color:#ffd84d">${e.pt} pts</span></li>`).join('')+'<p class="hint" id="fRec">Points : dégâts infligés + 150 par robot détruit + 250 par manche gagnée.</p>';
+ sendScores();
  $('#fAgain').classList.toggle('hidden',NET.mode==='client');$('#final').classList.remove('hidden');sfx('win')}
 $('#fAgain').onclick=()=>{$('#final').classList.add('hidden');launch(G.players)};
 $('#fMenu').onclick=()=>quitToMenu();
