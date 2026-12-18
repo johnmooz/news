@@ -48,6 +48,10 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 td,th{padding:7px 6px;text-align:left;border-bottom:1px solid #dbe8f5}
 th{font-size:11px;text-transform:uppercase;color:#55708a}
 tr.me td{background:#e3f1ff;font-weight:700}
+.top5{margin-top:8px;background:#eef6ff;border-radius:12px;padding:6px 10px;font-size:13px}
+.top5 b{color:#0d4f8b}
+.top5 table{font-size:13px}.top5 td{padding:3px 4px;border:0}
+.top5 a{color:#1d6fd0;font-weight:700;text-decoration:none}
 .newrec{font-size:22px;font-weight:800;color:#e07800;text-align:center;margin:8px 0;animation:pulse 1s infinite alternate}
 @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.08)}}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5;display:none}
@@ -76,6 +80,7 @@ tr.me td{background:#e3f1ff;font-weight:700}
 #back{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);margin-top:44px;z-index:8;display:none;font-size:13px;padding:6px 12px;background:rgba(255,255,255,.75)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="scores.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -103,6 +108,7 @@ tr.me td{background:#e3f1ff;font-weight:700}
  <h1>❄️ Schuss !<small>La Descente Givrée</small></h1>
  <div class="sub">Dévale la piste de luge le plus vite possible (≈ 90 s). Attrape les étoiles (−0,25 s chacune) et évite sapins, rochers et bonshommes de neige : chaque choc te fait repartir de zéro !</div>
  <div class="rec" id="recLine">🏆 Record : —</div>
+ <div class="top5" id="onlineTop">🌍 Top 5 en ligne : chargement…</div>
  <h3>Ton nom</h3>
  <div class="row"><input type="text" id="name" maxlength="16" placeholder="Ton nom"><button id="rnd" title="Nom au hasard">🎲</button></div>
  <h3>Ton lugeur</h3>
@@ -149,6 +155,7 @@ tr.me td{background:#e3f1ff;font-weight:700}
  <div id="rnew"></div>
  <div id="rtable"></div>
  <div class="rec" id="rrec"></div>
+ <div class="top5" id="ronline"></div>
  <div class="grid2" style="margin-top:12px">
   <button class="big green" id="ragain">↻ Rejouer</button>
   <button class="big" id="rmenu" style="background:#8aa3bb;box-shadow:0 4px 0 #60788f">Menu</button>
@@ -522,7 +529,7 @@ function setupGame(players,myId,online){
  $('#hPos').style.display=G.players.length>1?'block':'none';
  buildProgDots();musicStart('race');
 }
-function startSolo(){auInit();netClose();setupGame([{id:'me',name:myName,ci:myChar,color:myColor}],'me',false);}
+function startSolo(){onlineMsg='';auInit();netClose();setupGame([{id:'me',name:myName,ci:myChar,color:myColor}],'me',false);}
 
 /* ================= PHYSIQUE ================= */
 function physics(p,dt,inp){
@@ -710,6 +717,28 @@ function sendState(dt){if(!G||!G.online)return;G.sendT-=dt;if(G.sendT>0)return;G
  netSend({t:'st',id:NET.id,s:+m.s.toFixed(2),u:+m.u.toFixed(2),h:+m.h.toFixed(2),a:+m.a.toFixed(3),v:+m.v.toFixed(1),k:+m.stun.toFixed(2),n:m.stars,x:+m.tilt.toFixed(2)});}
 function alertBox(t){lobbyStatus(t);const s=$('#menu .sub');s.dataset.o=s.dataset.o||s.textContent;s.textContent='⚠️ '+t;clearTimeout(alertBox.t);alertBox.t=setTimeout(()=>s.textContent=s.dataset.o,4000);}
 
+/* ================= TOP 5 EN LIGNE (scores.js → records.json → tableau-des-records.html) ================= */
+const HS=window.HighScore||null;
+if(HS)HS.init({jeu:'luge',titre:'Schuss ! (luge)',page:'luge.html',plusGrandEstMieux:false,unite:' s',decimales:2,position:'aucun'});
+let onlineMsg='';
+function top5Html(){
+ if(!HS)return '🌍 Top 5 en ligne indisponible.';
+ const t=HS.top5(),med=['🥇','🥈','🥉','4.','5.'];
+ let h='<b>🌍 Top 5 en ligne</b>'+(onlineMsg?' — '+onlineMsg:'');
+ h+=t.length?'<table>'+t.map((x,i)=>`<tr><td>${med[i]}</td><td>${esc(x.joueur)}</td><td style="text-align:right"><b>${fmt(x.score)}</b></td><td style="opacity:.65">${HS.formatDate(x.date)}</td></tr>`).join('')+'</table>':'<div>Aucun temps enregistré pour l\'instant : sois le premier !</div>';
+ return h+'<div style="text-align:right"><a href="tableau-des-records.html" target="_blank">Tableau des records →</a></div>';
+}
+function renderOnline(){$('#onlineTop').innerHTML=top5Html();$('#ronline').innerHTML=top5Html();}
+if(HS){renderOnline();HS.rafraichir().then(renderOnline,renderOnline);}
+function sendOnline(p){
+ if(!HS||!p||p.time==null)return;
+ onlineMsg='envoi du temps…';renderOnline();
+ HS.envoyer(p.name,+p.time.toFixed(2)).then(r=>{
+  onlineMsg=r===1?'🎉 nouveau record en ligne !':r>0?'bravo, tu es '+r+'e du top 5 !':'pas dans le top 5 cette fois';
+  if(r===1&&G&&!G.newRec)SFX.record();renderOnline();
+ }).catch(()=>{onlineMsg='envoi impossible (hors ligne ?)';renderOnline();});
+}
+
 /* ================= COURSE ================= */
 const raceTime=p=>Math.max(0,G.t-p.stars*STAR_BONUS);
 function rankOf(p){const arr=G.players.slice().sort((a,b)=>{if(a.fin&&b.fin)return a.time-b.time;if(a.fin)return -1;if(b.fin)return 1;return b.s-a.s;});return arr.indexOf(p)+1;}
@@ -744,6 +773,7 @@ function finish(){
  const me=G.me;state='done';G.doneT=0;SFX.finish();showMsg('🏁 '+fmt(me.time),1800);
  if(!best||me.time<best.time){best={time:me.time,name:me.name,ci:me.ci,stars:me.stars,date:new Date().toLocaleDateString('fr-FR')};LS.set('best',best);LS.set('ghost',{ci:me.ci,d:G.rec});G.newRec=true;setTimeout(()=>SFX.record(),900);}
  if(G.online)netSend({t:'fin',id:NET.id,time:me.time,stars:me.stars});
+ sendOnline(me);
  musicStart('podium');updateRecLine();
 }
 function showResults(){
@@ -797,7 +827,7 @@ function updateGhost(){if(!ghost||!G)return;const d=ghost.d,f=(state==='count'?0
 /* ================= MENU / APERÇU ================= */
 function showPreview(){if(preview)removeRacer(preview);preview=makeRacer(myChar,myColor,false);}
 function showOverlay(id){for(const o of ['menu','lobby','results'])$('#'+o).classList.toggle('on',o===id);}
-function toMenu(){netClose();clearGame();state='menu';$('#hud').classList.remove('on');$('#touch').classList.remove('on');$('#back').style.display='none';showOverlay('menu');showPreview();musicStart('menu');updateRecLine();}
+function toMenu(){onlineMsg='';if(HS)HS.rafraichir().then(renderOnline,renderOnline);netClose();clearGame();state='menu';$('#hud').classList.remove('on');$('#touch').classList.remove('on');$('#back').style.display='none';showOverlay('menu');showPreview();musicStart('menu');updateRecLine();}
 function updateRecLine(){$('#recLine').textContent='🏆 Record de la piste : '+(best?fmt(best.time)+' — '+best.name+' avec '+CHARS[best.ci].name+' (⭐ '+best.stars+', '+best.date+')':'aucun pour l\'instant');}
 function renderChars(){
  $('#chars').innerHTML=CHARS.map((c,i)=>`<div class="ch ${i===myChar?'sel':''}" data-i="${i}"><div class="em">${c.em}</div><b>${c.name}</b><i>${c.animal} · ${c.desc}</i>
