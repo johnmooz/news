@@ -74,6 +74,22 @@ code{background:#f1e3c8;padding:2px 8px;border-radius:6px;font-size:1.05rem;font
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row > *{flex:1}
 .err{color:var(--red);font-weight:600;margin-top:10px}
+#vrBtn{position:absolute;right:110px;top:14px}
+@media(max-width:600px){#vrBtn{right:96px}}
+.playtabs{display:flex;background:#f1e3c8;border-radius:14px;padding:4px;margin-bottom:18px;gap:4px}
+.playtabs button{flex:1;background:none;color:var(--muted);padding:.6em .4em;font-size:.92rem;border-radius:11px;box-shadow:none}
+.playtabs button.on{background:#fff;color:var(--name);box-shadow:0 2px 0 #d9c4a2}
+@media(max-width:520px){.playtabs{flex-direction:column}}
+.txt{font-family:inherit;font-size:1.05rem;font-weight:600;padding:.6em .8em;border:2px solid #e3cfac;border-radius:10px;background:#fff6e6;color:var(--name);-webkit-text-fill-color:var(--name);width:100%}
+.txt:focus{outline:none;border-color:var(--heis)}
+.codein{text-transform:uppercase;letter-spacing:.5em;font-size:1.6rem;text-align:center;max-width:220px}
+.codebox{text-align:center;background:#3b2a1d;color:#fff;border-radius:16px;padding:14px;margin-bottom:14px}
+.bigcode{font-size:3rem;font-weight:700;letter-spacing:.35em;margin:4px 0 8px;padding-left:.35em;color:#ffd54a}
+.lobbylist{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px}
+.lobbylist li{display:flex;align-items:center;gap:10px;background:#fbf0dc;border-radius:12px;padding:6px 10px}
+.lobbylist li .nm{flex:1;font-weight:700;color:var(--name)}
+.lobbylist li svg{width:32px;height:32px;flex-shrink:0}
+.lobbylist .rm{background:none;color:var(--red);font-size:1.3rem;padding:0 6px;box-shadow:none}
 .seatrow{display:flex;align-items:center;gap:10px}
 .seatrow .boticon{width:34px;text-align:center;font-size:1.6rem;flex-shrink:0}
 .seatrow svg{flex-shrink:0}
@@ -187,6 +203,7 @@ code{background:#f1e3c8;padding:2px 8px;border-radius:6px;font-size:1.05rem;font
   <h1>Les Chats de <span>Schrödinger</span></h1>
   <div class="sub">Vivant ? Mort ? Ou… la boîte est vide ? <button class="linkbtn" onclick="showRules()">Règles</button></div>
   <button id="quitBtn" class="btn ghost small hidden" onclick="askQuit()">Quitter</button>
+  <button id="vrBtn" class="btn purple small hidden" onclick="enterVR()" title="Jouer avec un casque VR (Meta Quest…)">🥽 VR</button>
   <div id="sound"><button id="sndBtn" title="Activer / couper le son" onclick="Sound.toggle()">🔊</button>
     <input id="sndVol" type="range" min="0" max="1" step="0.05" title="Volume" oninput="Sound.setVolume(+this.value)"></div>
 </header>
@@ -194,12 +211,39 @@ code{background:#f1e3c8;padding:2px 8px;border-radius:6px;font-size:1.05rem;font
 <!-- CONFIGURATION -->
 <section id="setup" class="screen">
   <h2>Nouvelle partie</h2>
-  <div>Nombre de joueurs</div>
-  <div class="counts" id="counts"></div>
-  <div class="names" id="names"></div>
-  <div id="setupErr"></div>
-  <div class="deckinfo" id="deckinfo"></div>
-  <button class="btn purple wide" onclick="startGame()">Commencer la partie</button>
+  <div id="setupForm">
+    <div class="playtabs" id="playBtns">
+      <button data-p="local" onclick="setPlayMode('local')">🏠 Sur cet écran</button>
+      <button data-p="host" onclick="setPlayMode('host')">🌐 Créer en ligne</button>
+      <button data-p="join" onclick="setPlayMode('join')">🔑 Rejoindre</button>
+    </div>
+    <div id="localBox">
+      <div>Nombre de joueurs</div>
+      <div class="counts" id="counts"></div>
+      <div class="names" id="names"></div>
+    </div>
+    <div id="onlineBox" class="hidden">
+      <div class="field"><div>Votre nom</div>
+        <div class="seatrow"><span id="netCat"></span>
+          <input id="netName" class="txt" maxlength="16" placeholder="Votre nom" autocomplete="off">
+          <button class="btn ghost small" onclick="rollName()" title="Choisir un nom au hasard">🎲 Au hasard</button></div></div>
+      <div class="field hidden" id="joinBox"><div>Code de la partie</div>
+        <input id="joinCode" class="txt codein" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"></div>
+      <div class="note" id="onlineNote"></div>
+    </div>
+    <div id="setupErr"></div>
+    <div class="deckinfo" id="deckinfo"></div>
+    <button class="btn purple wide" id="startBtn" onclick="startClicked()">Commencer la partie</button>
+  </div>
+  <div id="lobby" class="hidden">
+    <div class="codebox"><div id="lobbyHint"></div><div class="bigcode" id="lobbyCode"></div>
+      <button class="btn ghost small" id="copyBtn" onclick="copyCode()">Copier le code</button></div>
+    <ul class="lobbylist" id="lobbyList"></ul>
+    <button class="btn ghost wide" id="addBot" onclick="lobbyAddBot()">🤖 + Ajouter un ordinateur</button>
+    <p class="hint" id="lobbyWait"></p>
+    <div class="row"><button class="btn purple" id="lobbyStart" onclick="hostStart()">Lancer la partie</button>
+      <button class="btn ghost" onclick="leaveOnline()">Quitter</button></div>
+  </div>
 </section>
 
 <!-- JEU -->
@@ -322,7 +366,7 @@ function load(k,d){ try{ const v = localStorage.getItem('csd_'+k); return v===nu
    MOTEUR DU JEU (exécuté par l'ordinateur qui fait autorité :
    1 humain contre l'IA, ou plusieurs humains sur le même écran)
    ===================================================================== */
-let MODE = null;      // 'solo' (1 humain + IA) | 'local' (plusieurs humains sur le même écran)
+let MODE = null;      // 'solo' (1 humain + IA) | 'local' (plusieurs humains, même écran) | 'host' / 'guest' (en ligne)
 let S = null;         // état complet (autorité uniquement)
 let uid = 0;
 
@@ -344,7 +388,7 @@ function turnPhase(){ return MODE === 'local' && !S.players[S.current].isBot ? '
 
 function createGame(seats, starter){
   S = {
-    players: seats.map(s => ({name:s.name, isBot:!!s.isBot, away:false, lives:3, hand:[], table:[]})),
+    players: seats.map(s => ({name:s.name, isBot:!!s.isBot, peer:s.peer||null, away:false, lives:3, hand:[], table:[]})),
     handSize:6, dir:-1, round:0, starter: starter ?? 0, log:[], result:null, winner:null, seq:0, gid: Math.random().toString(36).slice(2)
   };
   newRound();
@@ -452,7 +496,7 @@ function engineAct(seat, a){
 /* Vue d'un joueur : on ne transmet que ce qu'il a le droit de voir */
 function viewFor(i){
   return {
-    seq: S.seq, gid: S.gid,
+    seq: S.seq, gid: S.gid, me: i,
     players: S.players.map((p,j) => ({
       name:p.name, lives:p.lives, handCount:p.hand.length, table:p.table,
       isBot:p.isBot, away:p.away, hand: j === i ? p.hand : null
@@ -467,8 +511,10 @@ function afterChange(){
   S.seq++;
   // Qui regarde l'écran : le joueur humain dont c'est le tour (même écran), ou l'unique humain (solo)
   if (MODE === 'local') ME = S.players[S.current].isBot ? -1 : S.current;
+  else if (MODE === 'host') ME = S.players.findIndex(p => p.peer === 'HOST');
   else ME = S.players.findIndex(p => !p.isBot);
   applyView(viewFor(ME));
+  if (MODE === 'host') sendStates();
   scheduleBot();
 }
 
@@ -553,6 +599,7 @@ function matches(c){ return matchesBet(c, V.bet); }
 
 function render(){
   renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderModal();
+  VR.dirty = true;
   $('log').innerHTML = V.log.slice(0,40).map(l => `<div>${esc(l)}</div>`).join('');
 }
 function renderPlayers(){
@@ -561,6 +608,7 @@ function renderPlayers(){
     let tags = '';
     if (MODE !== 'local' && i === ME) tags += `<span class="tag me">vous</span>`;
     if (p.isBot) tags += `<span class="tag bot">IA</span>`;
+    if (p.away) tags += `<span class="tag away">parti · l'IA joue</span>`;
     if (!out && i === V.current && !['challenge','over'].includes(V.phase)) tags += `<span class="tag">joue</span>`;
     if (i === V.lastBettor && V.bet >= 0) tags += `<span class="tag bet">dernier pari</span>`;
     const lives = [0,1,2].map(k => lifeSVG(k < p.lives)).join('');
@@ -682,6 +730,7 @@ function renderHand(){
       renderHand();
     });
   }
+  VR.dirty = true;
 }
 function isAutoView(p){ return p.isBot || p.away; }
 
@@ -691,7 +740,7 @@ function renderModal(){
   const key = V.phase + V.round + (V.phase==='over' ? 'o' : '') + '';
   if (key === modalKey) return;
   modalKey = key;
-  const authority = true;
+  const authority = MODE !== 'guest';
   if (V.phase === 'over'){
     const w = V.players[V.winner];
     const iWon = MODE !== 'local' && V.winner === ME;
@@ -699,7 +748,7 @@ function renderModal(){
       <h2>🎉 ${iWon ? 'Vous remportez la partie !' : esc(w.name) + ' remporte la partie !'}</h2>
       <p>Son chat est bien vivant… pour l'instant.</p>
       <div class="row" style="justify-content:center">
-        <button class="btn purple" onclick="rematch()">Rejouer avec les mêmes joueurs</button>
+        ${authority ? `<button class="btn purple" onclick="rematch()">Rejouer avec les mêmes joueurs</button>` : `<p class="hint" style="flex-basis:100%"><span class="thinking">L'hôte peut relancer une partie…</span></p>`}
         <button class="btn ghost" onclick="quitGame()">Retour au menu</button></div>`;
     $('modal').classList.remove('hidden');
     return;
@@ -734,11 +783,14 @@ function renderModal(){
 function pickCell(i){ if (canPick(i)){ U.sel = i; render(); } }
 function confirmBet(){ if (U.sel !== null) doAction({type:'bet', cell:U.sel}); }
 function doAction(a){
+  if (MODE === 'guest'){ netSend({t:'act', a}); return; }
   const seat = MODE === 'local' ? S.current : ME;
   engineAct(seat, a);
 }
 function rematch(){
-  const seats = S.players.map(p => ({name:p.name, isBot:p.isBot}));
+  if (MODE === 'guest') return;
+  // en ligne : un joueur parti est remplacé par l'ordinateur
+  const seats = S.players.map(p => ({name:p.name, isBot:p.isBot || p.away, peer:p.away ? null : p.peer}));
   if (seats.length < 2){ quitGame(); return; }
   modalKey = '';
   createGame(seats, Math.floor(Math.random()*seats.length));
@@ -752,8 +804,13 @@ const SCREENS = ['setup','game'];
 function showScreen(id){
   SCREENS.forEach(s => $(s).classList.toggle('hidden', s !== id));
   $('quitBtn').classList.toggle('hidden', id !== 'game');
+  $('vrBtn').classList.toggle('hidden', id !== 'game' || !VR.supported);
 }
-function toMenu(){ renderSetup(); showScreen('setup'); }
+function toMenu(){
+  renderSetup(); setPlayMode(playMode);
+  $('setupForm').classList.remove('hidden'); $('lobby').classList.add('hidden');
+  showScreen('setup');
+}
 
 let setupN = 4, setupSeats = [];
 (function loadSetup(){
@@ -803,9 +860,269 @@ function startGame(){
 }
 
 
+/* ---------- Sur cet écran / en ligne ---------- */
+let playMode = 'local';
+const FIRST_NAMES = [
+  'Jo','Tim','Virg','Telio','Jacqueline','Alain','Ophélie','Toto','Nath','Sandra',
+  'Greg','Lucas','Théo','Alizée','Seb','Manon','Fred','Chloé','Nico','Julie',
+  'Kévin','Mimi','Patrick','Léa','Max','Sophie','Bernard','Inès','Dédé','Karine',
+  'Hugo','Emma','Jérôme','Lili','Mathis','Christine','Tony','Zoé','Gégé','Margot'
+];
+const randomName = () => FIRST_NAMES[Math.floor(Math.random()*FIRST_NAMES.length)];
+function rollName(){ $('netName').value = randomName(); store('netname', $('netName').value); }
+function setPlayMode(m){
+  playMode = m;
+  document.querySelectorAll('#playBtns button').forEach(b => b.classList.toggle('on', b.dataset.p === m));
+  $('localBox').classList.toggle('hidden', m !== 'local');
+  $('onlineBox').classList.toggle('hidden', m === 'local');
+  $('joinBox').classList.toggle('hidden', m !== 'join');
+  $('startBtn').textContent = m === 'local' ? 'Commencer la partie' : m === 'host' ? 'Créer la partie en ligne' : 'Rejoindre la partie';
+  $('onlineNote').innerHTML = m === 'host'
+    ? "Un <b>code de 4 caractères</b> sera créé : donnez-le aux autres joueurs. Vous pourrez aussi ajouter des ordinateurs. Gratuit, sans compte."
+    : "Entrez le code donné par l'hôte de la partie.";
+  if (m !== 'local') $('setupErr').innerHTML = '';
+  else renderSetup();
+}
+function setErr(msg){ $('setupErr').innerHTML = msg ? `<div class="err">${esc(msg)}</div>` : ''; }
+function startClicked(){ if (playMode === 'local') startGame(); else startOnline(); }
+
+/* =====================================================================
+   EN LIGNE (gratuit) : PeerJS, connexion directe entre appareils.
+   L'hôte fait autorité : il applique les règles et n'envoie à chacun
+   que ce qu'il a le droit de voir (sa propre main).
+   ===================================================================== */
+const NET_PREFIX = 'schrodinger-mooz-';
+const MAX_PLAYERS = 6;
+const net = {role:null, peer:null, conns:new Map(), hostConn:null, code:'', myId:null, lobby:[], seen:new Map(), hb:null};
+// Signal de présence : un appareil qui ferme brutalement sa page ne prévient pas toujours
+const HB_EVERY = 2000, HB_LOST = 15000;
+function startHeartbeat(){
+  clearInterval(net.hb);
+  net.hb = setInterval(() => {
+    const now = Date.now();
+    if (net.role === 'host'){
+      broadcast({t:'ping'});
+      net.conns.forEach((c, id) => { if (now - (net.seen.get(id) || now) > HB_LOST) hostLost(c, false); });
+    } else if (net.role === 'guest'){
+      netSend({t:'ping'});
+      if (now - (net.seen.get('HOST') || now) > HB_LOST) guestFail("La connexion avec l'hôte a été perdue.");
+    }
+  }, HB_EVERY);
+}
+function loadScript(src){
+  return new Promise((ok, ko) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = ok; el.onerror = () => ko(new Error('chargement impossible'));
+    document.head.appendChild(el);
+  });
+}
+async function ensurePeerJS(){
+  if (window.Peer) return;
+  try { await loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'); }
+  catch(e){ await loadScript('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'); }
+}
+function makeCode(){
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c = ''; for (let i=0;i<4;i++) c += chars[Math.floor(Math.random()*chars.length)];
+  return c;
+}
+const netClean = x => (typeof x === 'string' ? x : '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s+/g,' ').trim().slice(0, 16);
+function sendTo(peerId, msg){ const c = net.conns.get(peerId); try { if (c && c.open) c.send(msg); } catch(e){} }
+function broadcast(msg){ net.conns.forEach(c => { try { if (c.open) c.send(msg); } catch(e){} }); }
+function netSend(msg){ try { if (net.hostConn && net.hostConn.open) net.hostConn.send(msg); } catch(e){} }
+function closeNet(){
+  const peer = net.peer;
+  clearInterval(net.hb);
+  Object.assign(net, {role:null, peer:null, conns:new Map(), hostConn:null, code:'', myId:null, lobby:[], seen:new Map(), hb:null});
+  try { if (peer) peer.destroy(); } catch(e){}
+}
+
+async function startOnline(){
+  const name = netClean($('netName').value) || randomName();
+  $('netName').value = name; store('netname', name);
+  let code = '';
+  if (playMode === 'join'){
+    code = $('joinCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 4){ setErr('Le code de la partie fait 4 caractères.'); return; }
+  }
+  $('startBtn').disabled = true; setErr(''); $('setupErr').innerHTML = '<div class="note"><span class="thinking">Connexion…</span></div>';
+  try { await ensurePeerJS(); }
+  catch(e){ $('startBtn').disabled = false; setErr('Impossible de charger le module en ligne (vérifiez la connexion internet).'); return; }
+  closeNet();
+  try {
+    if (playMode === 'host') await hostOpen(name); else await guestOpen(code, name);
+    setErr(''); showLobby();
+  } catch(e){ closeNet(); setErr(e.message); }
+  $('startBtn').disabled = false;
+}
+
+/* ----- Hôte ----- */
+function hostOpen(name, attempt=0){
+  return new Promise((ok, ko) => {
+    const code = makeCode();
+    const peer = new window.Peer(NET_PREFIX + code.toLowerCase());
+    let opened = false;
+    const timer = setTimeout(() => { if (!opened){ try { peer.destroy(); } catch(e){} ko(new Error('Le serveur de connexion ne répond pas. Réessayez.')); } }, 15000);
+    peer.on('open', () => {
+      opened = true; clearTimeout(timer);
+      Object.assign(net, {role:'host', peer, code});
+      net.lobby = [{peer:'HOST', name, bot:false}];
+      startHeartbeat();
+      ok();
+    });
+    peer.on('error', e => {
+      if (opened) return;
+      clearTimeout(timer); try { peer.destroy(); } catch(x){}
+      if (e.type === 'unavailable-id' && attempt < 4) hostOpen(name, attempt+1).then(ok, ko);
+      else ko(new Error('Connexion impossible : ' + e.type));
+    });
+    peer.on('disconnected', () => { try { if (net.peer === peer) peer.reconnect(); } catch(e){} });
+    peer.on('connection', conn => {
+      conn.on('data', d => hostOnData(conn, d));
+      conn.on('close', () => hostLost(conn, true));
+      conn.on('error', () => hostLost(conn, true));
+    });
+  });
+}
+function refuse(conn, reason){
+  try { conn.send({t:'refused', reason}); } catch(e){}
+  setTimeout(() => { try { conn.close(); } catch(e){} }, 400);
+}
+function uniqueName(name, list){
+  let n = name, k = 2;
+  while (list.some(p => p.name === n)) n = (name + ' ' + k++).slice(0, 16);
+  return n;
+}
+function hostOnData(conn, d){
+  if (net.role !== 'host' || !d || typeof d !== 'object') return;
+  net.seen.set(conn.peer, Date.now());
+  // un joueur qu'on croyait parti donne à nouveau signe de vie : il reprend sa place
+  if (S && d.t !== 'hello'){
+    const back = S.players.find(p => p.peer === conn.peer && p.away);
+    if (back && conn.open){ net.conns.set(conn.peer, conn); back.away = false; addLog(`${back.name} est de retour.`); afterChange(); }
+  }
+  if (d.t === 'ping') return;
+  if (d.t === 'hello'){
+    if (S){ refuse(conn, 'La partie a déjà commencé.'); return; }
+    const known = net.lobby.find(p => p.peer === conn.peer);
+    if (!known && net.lobby.length >= MAX_PLAYERS){ refuse(conn, `La partie est complète (${MAX_PLAYERS} joueurs maximum).`); return; }
+    const others = net.lobby.filter(p => p !== known);
+    const name = uniqueName(netClean(d.name) || randomName(), others);
+    net.conns.set(conn.peer, conn);
+    if (known) known.name = name; else net.lobby.push({peer:conn.peer, name, bot:false});
+    broadcastLobby(); showLobby();
+  } else if (d.t === 'act'){
+    if (!S || !d.a || d.a.type === 'next') return;          // seul l'hôte passe à la manche suivante
+    const seat = S.players.findIndex(p => p.peer === conn.peer && !p.away);
+    if (seat >= 0) engineAct(seat, d.a);
+  }
+}
+function hostLost(conn, closed){
+  if (net.role !== 'host' || !net.conns.has(conn.peer)) return;
+  net.conns.delete(conn.peer); net.seen.delete(conn.peer);
+  if (!closed && !S){ try { conn.close(); } catch(e){} }
+  if (S){
+    // joueur parti en cours de partie : l'ordinateur prend sa place
+    const p = S.players.find(q => q.peer === conn.peer);
+    if (!p || p.away) return;
+    p.away = true;
+    addLog(`${p.name} a quitté la partie : l'ordinateur joue à sa place.`);
+    afterChange();
+  } else {
+    net.lobby = net.lobby.filter(p => p.peer !== conn.peer);
+    broadcastLobby(); showLobby();
+  }
+}
+function broadcastLobby(){
+  broadcast({t:'lobby', code:net.code, players: net.lobby.map(p => ({name:p.name, bot:p.bot, peer:p.peer}))});
+}
+function lobbyAddBot(){
+  if (net.role !== 'host' || net.lobby.length >= MAX_PLAYERS) return;
+  const used = net.lobby.map(p => p.name);
+  const name = BOT_NAMES.find(b => !used.includes(b)) || uniqueName('IA', net.lobby);
+  net.lobby.push({peer:null, name, bot:true});
+  broadcastLobby(); showLobby();
+}
+function lobbyRemove(i){
+  if (net.role !== 'host' || !net.lobby[i] || !net.lobby[i].bot) return;
+  net.lobby.splice(i, 1); broadcastLobby(); showLobby();
+}
+function hostStart(){
+  if (net.role !== 'host' || net.lobby.length < 2) return;
+  MODE = 'host';
+  createGame(net.lobby.map(p => ({name:p.name, isBot:p.bot, peer:p.peer})), Math.floor(Math.random()*net.lobby.length));
+  afterChange();
+}
+function sendStates(){
+  S.players.forEach((p,i) => { if (p.peer && p.peer !== 'HOST' && !p.away) sendTo(p.peer, {t:'state', v:viewFor(i)}); });
+}
+
+/* ----- Joueur qui rejoint ----- */
+function guestOpen(code, name){
+  return new Promise((ok, ko) => {
+    const peer = new window.Peer();
+    let done = false;
+    const fail = msg => { if (done) return; done = true; clearTimeout(timer); try { peer.destroy(); } catch(x){} ko(new Error(msg)); };
+    const timer = setTimeout(() => fail("Pas de réponse : vérifiez le code et que l'hôte est bien connecté."), 15000);
+    peer.on('open', id => {
+      Object.assign(net, {role:'guest', peer, myId:id, code});
+      const conn = peer.connect(NET_PREFIX + code.toLowerCase(), {reliable:true});
+      net.hostConn = conn;
+      conn.on('open', () => { if (done) return; done = true; clearTimeout(timer); net.seen.set('HOST', Date.now()); startHeartbeat(); conn.send({t:'hello', name}); ok(); });
+      conn.on('data', guestOnData);
+      conn.on('close', () => { if (net.role === 'guest' && net.hostConn === conn) guestFail("L'hôte a quitté la partie."); });
+    });
+    peer.on('error', e => fail(e.type === 'peer-unavailable' ? 'Aucune partie avec ce code.' : 'Connexion impossible : ' + e.type));
+    peer.on('disconnected', () => { try { if (net.peer === peer) peer.reconnect(); } catch(e){} });
+  });
+}
+function guestOnData(d){
+  if (net.role !== 'guest' || !d || typeof d !== 'object') return;
+  net.seen.set('HOST', Date.now());
+  if (d.t === 'ping') return;
+  if (d.t === 'lobby'){ net.lobby = Array.isArray(d.players) ? d.players : []; if (!V) showLobby(); }
+  else if (d.t === 'state' && d.v){
+    if (V && d.v.gid === V.gid && d.v.seq < V.seq) return;
+    MODE = 'guest'; ME = d.v.me;
+    applyView(d.v);
+  }
+  else if (d.t === 'refused') guestFail(String(d.reason || 'Connexion refusée.'));
+}
+function guestFail(reason){
+  closeNet(); exitVR();
+  $('modal').classList.add('hidden'); modalKey = ''; quitOpen = false;
+  S = null; V = null; MODE = null;
+  playMode = 'join'; toMenu(); setErr(reason);
+}
+function leaveOnline(){ closeNet(); V = null; S = null; MODE = null; toMenu(); }
+
+/* ----- Salle d'attente ----- */
+function showLobby(){
+  showScreen('setup');
+  $('setupForm').classList.add('hidden'); $('lobby').classList.remove('hidden');
+  const host = net.role === 'host', me = host ? 'HOST' : net.myId;
+  $('lobbyCode').textContent = net.code;
+  $('lobbyHint').textContent = host ? 'Donnez ce code aux autres joueurs' : 'Code de la partie';
+  $('lobbyList').innerHTML = net.lobby.map((p,i) => `<li>${p.bot ? '<span class="boticon" style="width:32px;text-align:center;font-size:1.5rem">🤖</span>' : lifeSVG(true)}
+    <span class="nm">${esc(p.name)}</span>
+    ${i === 0 ? '<span class="tag">hôte</span>' : ''}${p.peer && p.peer === me ? '<span class="tag me">vous</span>' : ''}${p.bot ? '<span class="tag bot">ordinateur</span>' : ''}
+    ${host && p.bot ? `<button class="rm" onclick="lobbyRemove(${i})" title="Retirer">×</button>` : ''}</li>`).join('');
+  const full = net.lobby.length >= MAX_PLAYERS;
+  $('addBot').classList.toggle('hidden', !host || full);
+  $('lobbyStart').classList.toggle('hidden', !host);
+  $('lobbyStart').disabled = net.lobby.length < 2;
+  $('lobbyWait').innerHTML = host
+    ? (net.lobby.length < 2 ? "<span class='thinking'>En attente d'autres joueurs…</span> (ou ajoutez un ordinateur)" : `${net.lobby.length} joueurs (${MAX_PLAYERS} maximum)`)
+    : (net.lobby.length ? "<span class='thinking'>En attente que l'hôte lance la partie…</span>" : 'Connexion…');
+}
+function copyCode(){
+  try { navigator.clipboard.writeText(net.code).then(() => { $('copyBtn').textContent = 'Copié ✓'; setTimeout(() => $('copyBtn').textContent = 'Copier le code', 1500); }, () => {}); } catch(e){}
+}
+
 function askQuit(){
   quitOpen = true;
-  const what = 'La partie en cours sera perdue.';
+  const what = MODE === 'host' ? 'La partie sera arrêtée pour tous les joueurs en ligne.'
+             : MODE === 'guest' ? "L'ordinateur jouera à votre place." : 'La partie en cours sera perdue.';
   $('modalbox').innerHTML = `<h2 style="margin-top:0">Quitter la partie ?</h2><p>${what}</p>
     <div class="row" style="justify-content:center"><button class="btn red" onclick="quitOpen=false;quitGame()">Quitter</button>
     <button class="btn ghost" onclick="closeQuit()">Continuer à jouer</button></div>`;
@@ -814,6 +1131,7 @@ function askQuit(){
 function closeQuit(){ quitOpen = false; modalKey = ''; $('modal').classList.add('hidden'); if (V) renderModal(); }
 function quitGame(){
   clearTimeout(botTimer);
+  closeNet(); exitVR();
   $('modal').classList.add('hidden'); modalKey = ''; quitOpen = false;
   S = null; V = null; MODE = null;
   toMenu();
@@ -829,11 +1147,435 @@ function showRules(){
     <li>À son tour, un joueur peut <b>surenchérir</b> (avancer la pelote d'une ou plusieurs cases) ou dire que <b>le joueur précédent a menti</b> (impossible pour le premier joueur de la manche).</li>
     <li>Après une surenchère, il peut <b>montrer</b> des cartes qui soutiennent son pari : elles restent face visible sur la table (sa main diminue d'autant). Il peut ensuite échanger, parmi les cartes qui lui restent, autant de cartes qu'il en a posé contre des nouvelles de la pioche. Sinon il garde sa main.</li>
     <li>En cas d'accusation, toutes les cartes sont révélées (mains + table). S'il y a <b>au moins</b> le nombre annoncé, l'accusateur perd une vie ; sinon c'est le parieur.</li>
-    <li>Le perdant commence la manche suivante ; s'il est éliminé, c'est le joueur suivant. Le dernier joueur en vie gagne.</li></ul>
+    <li>Le perdant commence la manche suivante ; s'il est éliminé, c'est le joueur suivant. Le dernier joueur en vie gagne.</li>
+    <li><b>En ligne</b> : l'hôte choisit « Créer en ligne » et donne le code de 4 caractères ; les autres choisissent « Rejoindre ». L'hôte peut ajouter des ordinateurs. Si un joueur quitte, l'ordinateur joue à sa place.</li>
+    <li><b>VR</b> : dans le navigateur d'un casque (Meta Quest…), le bouton 🥽 VR place tout le monde autour d'une table ronde. Visez une case, une carte ou un bouton du panneau avec la manette et appuyez sur la gâchette.</li></ul>
     <button class="btn" onclick="closeRules()">Compris !</button>`;
   $('modal').classList.remove('hidden');
 }
 function closeRules(){ rulesOpen = false; modalKey = ''; $('modal').classList.add('hidden'); if (V && $('game').offsetParent !== null) renderModal(); }
+
+/* =====================================================================
+   MODE VR (WebXR – Meta Quest) : table ronde, chaque joueur autour.
+   La VR montre le même état que l'écran : viser une case, une carte ou
+   un bouton avec la manette et appuyer sur la gâchette revient à cliquer.
+   ===================================================================== */
+const VR = {supported:false, ready:false, active:false, dirty:false, tex:{}, mat:{}, img:{}, targets:[], panelBtns:[], hovered:null, lastMe:0};
+const VTY = 0.76, VTABLE_R = 1.15, VSEAT_R = 1.55, VB_W = 0.84, VB_H = 0.588;
+if (navigator.xr && navigator.xr.isSessionSupported){
+  navigator.xr.isSessionSupported('immersive-vr').then(ok => {
+    VR.supported = !!ok;
+    if (ok && !$('game').classList.contains('hidden')) $('vrBtn').classList.remove('hidden');
+  }).catch(() => {});
+}
+function vrToast(msg){
+  $('modalbox').innerHTML = `<h2 style="margin-top:0">🥽 Mode VR</h2><p>${msg}</p><button class="btn" onclick="closeRules()">OK</button>`;
+  rulesOpen = true; $('modal').classList.remove('hidden');
+}
+async function enterVR(){
+  try {
+    if (!window.THREE) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');
+    if (!VR.ready) await buildVR();
+    const session = await navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor']});
+    VR.renderer.xr.setReferenceSpaceType('local-floor');
+    await VR.renderer.xr.setSession(session);
+    VR.active = true; VR.dirty = true;
+    VR.renderer.setAnimationLoop(vrFrame);
+    session.addEventListener('end', () => { VR.active = false; VR.renderer.setAnimationLoop(null); });
+  } catch(e){
+    vrToast("Le mode VR n'est pas disponible ici. Ouvrez la page dans le navigateur de votre casque (Meta Quest…).");
+  }
+}
+function exitVR(){ try { const s = VR.ready && VR.renderer.xr.getSession(); if (s) s.end(); } catch(e){} }
+
+/* ---------- Images (dessins SVG du jeu → textures) ---------- */
+const svgDoc = (w, h, inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`;
+const nest = (svg, x, y, w, h) => svg.replace('<svg', `<svg x="${x}" y="${y}" width="${w}" height="${h}"`);
+function svgImage(key, svg){
+  if (VR.img[key]) return Promise.resolve(VR.img[key]);
+  return new Promise(ok => {
+    const im = new Image();
+    im.onload = () => { VR.img[key] = im; ok(im); };
+    im.onerror = () => ok(null);
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+}
+const FURS = ['#ec9a4b','#a7a9ad','#f2d7a6','#6b5444','#f4f1ea','#c9783c'];
+const SEAT_BG = ['#9b4fc4','#2f8f6a','#c0392b','#2f6fe0','#d48a1c','#7a5a3a'];
+function cardSVG(t){
+  return svgDoc(200, 284, `<rect width="200" height="284" rx="22" fill="#fff"/><rect x="8" y="8" width="184" height="268" rx="16" fill="${COL[t]}"/>
+    ${nest(cardArt(t), 16, 40, 168, 202)}${nest(miniIcon(t), 12, 12, 44, 44)}
+    <g transform="rotate(180 100 142)">${nest(miniIcon(t), 12, 12, 44, 44)}</g>
+    <text x="100" y="268" text-anchor="middle" font-family="Trebuchet MS, sans-serif" font-weight="700" font-size="21" fill="#fff">${TNAME[t]}</text>`);
+}
+function backSVG(){
+  return svgDoc(200, 284, `<defs><pattern id="p" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="28" fill="#d9a86c"/><rect x="14" width="14" height="28" fill="#cf9c5f"/></pattern></defs>
+    <rect width="200" height="284" rx="22" fill="#fff"/><rect x="8" y="8" width="184" height="268" rx="16" fill="url(#p)"/>
+    <circle cx="100" cy="142" r="54" fill="#fff8ea" stroke="#8a5f37" stroke-width="6"/>
+    <text x="100" y="166" text-anchor="middle" font-family="Trebuchet MS, sans-serif" font-weight="700" font-size="68" fill="#8a5f37">?</text>`);
+}
+function avatarSVG(i, bot, dead){
+  const fur = dead ? '#c9cbcf' : FURS[i % FURS.length];
+  return svgDoc(128, 128, `<circle cx="64" cy="64" r="61" fill="${SEAT_BG[i % SEAT_BG.length]}" stroke="#fff" stroke-width="5"/>
+    ${bot ? '<line x1="64" y1="10" x2="64" y2="28" stroke="#fff" stroke-width="4"/><circle cx="64" cy="10" r="7" fill="#ffd54a"/>' : ''}
+    ${catHead(64, 74, 36, fur, dead)}`);
+}
+async function preloadVR(){
+  const jobs = [];
+  for (const t of ['alive','dead','box','heis']) jobs.push(svgImage('card_'+t, cardSVG(t)));
+  for (const t of ['alive','dead','box']) jobs.push(svgImage('mini_'+t, svgDoc(24, 24, miniIcon(t).replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,''))));
+  jobs.push(svgImage('back', backSVG()));
+  for (let i=0;i<6;i++) for (const bot of [false,true]) for (const dead of [false,true]) jobs.push(svgImage(`av_${i}_${bot}_${dead}`, avatarSVG(i, bot, dead)));
+  await Promise.all(jobs);
+}
+function rr(g, x, y, w, h, r){
+  g.beginPath(); g.moveTo(x+r, y); g.arcTo(x+w, y, x+w, y+h, r); g.arcTo(x+w, y+h, x, y+h, r);
+  g.arcTo(x, y+h, x, y, r); g.arcTo(x, y, x+w, y, r); g.closePath();
+}
+function imgTex(key, w, h, draw){
+  if (VR.tex[key]) return VR.tex[key];
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return VR.tex[key] = t;
+}
+function imgMat(key){
+  return VR.mat[key] || (VR.mat[key] = new THREE.MeshBasicMaterial({transparent:true, side:THREE.DoubleSide,
+    map: imgTex(key, 200, 284, (g, W, H) => { const im = VR.img[key]; if (im) g.drawImage(im, 0, 0, W, H); else { rr(g,0,0,W,H,20); g.fillStyle='#ccc'; g.fill(); } })}));
+}
+const cardMat = t => imgMat('card_' + t);
+const backMat = () => imgMat('back');
+function avatarMat(i, bot, dead){
+  const key = `av_${i % 6}_${bot}_${dead}`;
+  return VR.mat[key] || (VR.mat[key] = new THREE.SpriteMaterial({map: imgTex(key, 128, 128, (g, W) => { const im = VR.img[key]; if (im) g.drawImage(im, 0, 0, W, W); })}));
+}
+function tagSprite(text, active){
+  const key = 'tag_' + text + '_' + active;
+  const mat = VR.mat[key] || (VR.mat[key] = new THREE.SpriteMaterial({map: imgTex(key, 760, 112, (g, W, H) => {
+    rr(g, 4, 4, W-8, H-8, 40); g.fillStyle = active ? 'rgba(155,79,196,.95)' : 'rgba(40,26,14,.78)'; g.fill();
+    g.font = 'bold 44px Trebuchet MS, sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text.length > 34 ? text.slice(0, 33) + '…' : text, W/2, H/2 + 2);
+  })}));
+  const sp = new THREE.Sprite(mat); sp.scale.set(0.82, 0.121, 1);
+  return sp;
+}
+
+/* ---------- Plateau (texture redessinée quand le pari change) ---------- */
+function drawBoard(g, W, H){
+  const cw = W/10, ch = H/7, gap = 6;
+  g.fillStyle = '#fffdf7'; g.fillRect(0, 0, W, H);
+  const picking = V && V.phase === 'turn' && myTurn() && !(MODE === 'local' && V.phase === 'pass');
+  BOARD.forEach((b, i) => {
+    const {r, c} = cellPos(i), x = c*cw + gap/2, y = r*ch + gap/2;
+    rr(g, x, y, cw-gap, ch-gap, 12); g.fillStyle = COL[b.t]; g.fill();
+    if (picking && !canPick(i)){ g.fillStyle = 'rgba(255,253,247,.6)'; g.fill(); }
+    const im = VR.img['mini_' + b.t]; if (im) g.drawImage(im, x + cw*0.25, y + ch*0.42, cw*0.48, ch*0.48);
+    g.fillStyle = '#fff'; g.font = `bold ${Math.round(ch*0.34)}px Trebuchet MS, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.35)'; g.strokeText(String(b.n), x + (cw-gap)/2, y + ch*0.26); g.fillText(String(b.n), x + (cw-gap)/2, y + ch*0.26);
+  });
+  g.beginPath(); BOARD.forEach((b, i) => { const {r, c} = cellPos(i); const px = (c+.5)*cw, py = (r+.5)*ch; i ? g.lineTo(px, py) : g.moveTo(px, py); });
+  g.strokeStyle = 'rgba(169,50,38,.55)'; g.lineWidth = 5; g.stroke();
+  if (U.sel !== null && U.sel !== undefined){
+    const {r, c} = cellPos(U.sel);
+    g.setLineDash([14, 9]); g.lineWidth = 9; g.strokeStyle = '#9b4fc4'; rr(g, c*cw + 2, r*ch + 2, cw - 4, ch - 4, 14); g.stroke(); g.setLineDash([]);
+  }
+}
+function cellCenter(i){ const {r, c} = cellPos(i); return [(c + .5)/10*VB_W - VB_W/2, (r + .5)/7*VB_H - VB_H/2]; }
+
+/* ---------- Scène ---------- */
+async function buildVR(){
+  await preloadVR();
+  const T = THREE;
+  const renderer = new T.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(1);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.xr.enabled = true;
+  renderer.domElement.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x2e2117);
+  const camera = new T.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 60);
+  scene.add(new T.HemisphereLight(0xfff1dc, 0x3a2a1c, 0.55));
+  const sun = new T.DirectionalLight(0xffffff, 0.35); sun.position.set(1, 4, 2); scene.add(sun);
+
+  // Le joueur est assis à l'origine, la table devant lui
+  const room = new T.Group(); room.position.set(0, 0, -VSEAT_R); scene.add(room);
+  const floor = new T.Mesh(new T.CircleGeometry(9, 48), new T.MeshLambertMaterial({color:0x6b4a2f}));
+  floor.rotation.x = -Math.PI/2; room.add(floor);
+  const rug = new T.Mesh(new T.CircleGeometry(2.6, 48), new T.MeshLambertMaterial({color:0x5a2d82}));
+  rug.rotation.x = -Math.PI/2; rug.position.y = 0.004; room.add(rug);
+  const walls = new T.Mesh(new T.CylinderGeometry(8, 8, 4, 48, 1, true), new T.MeshLambertMaterial({color:0xe9d8bd, side:T.BackSide}));
+  walls.position.y = 2; room.add(walls);
+  // des boîtes en carton empilées le long des murs
+  const cardboard = new T.MeshLambertMaterial({color:0xc8955a});
+  for (let k = 0; k < 14; k++){
+    const a = k/14*Math.PI*2 + 0.2, rad = 6.6 + Math.random()*0.8, sz = 0.45 + Math.random()*0.4;
+    for (let h = 0; h < 1 + (k % 3); h++){
+      const b = new T.Mesh(new T.BoxGeometry(sz, sz*0.8, sz), cardboard);
+      b.position.set(Math.sin(a)*rad, sz*0.4 + h*sz*0.8, Math.cos(a)*rad); b.rotation.y = Math.random(); room.add(b);
+    }
+  }
+  const lamp = new T.PointLight(0xffe0a0, 0.6, 7); lamp.position.set(0, 2.3, 0); room.add(lamp);
+  const shade = new T.Mesh(new T.ConeGeometry(0.34, 0.24, 32, 1, true), new T.MeshLambertMaterial({color:0xf0c060, side:T.DoubleSide, emissive:0x553300}));
+  shade.position.set(0, 2.35, 0); room.add(shade);
+  // Table ronde
+  const wood = new T.MeshLambertMaterial({color:0x7a4b26});
+  const top = new T.Mesh(new T.CylinderGeometry(VTABLE_R, VTABLE_R, 0.05, 64), wood); top.position.y = VTY - 0.025; room.add(top);
+  const felt = new T.Mesh(new T.CircleGeometry(VTABLE_R - 0.07, 64), new T.MeshLambertMaterial({color:0x1f6b45}));
+  felt.rotation.x = -Math.PI/2; felt.position.y = VTY + 0.001; room.add(felt);
+  const leg = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, VTY - 0.05, 20), wood); leg.position.y = (VTY - 0.05)/2; room.add(leg);
+  const foot = new T.Mesh(new T.CylinderGeometry(0.45, 0.5, 0.04, 40), wood); foot.position.y = 0.02; room.add(foot);
+  // Plateau au centre (sur un cadre en bois, comme un porte-bloc)
+  const frame = new T.Mesh(new T.BoxGeometry(VB_W + 0.06, 0.016, VB_H + 0.06), new T.MeshLambertMaterial({color:0x5c4129}));
+  frame.position.y = VTY + 0.008; room.add(frame);
+  const clip = new T.Mesh(new T.BoxGeometry(0.16, 0.02, 0.035), new T.MeshLambertMaterial({color:0xb7bcc3}));
+  clip.position.set(0, VTY + 0.022, -VB_H/2 - 0.015); room.add(clip);
+  const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1000; boardCanvas.height = 700;
+  const boardTex = new T.CanvasTexture(boardCanvas); boardTex.encoding = T.sRGBEncoding; boardTex.anisotropy = 8;
+  const board = new T.Mesh(new T.PlaneGeometry(VB_W, VB_H).rotateX(-Math.PI/2), new T.MeshBasicMaterial({map:boardTex}));
+  board.position.y = VTY + 0.017; board.userData.board = true; room.add(board);
+  const cellHL = new T.Mesh(new T.PlaneGeometry(VB_W/10, VB_H/7).rotateX(-Math.PI/2), new T.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.35}));
+  cellHL.visible = false; room.add(cellHL);
+  // Pelote de laine (le curseur)
+  const yarn = new T.Group();
+  const ball = new T.Mesh(new T.SphereGeometry(0.032, 20, 16), new T.MeshLambertMaterial({color:0xc0392b, emissive:0x330000}));
+  yarn.add(ball);
+  const strandMat = new T.MeshLambertMaterial({color:0x7a1f14});
+  for (let k = 0; k < 3; k++){ const t = new T.Mesh(new T.TorusGeometry(0.033, 0.0025, 6, 28), strandMat); t.rotation.set(k*1.1, k*0.7, 0); yarn.add(t); }
+  room.add(yarn);
+
+  const dyn = new T.Group(); room.add(dyn);
+
+  // Panneau de commandes (à gauche, devant le joueur)
+  const panelCanvas = document.createElement('canvas'); panelCanvas.width = 1024; panelCanvas.height = 640;
+  const panelTex = new T.CanvasTexture(panelCanvas); panelTex.encoding = T.sRGBEncoding;
+  const panel = new T.Mesh(new T.PlaneGeometry(0.8, 0.5), new T.MeshBasicMaterial({map:panelTex, transparent:true}));
+  panel.position.set(-0.95, 1.28, -0.85); panel.rotation.set(-0.1, 0.72, 0);
+  panel.userData.panel = true;
+  scene.add(panel);
+
+  const flat = (w, h) => new T.PlaneGeometry(w, h).rotateX(-Math.PI/2);
+  const geo = {flat: flat(0.07, 0.1), held: new T.PlaneGeometry(0.085, 0.121)};
+  const glow = {can: new T.MeshBasicMaterial({color:0xffffff, side:T.DoubleSide}), chosen: new T.MeshBasicMaterial({color:0x9b4fc4, side:T.DoubleSide}),
+                match: new T.MeshBasicMaterial({color:0xffd54a, side:T.DoubleSide})};
+  const bodyGeo = new T.CylinderGeometry(0.17, 0.22, 0.62, 24);
+  const chairGeo = new T.BoxGeometry(0.5, 0.06, 0.5), backGeo = new T.BoxGeometry(0.5, 0.6, 0.05);
+
+  // Manettes : un rayon pour viser, la gâchette pour cliquer
+  const ray = new T.Raycaster(), rot = new T.Matrix4();
+  const ctrls = [0, 1].map(i => {
+    const c = renderer.xr.getController(i);
+    const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(0, 0, -1)]), new T.LineBasicMaterial({color:0xffd54a}));
+    line.scale.z = 3; c.add(line);
+    const dot = new T.Mesh(new T.SphereGeometry(0.008, 12, 12), new T.MeshBasicMaterial({color:0xffffff}));
+    dot.visible = false; scene.add(dot);
+    c.userData = {line, dot};
+    c.addEventListener('selectstart', () => vrSelect(c));
+    scene.add(c);
+    return c;
+  });
+  function hit(c){
+    rot.identity().extractRotation(c.matrixWorld);
+    ray.ray.origin.setFromMatrixPosition(c.matrixWorld);
+    ray.ray.direction.set(0, 0, -1).applyMatrix4(rot);
+    return ray.intersectObjects(VR.targets, false)[0] || null;
+  }
+  Object.assign(VR, {ready:true, renderer, scene, camera, room, dyn, panel, panelCanvas, panelTex, board, boardCanvas, boardTex, cellHL, yarn,
+                     geo, glow, bodyGeo, chairGeo, backGeo, ctrls, hit, boardKey:''});
+}
+
+// Une carte 3D, éventuellement reliée à la carte de la page qu'elle représente
+function vrCard(mat, geo, el, flatOnTable){
+  const T = THREE, grp = new T.Group();
+  const m = new T.Mesh(geo, mat); grp.add(m);
+  const can = !!(el && el.classList.contains('can'));
+  const chosen = !!(el && el.classList.contains('chosen'));
+  const lit = el && (el.classList.contains('fresh') || el.classList.contains('match'));
+  if (can || chosen || lit){
+    const g = new T.Mesh(geo, chosen ? VR.glow.chosen : lit ? VR.glow.match : VR.glow.can);
+    g.scale.set(1.14, flatOnTable ? 1 : 1.1, flatOnTable ? 1.1 : 1);
+    if (flatOnTable) g.position.y = -0.0015; else g.position.z = -0.002;
+    grp.add(g);
+  }
+  if (can){ m.userData = {el, grp}; VR.targets.push(m); }
+  return grp;
+}
+function vrMe(){
+  if (ME >= 0) VR.lastMe = ME;
+  return Math.min(VR.lastMe, V.players.length - 1);
+}
+function vrSync(){
+  if (!VR.active || !V) return;
+  VR.dirty = false;
+  const T = THREE, dyn = VR.dyn;
+  while (dyn.children.length) dyn.remove(dyn.children[0]);
+  VR.targets = [VR.panel];
+  const n = V.players.length, me = vrMe();
+  const reveal = V.phase === 'challenge' && V.result;
+  const playing = !['challenge','over'].includes(V.phase);
+
+  // plateau
+  const bkey = `${V.bet}|${U.sel}|${V.phase}|${V.current}|${ME}`;
+  if (bkey !== VR.boardKey){ drawBoard(VR.boardCanvas.getContext('2d'), 1000, 700); VR.boardTex.needsUpdate = true; VR.boardKey = bkey; }
+  const picking = V.players.length && BOARD.some((_, i) => canPick(i));
+  if (picking) VR.targets.push(VR.board);
+  const [yx, yz] = cellCenter(V.bet >= 0 ? V.bet : 0);
+  VR.yarn.position.set(yx, VTY + 0.05, yz); VR.yarn.scale.setScalar(V.bet >= 0 ? 1 : 0.7);
+
+  V.players.forEach((p, pi) => {
+    const a = 2*Math.PI*((pi - me + n) % n)/n;
+    const g = new T.Group(); g.position.y = VTY + 0.004; g.rotation.y = a; dyn.add(g);
+    const out = p.lives <= 0;
+    // cartes posées sur la table (face visible)
+    p.table.forEach((c, k) => {
+      const m = vrCard(cardMat(c.t), VR.geo.flat, null, true);
+      m.position.set((k - (p.table.length-1)/2)*0.076, 0.002, 0.64); g.add(m);
+    });
+    // main : dos des cartes, ou faces pendant la révélation
+    const row = reveal ? V.result.rows.find(r => r.name === p.name) : null;
+    if (pi !== me || reveal){
+      const cards = row ? row.hand : Array.from({length: p.handCount}, () => null);
+      cards.forEach((c, k) => {
+        const m = vrCard(c ? cardMat(c.t) : backMat(), VR.geo.flat, null, true);
+        if (c && matchesBet(c, V.result.bet)){ const gl = new T.Mesh(VR.geo.flat, VR.glow.match); gl.scale.set(1.14, 1, 1.1); gl.position.y = -0.0015; m.add(gl); }
+        m.position.set((k - (cards.length-1)/2)*0.076, 0.002, 0.83); g.add(m);
+      });
+    }
+    // joueurs assis autour de la table
+    const seat = new T.Group(); seat.position.set(Math.sin(a)*VSEAT_R, 0, Math.cos(a)*VSEAT_R); seat.rotation.y = a; dyn.add(seat);
+    const label = `${p.name} · ${out ? 'éliminé' : p.lives + (p.lives > 1 ? ' vies' : ' vie')}${p.isBot ? ' · IA' : ''}${V.lastBettor === pi && V.bet >= 0 ? ' · a parié' : ''}`;
+    const active = pi === V.current && playing && !out;
+    if (pi !== me){
+      const col = SEAT_BG[pi % SEAT_BG.length];
+      const bodyMat = VR.mat['body'+col] || (VR.mat['body'+col] = new T.MeshLambertMaterial({color:new T.Color(col)}));
+      const chairMat = VR.mat.chair || (VR.mat.chair = new T.MeshLambertMaterial({color:0x5a3a20}));
+      const chair = new T.Mesh(VR.chairGeo, chairMat); chair.position.set(0, 0.46, 0.08); seat.add(chair);
+      const back = new T.Mesh(VR.backGeo, chairMat); back.position.set(0, 0.76, 0.32); seat.add(back);
+      if (!out){ const body = new T.Mesh(VR.bodyGeo, bodyMat); body.position.set(0, 0.8, 0.05); seat.add(body); }
+      const head = new T.Sprite(avatarMat(pi, p.isBot, out)); head.scale.set(0.36, 0.36, 1); head.position.set(0, out ? 0.7 : 1.3, 0.03); seat.add(head);
+      const tag = tagSprite(label, active); tag.position.set(0, out ? 1.0 : 1.62, 0); seat.add(tag);
+    } else {
+      const tag = tagSprite(label, active); tag.scale.set(0.5, 0.074, 1);
+      tag.position.set(0, VTY + 0.06, 0.3 - VSEAT_R + VTABLE_R - 0.08); seat.add(tag);
+    }
+  });
+
+  // Ma main, tenue devant moi (copie exacte des cartes de la page)
+  const handEls = [...document.querySelectorAll('#hand .card')];
+  const hg = new T.Group(); hg.position.set(0, VTY + 0.13, VSEAT_R - 0.36); hg.rotation.x = -0.95; dyn.add(hg);
+  handEls.forEach((el, k) => {
+    const t = ['alive','dead','box','heis'].find(x => el.classList.contains(x));
+    const m = vrCard(t ? cardMat(t) : backMat(), VR.geo.held, el, false);
+    const off = k - (handEls.length - 1)/2;
+    m.position.set(off*0.094, (el.classList.contains('chosen') ? 0.03 : 0) - Math.abs(off)*0.005, 0);
+    m.rotation.z = -off*0.04;
+    hg.add(m);
+  });
+  vrPanelDraw();
+}
+
+/* ---------- Panneau : texte d'état et boutons de la page ---------- */
+function vrPanelItems(){
+  let title = '', lines = [], btns = [];
+  const txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+  if (!$('modal').classList.contains('hidden')){
+    const box = $('modalbox');
+    title = txt(box.querySelector('h2'));
+    box.querySelectorAll(':scope > div, :scope > p').forEach(d => {
+      if (d.querySelector('.reveal-row') || d.classList.contains('row')) return;
+      const t = txt(d); if (t) lines.push(t);
+    });
+    box.querySelectorAll('.reveal-row').forEach(r => lines.push(`${txt(r.querySelector('.who'))} : ${txt(r.querySelector('.cnt'))}`));
+    box.querySelectorAll('button').forEach(b => { if (!b.disabled) btns.push({label:txt(b), el:b}); });
+  } else {
+    lines.push(txt($('status')));
+    const ht = txt($('handtitle')); if (ht) title = ht;
+    const hint = $('handzone').querySelector('.hint, .privacy p'); if (hint) lines.push(txt(hint));
+    $('handzone').querySelectorAll('button').forEach(b => { if (!b.disabled) btns.push({label:txt(b), el:b}); });
+  }
+  btns.push({label:'Quitter la VR', fn:exitVR, grey:true});
+  return {title, lines, btns};
+}
+function wrapText(g, text, maxW){
+  const out = []; let line = '';
+  text.split(' ').forEach(w => { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line){ out.push(line); line = w; } else line = t; });
+  if (line) out.push(line);
+  return out;
+}
+function vrPanelDraw(){
+  const {title, lines, btns} = vrPanelItems();
+  const c = VR.panelCanvas, g = c.getContext('2d'), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  rr(g, 0, 0, W, H, 36); g.fillStyle = 'rgba(255,250,240,.97)'; g.fill();
+  const per = btns.length > 4 ? 3 : 2, bw = (W - 80 - 20*(per-1))/per, bh = 74, rowsN = Math.ceil(btns.length/per);
+  const maxY = H - 24 - rowsN*(bh + 14) - 8;
+  let y = 62; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#3b2a1d';
+  if (title){ g.font = 'bold 44px Trebuchet MS, sans-serif'; wrapText(g, title, W - 80).slice(0, 2).forEach(l => { g.fillText(l, 40, y); y += 50; }); }
+  g.font = '30px Trebuchet MS, sans-serif';
+  lines.forEach(t => wrapText(g, t, W - 80).forEach(l => { if (y <= maxY){ g.fillText(l, 40, y); y += 37; } }));
+  VR.panelBtns = [];
+  btns.forEach((b, i) => {
+    const r = Math.floor(i/per), col = i % per;
+    const x = 40 + col*(bw + 20), by = H - 24 - (rowsN - r)*(bh + 14);
+    const cls = b.el ? b.el.className : '';
+    rr(g, x, by, bw, bh, 16);
+    g.fillStyle = b.grey ? '#a8927a' : cls.includes('red') ? '#c0392b' : cls.includes('ghost') ? '#8a7562' : cls.includes('purple') ? '#9b4fc4' : '#4c8a22';
+    g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 28px Trebuchet MS, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let lab = b.label; while (g.measureText(lab).width > bw - 20 && lab.length > 3) lab = lab.slice(0, -2) + '…';
+    g.fillText(lab, x + bw/2, by + bh/2 + 2); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    VR.panelBtns.push({x, y:by, w:bw, h:bh, b});
+  });
+  VR.panelTex.needsUpdate = true;
+}
+
+/* ---------- Interaction ---------- */
+function boardCellAt(uv){
+  if (!uv) return -1;
+  const c = Math.min(9, Math.floor(uv.x*10)), r = Math.min(6, Math.floor((1 - uv.y)*7));
+  const i = r*10 + (r % 2 === 0 ? c : 9 - c);
+  return i < BOARD.length ? i : -1;
+}
+function vrSelect(c){
+  try { Sound.unlock(); } catch(e){}
+  const h = VR.hit(c);
+  if (!h) return;
+  const o = h.object;
+  if (o.userData.panel){
+    if (!h.uv) return;
+    const px = h.uv.x * VR.panelCanvas.width, py = (1 - h.uv.y) * VR.panelCanvas.height;
+    const btn = VR.panelBtns.find(r => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h);
+    if (btn){ if (btn.b.el) btn.b.el.click(); else btn.b.fn(); }
+    return;
+  }
+  if (o.userData.board){ const i = boardCellAt(h.uv); if (i >= 0 && canPick(i)) pickCell(i); return; }
+  const el = o.userData.el;
+  if (el && el.isConnected && el.classList.contains('can')) el.click();
+}
+function vrFrame(time){
+  if (VR.dirty) vrSync();
+  let hovered = null, cell = -1;
+  VR.ctrls.forEach(c => {
+    const h = VR.hit(c);
+    c.userData.dot.visible = !!h;
+    if (h){
+      c.userData.dot.position.copy(h.point); c.userData.line.scale.z = h.distance;
+      if (h.object.userData.grp) hovered = h.object.userData.grp;
+      if (h.object.userData.board){ const i = boardCellAt(h.uv); if (i >= 0 && canPick(i)) cell = i; }
+    } else c.userData.line.scale.z = 3;
+  });
+  if (VR.hovered !== hovered){
+    if (VR.hovered) VR.hovered.scale.set(1, 1, 1);
+    if (hovered) hovered.scale.set(1.12, 1.12, 1.12);
+    VR.hovered = hovered;
+  }
+  VR.cellHL.visible = cell >= 0;
+  if (cell >= 0){ const [x, z] = cellCenter(cell); VR.cellHL.position.set(x, VTY + 0.02, z); }
+  VR.yarn.rotation.y = (time || 0) / 900;
+  VR.renderer.render(VR.scene, VR.camera);
+}
 
 /* =====================================================================
    SONS — tout est synthétisé en direct (Web Audio), aucun fichier.
@@ -1074,6 +1816,9 @@ $('modal').addEventListener('click', e => {
   if (rulesOpen) closeRules();
   else if (quitOpen) closeQuit();
 });
+$('netName').value = load('netname', '');
+$('netCat').innerHTML = lifeSVG(true, 'width="34" height="34"');
+$('joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4); });
 toMenu();
 </script>
 </body>

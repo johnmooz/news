@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#12020a">
+<title>Tours de Magie — Le Grand Mystère</title>
+<style>
+html,body{margin:0;padding:0;height:100%;background:#0a0208;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;position:fixed;left:0;top:0;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+/* =====================================================================
+   LE GRAND MYSTÈRE — Tours de magie (PC · téléphone · casque VR)
+   Tout est dessiné dans un seul canvas : la même interface sert à l'écran
+   et, en VR, sur un grand écran de théâtre (texture WebXR / three.js).
+   ===================================================================== */
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W=1200,H=720,SC=1,DPR=1;
+const VR={on:false,ok:false};
+const PI=Math.PI,TAU=PI*2;
+const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const eio=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,lin=t=>t,eout=t=>1-Math.pow(1-t,3);
+const eback=t=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2)};
+const rnd=(a,b)=>a+Math.random()*(b-a),ri=(a,b)=>Math.floor(rnd(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const FONT='Georgia,"Times New Roman",serif';
+const PORTRAIT=()=>W<H;
+
+function resize(){
+  if(VR.on){W=1280;H=800;cv.width=1280;cv.height=800;SC=1;DPR=1;return}
+  const iw=innerWidth,ih=innerHeight,a=iw/ih;
+  if(a>=1){H=720;W=720*a;if(W<1000){W=1000;H=W/a}}else{W=620;H=W/a}
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  cv.style.width=iw+'px';cv.style.height=ih+'px';
+  cv.width=Math.round(iw*DPR);cv.height=Math.round(ih*DPR);SC=iw/W;
+}
+addEventListener('resize',resize);resize();
+
+/* ============================ AUDIO ============================ */
+const AU={ctx:null,music:true,sfx:true,track:null,nextT:0,step:0};
+try{const p=JSON.parse(localStorage.getItem('magie-audio')||'{}');if(p.m===false)AU.music=false;if(p.s===false)AU.sfx=false}catch(e){}
+function saveAudio(){try{localStorage.setItem('magie-audio',JSON.stringify({m:AU.music,s:AU.sfx}))}catch(e){}}
+function audioInit(){
+  if(AU.ctx){if(AU.ctx.state==='suspended')AU.ctx.resume();return}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  const a=AU.ctx=new AC();
+  AU.master=a.createGain();AU.master.gain.value=.9;AU.master.connect(a.destination);
+  AU.mus=a.createGain();AU.mus.gain.value=AU.music?.34:0;AU.mus.connect(AU.master);
+  AU.fx=a.createGain();AU.fx.gain.value=AU.sfx?.85:0;AU.fx.connect(AU.master);
+  const len=Math.floor(a.sampleRate*2.4),ir=a.createBuffer(2,len,a.sampleRate);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3)}
+  AU.rev=a.createConvolver();AU.rev.buffer=ir;AU.rev.connect(AU.master);
+  const s1=a.createGain();s1.gain.value=.45;AU.mus.connect(s1);s1.connect(AU.rev);
+  const s2=a.createGain();s2.gain.value=.3;AU.fx.connect(s2);s2.connect(AU.rev);
+  AU.noise=a.createBuffer(1,a.sampleRate*2,a.sampleRate);
+  const nd=AU.noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  AU.nextT=a.currentTime+.1;
+  setInterval(musicTick,80);
+}
+const mf=m=>440*Math.pow(2,(m-69)/12);
+const now=()=>AU.ctx.currentTime+.01;
+function tone(f,t,dur,o={}){
+  const a=AU.ctx,type=o.type||'sine',vol=o.vol??.2,att=o.att??.01,dest=o.dest||AU.fx;
+  const os=a.createOscillator(),g=a.createGain();os.type=type;os.frequency.setValueAtTime(f,t);
+  if(o.end)os.frequency.exponentialRampToValueAtTime(o.end,t+dur);
+  if(o.vib){const l=a.createOscillator(),lg=a.createGain();l.frequency.value=5.5;lg.gain.value=f*.006;l.connect(lg);lg.connect(os.frequency);l.start(t);l.stop(t+dur+.05)}
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  if(o.lp){const fl=a.createBiquadFilter();fl.type='lowpass';fl.frequency.value=o.lp;os.connect(fl);fl.connect(g)}else os.connect(g);
+  g.connect(dest);os.start(t);os.stop(t+dur+.05);
+}
+function noise(t,dur,o={}){
+  const a=AU.ctx,s=a.createBufferSource();s.buffer=AU.noise;s.loop=true;
+  const fl=a.createBiquadFilter();fl.type=o.ft||'lowpass';fl.frequency.setValueAtTime(o.f||2000,t);
+  if(o.fEnd)fl.frequency.exponentialRampToValueAtTime(o.fEnd,t+dur);fl.Q.value=o.q??1;
+  const g=a.createGain(),vol=o.vol??.3,att=o.att??.005;
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  s.connect(fl);fl.connect(g);g.connect(o.dest||AU.fx);s.start(t,Math.random()*1.5);s.stop(t+dur+.05);
+}
+const SFX={
+  click(){tone(880,now(),.07,{type:'triangle',vol:.1})},
+  card(){noise(now(),.07,{ft:'bandpass',f:3200,q:.8,vol:.35})},
+  shuffle(){const t=now();for(let i=0;i<16;i++)noise(t+i*.032+Math.random()*.01,.05,{ft:'bandpass',f:2400+Math.random()*1600,q:1,vol:.22})},
+  sparkle(){const t=now();[0,4,7,12,16,19,24].forEach((d,i)=>tone(mf(84+d),t+i*.045,.5,{vol:.06}))},
+  chime(){const t=now();[72,76,79,84,88,91].forEach((m,i)=>{tone(mf(m),t+i*.08,1.8,{vol:.07});tone(mf(m)*2,t+i*.08,.6,{vol:.015})})},
+  mystic(){const t=now();tone(mf(57),t,2.6,{type:'triangle',vol:.08,att:.8,vib:1,end:mf(69)});tone(mf(64),t+.2,2.4,{vol:.06,att:.8,vib:1,end:mf(76)});noise(t,2.5,{ft:'bandpass',f:500,fEnd:4000,q:4,vol:.08,att:1})},
+  poof(){noise(now(),.7,{f:3500,fEnd:180,vol:.5,att:.01})},
+  whoosh(){noise(now(),.45,{ft:'bandpass',f:350,fEnd:2600,q:2,vol:.35,att:.15})},
+  pop(){tone(260,now(),.16,{vol:.25,end:950})},
+  snap(){noise(now(),.05,{ft:'bandpass',f:2300,q:3,vol:.7})},
+  snip(){const t=now();noise(t,.03,{ft:'highpass',f:4000,vol:.5});noise(t+.08,.04,{ft:'highpass',f:5000,vol:.45})},
+  clink(){const t=now();[2100,3170,4730,6100].forEach((f,i)=>tone(f,t,.8-i*.15,{vol:.07}))},
+  ding(){const t=now();tone(mf(84),t,.9,{vol:.11});tone(mf(96),t,.5,{vol:.04})},
+  wrong(){tone(220,now(),.35,{type:'square',vol:.05,end:130,lp:1200})},
+  cymbal(){noise(now(),2,{ft:'highpass',f:5500,vol:.28})},
+  dice(){const t=now();for(let i=0;i<10;i++)noise(t+i*.055+Math.random()*.03,.04,{ft:'bandpass',f:1100+Math.random()*1600,q:5,vol:.4})},
+  thud(){tone(110,now(),.25,{vol:.35,end:50});noise(now(),.12,{f:600,vol:.25})},
+  drumroll(d=2){const t=now();for(let x=0;x<d;x+=.042)noise(t+x,.06,{ft:'bandpass',f:1700,q:.7,vol:.1+.28*x/d})},
+  tada(){const t=now();
+    [[60,64,67],[72,76,79,84]].forEach((ch,k)=>ch.forEach(m=>{tone(mf(m),t+k*.17,k?1.5:.15,{type:'sawtooth',vol:.05,lp:2600});tone(mf(m)*1.004,t+k*.17,k?1.5:.15,{type:'square',vol:.025,lp:2000})}));
+    noise(t+.17,1.6,{ft:'highpass',f:6000,vol:.22});tone(80,t+.17,.4,{vol:.35,end:40})},
+  applause(d=3){const t=now();noise(t,d,{ft:'bandpass',f:1600,q:.5,vol:.18,att:.4});
+    for(let i=0;i<d*45;i++)noise(t+Math.random()*d*.9,.025,{ft:'bandpass',f:900+Math.random()*2200,q:2,vol:.05+.12*Math.random()})}
+};
+function sfx(n,...a){if(!AU.ctx||!AU.sfx)return;try{SFX[n](...a)}catch(e){}}
+
+/* --------------------------- musique --------------------------- */
+function celesta(f,t,dur,d,v=.05){tone(f,t,dur*1.6,{vol:v,dest:d,att:.003});tone(f*4,t,dur*.35,{vol:v*.22,dest:d,att:.002})}
+const TRACKS={
+  mystere:{bpm:80,
+    CH:{Am:[57,60,64],Dm:[57,62,65],E7:[56,59,62,64],F:[57,60,65],G:[59,62,67],C:[60,64,67]},
+    BA:{Am:45,Dm:38,E7:40,F:41,G:43,C:36},
+    prog:['Am','Dm','E7','Am','F','G','E7','Am','Am','Dm','G','C','F','Dm','E7','Am'],
+    step(i,t,sd){const d=AU.mus,bar=Math.floor(i/6)%16,s=i%6,c=this.prog[bar],ch=this.CH[c];
+      if(s===0){tone(mf(this.BA[c]),t,sd*5.5,{type:'triangle',vol:.2,dest:d});tone(mf(this.BA[c]+12),t,sd*5,{vol:.06,dest:d})}
+      if(s===2||s===4)ch.forEach(m=>tone(mf(m),t,sd*1.7,{type:'triangle',vol:.03,dest:d,att:.03}));
+      const pat=bar%4===3?[0,1,2,3,2,1]:[0,2,1,2,3,2],idx=pat[s]%ch.length,hi=(bar>=8&&s===3)?24:12;
+      if(!(s===5&&bar%2))celesta(mf(ch[idx]+hi),t,sd*2.5,d);
+      if(s===0&&bar%4===0)noise(t,sd*6,{ft:'bandpass',f:800,fEnd:3000,q:6,vol:.025,att:sd*3,dest:d});
+    }},
+  cabaret:{bpm:138,
+    CH:{C:[60,64,67,69],A7:[61,64,67,69],Dm:[62,65,69],D7:[62,66,69,72],G7:[59,62,65,67],F:[60,65,69]},
+    BA:{C:36,A7:33,Dm:38,D7:38,G7:31,F:41},TH:{C:4,A7:4,Dm:3,D7:4,G7:4,F:4},
+    prog:['C','A7','Dm','G7','C','A7','D7','G7','F','F','C','A7','D7','G7','C','G7'],
+    mel:[[76,0,79,0,81,79,76,0],[73,0,76,0,79,0,76,0],[74,0,77,0,81,0,77,74],[79,0,77,0,74,0,71,0],
+         [72,74,76,79,84,0,79,0],[81,0,79,0,76,0,73,0],[74,0,78,0,81,0,78,0],[79,77,74,71,67,0,0,0],
+         [77,0,81,0,84,0,81,0],[80,81,84,0,81,0,77,0],[76,0,79,0,84,0,79,76],[73,76,79,82,81,0,79,0],
+         [78,0,81,0,84,0,81,78],[77,0,74,0,71,0,67,0],[72,0,76,79,84,0,0,0],[71,74,77,79,0,0,0,0]],
+    step(i,t,sd){const d=AU.mus,bar=Math.floor(i/8)%16,s=i%8,c=this.prog[bar],ch=this.CH[c];
+      const sw=(s%2)?sd*.32:0,tt=t+sw;
+      if(s%2===0){const r=this.BA[c],nx=this.BA[this.prog[(bar+1)%16]],seq=[r,r+this.TH[c],r+7,nx+(nx>r?-1:1)];
+        tone(mf(seq[s/2]),t,sd*1.8,{type:'triangle',vol:.24,dest:d});
+        noise(t,.05,{ft:'highpass',f:7000,vol:s%4===2?.06:.03,dest:d})}
+      if(s===2||s===6)ch.forEach(m=>tone(mf(m),t,sd*.9,{type:'triangle',vol:.035,dest:d,att:.005}));
+      const m=this.mel[bar][s];if(m)tone(mf(m),tt,sd*1.7,{type:'square',vol:.028,dest:d,lp:2200,vib:1});
+    }}
+};
+function musicTick(){
+  if(!AU.ctx)return;const a=AU.ctx;
+  if(!AU.track||!AU.music){AU.nextT=a.currentTime+.1;return}
+  const tr=TRACKS[AU.track],sd=60/tr.bpm/2;
+  if(AU.nextT<a.currentTime-.2)AU.nextT=a.currentTime+.05;
+  while(AU.nextT<a.currentTime+.35){try{tr.step(AU.step,AU.nextT,sd)}catch(e){}AU.nextT+=sd;AU.step++}
+}
+function playMusic(n){if(AU.track===n)return;AU.track=n;AU.step=0;if(AU.ctx)AU.nextT=AU.ctx.currentTime+.15}
+function toggleMusic(){AU.music=!AU.music;if(AU.ctx)AU.mus.gain.setTargetAtTime(AU.music?.34:0,AU.ctx.currentTime,.05);saveAudio()}
+function toggleSfx(){AU.sfx=!AU.sfx;if(AU.ctx)AU.fx.gain.setTargetAtTime(AU.sfx?.85:0,AU.ctx.currentTime,.05);saveAudio()}
+
+/* ======================== OUTILS DE DESSIN ======================== */
+function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function setFont(size,weight){ctx.font=`${weight||'normal'} ${Math.round(size)}px ${FONT}`}
+function txt(s,x,y,size,color,align,weight,base){setFont(size,weight);ctx.fillStyle=color||'#fff';ctx.textAlign=align||'center';ctx.textBaseline=base||'middle';ctx.fillText(s,x,y)}
+function wrap(s,maxW,size,weight){setFont(size,weight);const out=[];
+  for(const para of String(s).split('\n')){const words=para.split(' ');let line='';
+    for(const w of words){const test=line?line+' '+w:w;if(ctx.measureText(test).width>maxW&&line){out.push(line);line=w}else line=test}
+    out.push(line)}return out}
+function glowTxt(s,x,y,size,color,glow){ctx.save();ctx.shadowColor=glow||color;ctx.shadowBlur=size*.5;txt(s,x,y,size,color,'center','bold');ctx.restore()}
+function star(x,y,r,col,a=1){ctx.save();ctx.globalAlpha=a;ctx.fillStyle=col;ctx.beginPath();
+  for(let i=0;i<8;i++){const rr2=i%2?r*.28:r,an=i*PI/4-PI/2;ctx.lineTo(x+Math.cos(an)*rr2,y+Math.sin(an)*rr2)}ctx.closePath();ctx.fill();ctx.restore()}
+
+/* ------------------------- particules ------------------------- */
+const FX=[];
+const SPARK_COLS=['#ffd76a','#fff6d0','#ff7ad9','#7af0ff','#b388ff'];
+function burst(x,y,n=30,cols=SPARK_COLS,sp=1){for(let i=0;i<n;i++){const a=rnd(0,TAU),v=rnd(60,320)*sp;FX.push({k:'s',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,l:0,m:rnd(.6,1.4),c:pick(cols),r:rnd(3,8)})}}
+function confetti(n=80){for(let i=0;i<n;i++)FX.push({k:'c',x:rnd(0,W),y:rnd(-80,-10),vx:rnd(-40,40),vy:rnd(80,220),l:0,m:rnd(2.5,4),c:pick(['#ff4d6d','#ffd166','#06d6a0','#4cc9f0','#b388ff','#fff']),r:rnd(5,10),a:rnd(0,TAU),va:rnd(-6,6)})}
+function poofFx(x,y,s=1){for(let i=0;i<22;i++){const a=rnd(0,TAU),v=rnd(20,120)*s;FX.push({k:'p',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-20,l:0,m:rnd(.6,1.1),r:rnd(12,30)*s})}burst(x,y,16,SPARK_COLS,.6*s)}
+function drawFX(dt){
+  for(let i=FX.length-1;i>=0;i--){const p=FX[i];p.l+=dt;if(p.l>p.m){FX.splice(i,1);continue}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;const f=p.l/p.m;
+    if(p.k==='s'){p.vy+=200*dt;p.vx*=.98;star(p.x,p.y,p.r*(1-f*.5),p.c,1-f)}
+    else if(p.k==='p'){p.vx*=.95;p.vy*=.95;ctx.globalAlpha=.55*(1-f);ctx.fillStyle='#e6e1f0';ctx.beginPath();ctx.arc(p.x,p.y,p.r*(1+f*1.5),0,TAU);ctx.fill();ctx.globalAlpha=1}
+    else{p.a+=p.va*dt;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);ctx.globalAlpha=Math.min(1,(1-f)*3);ctx.fillStyle=p.c;ctx.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);ctx.restore()}}
+}
+
+/* ------------------------- cartes ------------------------- */
+const RK=['','A','2','3','4','5','6','7','8','9','10','V','D','R'],RKN=['','As','2','3','4','5','6','7','8','9','10','Valet','Dame','Roi'];
+const SUN=['Pique','Cœur','Carreau','Trèfle'];
+const deck52=()=>{const d=[];for(let s=0;s<4;s++)for(let v=1;v<=13;v++)d.push({v,s});return d};
+const cname=c=>(c.v===1?"l'As":c.v===12?'la Dame':'le '+RKN[c.v])+' de '+SUN[c.s];
+function suit(s,x,y,r){ctx.beginPath();
+  if(s===1){ctx.moveTo(x,y+r*.9);ctx.bezierCurveTo(x-r*1.35,y-r*.05,x-r*.75,y-r*1.15,x,y-r*.42);ctx.bezierCurveTo(x+r*.75,y-r*1.15,x+r*1.35,y-r*.05,x,y+r*.9)}
+  else if(s===2){ctx.moveTo(x,y-r);ctx.lineTo(x+r*.72,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r*.72,y);ctx.closePath()}
+  else if(s===0){ctx.moveTo(x,y-r);ctx.bezierCurveTo(x+r*1.35,y-r*.05,x+r*.75,y+r*.8,x,y+r*.32);ctx.bezierCurveTo(x-r*.75,y+r*.8,x-r*1.35,y-r*.05,x,y-r);
+    ctx.moveTo(x,y+r*.15);ctx.lineTo(x+r*.32,y+r);ctx.lineTo(x-r*.32,y+r);ctx.closePath()}
+  else{const k=r*.37;ctx.moveTo(x+k,y-r*.45);ctx.arc(x,y-r*.45,k,0,TAU);ctx.moveTo(x-r*.42+k,y+r*.12);ctx.arc(x-r*.42,y+r*.12,k,0,TAU);
+    ctx.moveTo(x+r*.42+k,y+r*.12);ctx.arc(x+r*.42,y+r*.12,k,0,TAU);ctx.moveTo(x,y-r*.1);ctx.lineTo(x+r*.3,y+r);ctx.lineTo(x-r*.3,y+r);ctx.closePath()}
+  ctx.fill()}
+function drawCard(c,cx,cy,w,h,o={}){
+  const f=o.flip??1;ctx.save();ctx.translate(cx,cy);if(o.rot)ctx.rotate(o.rot);ctx.scale(Math.max(.03,Math.abs(2*f-1)),1);
+  if(o.alpha!=null)ctx.globalAlpha=o.alpha;
+  ctx.shadowColor=o.glow?'#ffd76a':'rgba(0,0,0,.5)';ctx.shadowBlur=o.glow?34*o.glow:w*.08;ctx.shadowOffsetY=o.glow?0:w*.03;
+  rr(-w/2,-h/2,w,h,w*.08);
+  if(f>=.5){
+    ctx.fillStyle='#fffdf6';ctx.fill();ctx.shadowColor='transparent';ctx.lineWidth=Math.max(1,w*.015);ctx.strokeStyle='#b8b0a0';ctx.stroke();
+    const red=c.s===1||c.s===2,col=red?'#c8102e':'#151515',fs=w*.26;ctx.fillStyle=col;
+    txt(RK[c.v],-w/2+w*.08,-h/2+fs*.62,fs*(c.v===10?.85:1),col,'left','bold');ctx.fillStyle=col;suit(c.s,-w/2+w*.08+fs*.3,-h/2+fs*1.45,fs*.32);
+    if(w>60){ctx.save();ctx.rotate(PI);txt(RK[c.v],-w/2+w*.08,-h/2+fs*.62,fs*(c.v===10?.85:1),col,'left','bold');ctx.fillStyle=col;suit(c.s,-w/2+w*.08+fs*.3,-h/2+fs*1.45,fs*.32);ctx.restore()}
+    if(c.v>=11){rr(-w*.27,-h*.3,w*.54,h*.6,w*.05);ctx.fillStyle=red?'#fde8ea':'#e9ecf6';ctx.fill();ctx.lineWidth=Math.max(1,w*.02);ctx.strokeStyle='#d4a017';ctx.stroke();
+      txt(RK[c.v],0,-h*.04,w*.36,col,'center','bold');ctx.fillStyle='#d4a017';
+      ctx.beginPath();const cy0=-h*.22,cw0=w*.18;ctx.moveTo(-cw0,cy0+w*.06);ctx.lineTo(-cw0,cy0-w*.02);ctx.lineTo(-cw0/2,cy0+w*.03);ctx.lineTo(0,cy0-w*.05);ctx.lineTo(cw0/2,cy0+w*.03);ctx.lineTo(cw0,cy0-w*.02);ctx.lineTo(cw0,cy0+w*.06);ctx.closePath();ctx.fill();
+      ctx.fillStyle=col;suit(c.s,0,h*.19,w*.09)}
+    else{ctx.fillStyle=col;suit(c.s,0,h*.04,w*(c.v===1?.3:.22))}
+    if(o.sig){ctx.strokeStyle='#1f4fd1';ctx.lineWidth=Math.max(1.5,w*.022);ctx.beginPath();ctx.moveTo(-w*.32,h*.33);
+      for(let i=0;i<=20;i++){const u=i/20;ctx.lineTo(-w*.32+u*w*.62,h*.33+Math.sin(u*17)*h*.035-u*h*.04)}ctx.stroke()}
+  }else{
+    const g=ctx.createLinearGradient(-w/2,-h/2,w/2,h/2);g.addColorStop(0,'#8e1b2f');g.addColorStop(1,'#4b0818');ctx.fillStyle=g;ctx.fill();ctx.shadowColor='transparent';
+    ctx.lineWidth=Math.max(1,w*.03);ctx.strokeStyle='#e0b64a';rr(-w/2+w*.07,-h/2+w*.07,w-w*.14,h-w*.14,w*.05);ctx.stroke();
+    ctx.save();rr(-w/2+w*.07,-h/2+w*.07,w-w*.14,h-w*.14,w*.05);ctx.clip();ctx.strokeStyle='rgba(255,215,106,.28)';ctx.lineWidth=Math.max(1,w*.012);ctx.beginPath();
+    for(let k=-h;k<h;k+=w*.14){ctx.moveTo(-w/2,k);ctx.lineTo(w/2,k+w);ctx.moveTo(w/2,k);ctx.lineTo(-w/2,k+w)}ctx.stroke();ctx.restore();
+    star(0,0,w*.16,'#ffd76a')}
+  if(o.dim){ctx.globalAlpha=o.dim;ctx.fillStyle='#000';rr(-w/2,-h/2,w,h,w*.08);ctx.fill()}
+  ctx.restore()}
+
+/* ----------------------- accessoires ----------------------- */
+function drawWand(px,py,len,ang,glow){ctx.save();ctx.translate(px,py);ctx.rotate(ang);const t=len*.055;
+  ctx.fillStyle='#111';rr(0,-t/2,len,t,t/2);ctx.fill();ctx.fillStyle='#fff';rr(len*.83,-t/2,len*.17,t,t/2);ctx.fill();rr(0,-t/2,len*.12,t,t/2);ctx.fill();
+  ctx.restore();if(glow)star(px+Math.cos(ang)*len,py+Math.sin(ang)*len,len*.12*(1+.3*Math.sin(T*20)),'#fff6b0',glow)}
+function drawHat(cx,by,s,up){ // up=true : chapeau à l'endroit (bord en bas)
+  ctx.save();const hw=s*.34,hh=s*.72;
+  if(up){const g=ctx.createLinearGradient(cx-hw,0,cx+hw,0);g.addColorStop(0,'#000');g.addColorStop(.4,'#3a3a44');g.addColorStop(1,'#050505');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx-hw,by);ctx.lineTo(cx-hw*.92,by-hh);ctx.lineTo(cx+hw*.92,by-hh);ctx.lineTo(cx+hw,by);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#b3122e';ctx.fillRect(cx-hw*.99,by-hh*.3,hw*1.98,hh*.16);
+    ctx.fillStyle='#1d1d24';ctx.beginPath();ctx.ellipse(cx,by-hh,hw*.92,s*.07,0,0,TAU);ctx.fill();
+    ctx.fillStyle='#0b0b0e';ctx.beginPath();ctx.ellipse(cx,by,s*.55,s*.11,0,0,TAU);ctx.fill();ctx.strokeStyle='#33333d';ctx.lineWidth=s*.02;ctx.stroke()}
+  ctx.restore()}
+function drawTable(cx,topY,w){const h=w*.55;
+  const g=ctx.createLinearGradient(0,topY,0,topY+h);g.addColorStop(0,'#7a0f26');g.addColorStop(1,'#3d0612');ctx.fillStyle=g;
+  ctx.beginPath();ctx.moveTo(cx-w*.5,topY);ctx.lineTo(cx+w*.5,topY);ctx.lineTo(cx+w*.58,topY+h);ctx.lineTo(cx-w*.58,topY+h);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#e0b64a';for(let x=-w*.58;x<w*.58;x+=w*.06){ctx.beginPath();ctx.arc(cx+x+w*.03,topY+h,w*.022,0,PI);ctx.fill()}
+  ctx.fillStyle='#5a2d12';ctx.beginPath();ctx.ellipse(cx,topY,w*.52,w*.08,0,0,TAU);ctx.fill();ctx.strokeStyle='#e0b64a';ctx.lineWidth=2;ctx.stroke()}
+function drawCrystal(cx,cy,r,rev,content){
+  ctx.save();
+  ctx.fillStyle='#b8860b';ctx.beginPath();ctx.moveTo(cx-r*.55,cy+r*.8);ctx.lineTo(cx+r*.55,cy+r*.8);ctx.lineTo(cx+r*.8,cy+r*1.2);ctx.lineTo(cx-r*.8,cy+r*1.2);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#e0b64a';ctx.fillRect(cx-r*.85,cy+r*1.18,r*1.7,r*.1);
+  ctx.shadowColor='#9b6dff';ctx.shadowBlur=r*(.4+.4*rev);
+  const g=ctx.createRadialGradient(cx-r*.3,cy-r*.3,r*.1,cx,cy,r);g.addColorStop(0,'#c9b6ff');g.addColorStop(.5,'#5a2fa8');g.addColorStop(1,'#1b0b3a');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fill();ctx.shadowBlur=0;
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,r*.97,0,TAU);ctx.clip();
+  for(let i=0;i<7;i++){const a=T*(.4+i*.07)+i*1.7;ctx.globalAlpha=.16;ctx.fillStyle=i%2?'#e8d8ff':'#9ff3ff';ctx.beginPath();ctx.arc(cx+Math.cos(a)*r*.45,cy+Math.sin(a*1.3)*r*.4,r*(.35+.1*Math.sin(a*2)),0,TAU);ctx.fill()}
+  ctx.globalAlpha=1;
+  if(rev>0&&content!=null){ctx.globalAlpha=Math.min(1,rev);if(typeof content==='function')content(cx,cy,r);
+    else{ctx.shadowColor='#fff';ctx.shadowBlur=r*.3;const s=String(content);txt(s,cx,cy+r*.04,r*(s.length>3?.42:s.length>2?.52:.7),'#fff','center','bold')}}
+  ctx.restore();
+  ctx.globalAlpha=.35;ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(cx-r*.38,cy-r*.45,r*.22,r*.12,-.6,0,TAU);ctx.fill();
+  ctx.restore()}
+function drawBoard(x,y,w,h,lines,size){
+  ctx.save();rr(x,y,w,h,12);ctx.fillStyle='#6b4423';ctx.fill();rr(x+10,y+10,w-20,h-20,6);const g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#24453a');g.addColorStop(1,'#16302a');ctx.fillStyle=g;ctx.fill();
+  let yy=y+24+size*.6;for(const l of lines){if(yy>y+h-14)break;const ww=wrap(l,w-50,size);for(const s of ww){txt(s,x+26,yy,size,'#f4f1e1','left');yy+=size*1.3}}
+  ctx.restore()}
+function drawCoin(x,y,r,val,face=1){ctx.save();ctx.translate(x,y);ctx.scale(Math.max(.05,face),1);
+  const out=val===2?'#c9ccd1':'#d9b13b',inn=val===2?'#e0b642':'#c4c8ce';
+  ctx.fillStyle=out;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=r*.06;ctx.stroke();
+  ctx.fillStyle=inn;ctx.beginPath();ctx.arc(0,0,r*.68,0,TAU);ctx.fill();
+  txt(val+'€',0,r*.04,r*.6,'#4a3a10','center','bold');ctx.restore()}
+function drawGoldCoin(x,y,r,tilt=1){ctx.save();ctx.translate(x,y);ctx.scale(1,tilt);const g=ctx.createRadialGradient(-r*.3,-r*.3,r*.1,0,0,r);g.addColorStop(0,'#fff2a8');g.addColorStop(.6,'#e0b020');g.addColorStop(1,'#9a7008');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();ctx.strokeStyle='#8a6206';ctx.lineWidth=r*.1;ctx.stroke();star(0,0,r*.45,'#fff2a8',.8);ctx.restore()}
+
+/* ============================ INTERFACE ============================ */
+let HITS=[],LAST=[];const ptr={x:-1,y:-1};
+function hit(x,y,w,h,fn){HITS.push({x,y,w,h,fn});return ptr.x>=x&&ptr.x<=x+w&&ptr.y>=y&&ptr.y<=y+h}
+function btn(x,y,w,h,label,fn,o={}){
+  const hv=hit(x,y,w,h,fn);ctx.save();
+  if(hv){ctx.shadowColor='#ffd76a';ctx.shadowBlur=20}
+  const g=ctx.createLinearGradient(0,y,0,y+h);
+  if(o.sel){g.addColorStop(0,'#ffe9a8');g.addColorStop(1,'#d9a520')}else if(o.alt){g.addColorStop(0,'#3b1d6b');g.addColorStop(1,'#1f0d3d')}else{g.addColorStop(0,'#8a1a36');g.addColorStop(1,'#4a0a1c')}
+  rr(x,y,w,h,Math.min(16,h/2));ctx.fillStyle=g;ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=2;ctx.strokeStyle=hv?'#fff2c0':'#c9a24a';ctx.stroke();
+  let size=o.size||Math.min(26,h*.42);setFont(size,'bold');while(ctx.measureText(label).width>w-18&&size>11){size--;setFont(size,'bold')}
+  txt(label,x+w/2,y+h/2+1,size,o.sel?'#3a1500':'#fff2d0','center','bold');ctx.restore();return hv}
+function toLogical(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}}
+function click(x,y){audioInit();for(let i=LAST.length-1;i>=0;i--){const h=LAST[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){if(!h.silent)sfx('click');h.fn();return}}}
+cv.addEventListener('pointerdown',e=>{if(VR.on)return;const p=toLogical(e);ptr.x=p.x;ptr.y=p.y;click(p.x,p.y)});
+cv.addEventListener('pointermove',e=>{if(VR.on||e.pointerType==='touch')return;const p=toLogical(e);ptr.x=p.x;ptr.y=p.y});
+cv.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){ptr.x=ptr.y=-1}});
+cv.addEventListener('pointerleave',()=>{if(!VR.on){ptr.x=ptr.y=-1}});
+addEventListener('keydown',e=>{
+  if(S.keypad){if(/^[0-9]$/.test(e.key))kpPress(e.key);else if(e.key==='Backspace')kpPress('⌫');else if(e.key==='Enter')kpPress('OK');return}
+  if(S.choices&&/^[1-9]$/.test(e.key)){const c=S.choices[+e.key-1];if(c){sfx('click');S.onChoice(c.value)}}
+  if(e.key==='Escape'&&scene==='trick')goMenu();
+});
+
+/* ------------------------- scripts des tours ------------------------- */
+let RUN=0,T=0,scene='title',menuTab='inter';const S={};const ANIMS=[];const ABORT={abort:1};
+function resetS(){for(const k in S)delete S[k];ANIMS.length=0}
+function sleep(ms){const tok=RUN;return new Promise((res,rej)=>setTimeout(()=>tok===RUN?res():rej(ABORT),ms))}
+function animate(ms,fn,ease=eio){const tok=RUN;return new Promise(res=>ANIMS.push({ms,t:0,fn,ease,res,tok}))}
+function say(s){S.say=s;S.sayT=T}
+function ask(opts){const tok=RUN;return new Promise(res=>{S.choices=opts.map(o=>typeof o==='object'?o:{label:String(o),value:o});S.onChoice=v=>{S.choices=null;S.onChoice=null;if(tok===RUN)res(v)}})}
+const next=(l='Suivant ➜')=>ask([l]);
+function askNumber(prompt,min,max){const tok=RUN;return new Promise(res=>{S.keypad={val:'',prompt,min,max,err:'',res:v=>{if(tok===RUN)res(v)}}})}
+function kpPress(k){const kp=S.keypad;if(!kp)return;
+  if(k==='⌫'){kp.val=kp.val.slice(0,-1);kp.err=''}
+  else if(k==='OK'){const v=parseInt(kp.val,10);if(isNaN(v)||v<kp.min||v>kp.max){kp.err=`Entrez un nombre entre ${kp.min} et ${kp.max}`;sfx('wrong');return}S.keypad=null;kp.res(v)}
+  else if(kp.val.length<6){kp.val+=k;kp.err=''}}
+const P=(u,v)=>{const R=S.R||{x:0,y:0,w:W,h:H};return{x:R.x+u*R.w,y:R.y+v*R.h}};
+const pburst=(u,v,n,c,s)=>{const p=P(u,v);burst(p.x,p.y,n,c,s)};
+const ppoof=(u,v,s)=>{const p=P(u,v);poofFx(p.x,p.y,s)};
+function startTrick(tr){RUN++;resetS();S.trick=tr;scene='trick';audioInit();playMusic(tr.type==='show'?'cabaret':'mystere');
+  (async()=>{try{await tr.run(tr)}catch(e){if(e!==ABORT)console.error(e)}})()}
+function goMenu(){RUN++;resetS();scene='menu';playMusic('mystere')}
+async function finish(tr){const v=await ask([{label:'🔁 Rejouer',value:'r'},{label:'🎩 Autres tours',value:'m'}]);if(v==='r')startTrick(tr);else goMenu()}
+async function bow(tr){say('Merci ! Merci ! 🎩✨ Vous avez été un public formidable !');sfx('applause',3.2);confetti(90);await sleep(1000);await finish(tr)}
+async function reaction(tr,good,bad){const v=await ask([{label:'👏 Bravo !',value:1},{label:'🤔 Ce n’est pas ça',value:0}]);
+  if(v){sfx('applause',2.5);confetti(60);say(good||'Merci, merci ! 🎩 Un magicien ne révèle jamais ses secrets...')}else{sfx('wrong');say(bad||'Hum... Une petite erreur de calcul a dû se glisser quelque part. Réessayons !')}
+  await sleep(600);await finish(tr)}
+
+/* ======================== DÉCOR & ÉCRANS ======================== */
+const STARS=Array.from({length:90},()=>({u:Math.random(),v:Math.random(),p:Math.random()*TAU,s:rnd(.6,2.2)}));
+function margin(){return Math.max(26,W*.045)+10}
+function drawBackdrop(){
+  const g=ctx.createRadialGradient(W/2,H*.42,40,W/2,H*.45,Math.max(W,H)*.8);g.addColorStop(0,'#3d1044');g.addColorStop(.55,'#1b0622');g.addColorStop(1,'#08020a');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(const s of STARS){const a=.25+.6*(.5+.5*Math.sin(T*1.5+s.p));ctx.globalAlpha=a;ctx.fillStyle='#fff3c4';ctx.fillRect(s.u*W,s.v*H,s.s,s.s)}ctx.globalAlpha=1;
+  const sp=ctx.createRadialGradient(W/2,H*.95,10,W/2,H*.95,H*.7);sp.addColorStop(0,'rgba(255,220,150,.12)');sp.addColorStop(1,'rgba(255,220,150,0)');ctx.fillStyle=sp;ctx.fillRect(0,0,W,H);
+  const cw=Math.max(26,W*.045);curtain(0,cw,1);curtain(W-cw,cw,-1);
+  ctx.fillStyle='#7a0a1c';ctx.fillRect(0,0,W,14);for(let x=0;x<W;x+=40){ctx.beginPath();ctx.arc(x+20,14,20,0,PI);ctx.fill()}
+  ctx.fillStyle='#e0b64a';ctx.fillRect(0,12,W,3)}
+function curtain(x,w,dir){const n=4,fw=w/n;
+  for(let i=0;i<n;i++){const g=ctx.createLinearGradient(x+i*fw,0,x+(i+1)*fw,0);g.addColorStop(0,'#4a0612');g.addColorStop(.5,'#a3122c');g.addColorStop(1,'#4a0612');ctx.fillStyle=g;
+    const sw=Math.sin(T*.8+i)*2;ctx.fillRect(x+i*fw+sw,0,fw+1,H)}
+  ctx.fillStyle='rgba(224,182,74,.8)';ctx.fillRect(dir>0?x+w-3:x,0,3,H)}
+function topBar(){
+  ctx.fillStyle='rgba(10,2,12,.78)';ctx.fillRect(0,0,W,60);ctx.fillStyle='#c9a24a';ctx.fillRect(0,60,W,2);
+  const P_=PORTRAIT();let x=W-10;
+  if(VR.on){x-=150;btn(x,8,150,44,'✖ Quitter VR',()=>{try{VR.r.xr.getSession().end()}catch(e){}},{alt:1})}
+  else if(VR.ok){x-=110;btn(x,8,110,44,'🥽 VR',enterVR,{alt:1})}
+  x-=62;btn(x,8,56,44,AU.sfx?'🔊':'🔈',toggleSfx);x-=62;btn(x,8,56,44,AU.music?'🎵':'🔇',toggleMusic);
+  let lx=12;if(scene==='trick'){btn(12,8,P_?96:130,44,'◀ Menu',goMenu);lx=P_?118:152}
+  const title=scene==='trick'?S.trick.name:'✨ Le Grand Mystère';let size=P_?24:28;setFont(size,'bold');
+  while(ctx.measureText(title).width>x-lx-16&&size>12){size--;setFont(size,'bold')}
+  ctx.save();ctx.shadowColor='#ffb84d';ctx.shadowBlur=10;txt(title,lx+4,31,size,'#ffd76a','left','bold');ctx.restore()}
+function drawTitle(){
+  const P_=PORTRAIT(),cx=W/2,cy=H*(P_?.4:.42),s=Math.min(W,H)*.3;
+  hit(0,0,W,H,()=>{audioInit();playMusic('mystere');sfx('chime');scene='menu';burst(W/2,H/2,60)});
+  for(let i=0;i<6;i++){const a=T*.6+i*TAU/6;star(cx+Math.cos(a)*s*1.05,cy-s*.25+Math.sin(a)*s*.45,s*.06*(1+.4*Math.sin(T*3+i)),'#ffd76a',.8)}
+  drawHat(cx,cy+s*.35,s,true);drawWand(cx+s*.35,cy+s*.2,s*.9,-PI*.25+Math.sin(T*2)*.08,.9);
+  glowTxt('Le Grand Mystère',cx,cy+s*.75,P_?58:76,'#ffd76a','#ff9a3c');
+  txt('Tours de magie · PC · Téléphone · Casque VR',cx,cy+s*.75+(P_?58:66),P_?22:26,'#f3e3ff','center');
+  txt('21 tours : des spectacles à regarder et des tours qui lisent dans vos pensées',cx,cy+s*.75+(P_?94:104),P_?17:20,'#cbb5e0','center');
+  ctx.globalAlpha=.6+.4*Math.sin(T*3);txt('✨ Touchez l’écran pour entrer dans le théâtre ✨',cx,H-(P_?90:60),P_?24:26,'#fff','center','bold');ctx.globalAlpha=1}
+function drawMenu(){
+  const P_=PORTRAIT(),m=margin();let y=78;
+  glowTxt('Choisissez un tour',W/2,y+18,P_?34:38,'#ffd76a','#ff9a3c');y+=50;
+  const tw=(W-2*m-12)/2;const ni=TRICKS.filter(t=>t.type==='inter').length,ns=TRICKS.filter(t=>t.type==='show').length;
+  btn(m,y,tw,54,`🧠 Interactifs (${ni})`,()=>menuTab='inter',{sel:menuTab==='inter'});btn(m+tw+12,y,tw,54,`🎭 Spectacles (${ns})`,()=>menuTab='show',{sel:menuTab==='show'});
+  y+=66;const d=menuTab==='inter'?'Le magicien lit dans vos pensées… par déduction ! Vous participez.':'Installez-vous confortablement et regardez le spectacle.';
+  const dl=wrap(d,W-2*m,P_?19:20);dl.forEach((l,i)=>txt(l,W/2,y+12+i*24,P_?19:20,'#e8d6ff'));y+=dl.length*24+14;
+  const list=TRICKS.filter(t=>t.type===menuTab),cols=P_?2:(W>1350?5:4),rows=Math.ceil(list.length/cols),gap=12;
+  const cw=(W-2*m-gap*(cols-1))/cols,ch=Math.min(P_?170:150,(H-14-y)/rows-gap);
+  list.forEach((t,i)=>{const c=i%cols,r=Math.floor(i/cols),x=m+c*(cw+gap),yy=y+r*(ch+gap);
+    const hv=hit(x,yy,cw,ch,()=>startTrick(t));ctx.save();if(hv){ctx.shadowColor='#ffd76a';ctx.shadowBlur=22}
+    rr(x,yy,cw,ch,14);const g=ctx.createLinearGradient(0,yy,0,yy+ch);g.addColorStop(0,hv?'#4a1d62':'#2e0f3e');g.addColorStop(1,'#16061e');ctx.fillStyle=g;ctx.fill();
+    ctx.shadowBlur=0;ctx.lineWidth=2;ctx.strokeStyle=hv?'#ffe9a8':'#8f6d2c';ctx.stroke();ctx.restore();
+    const isz=Math.min(ch*.34,46);txt(t.icon,x+cw/2,yy+ch*.25,isz,'#fff');
+    let ns2=P_?20:21;setFont(ns2,'bold');while(ctx.measureText(t.name).width>cw-14&&ns2>12){ns2--;setFont(ns2,'bold')}
+    txt(t.name,x+cw/2,yy+ch*.52,ns2,'#ffd76a','center','bold');
+    const dl2=wrap(t.desc,cw-16,P_?15:15).slice(0,2);dl2.forEach((l,k)=>txt(l,x+cw/2,yy+ch*.71+k*18,15,'#d9c8ee'))})}
+function bubble(x,y,w){
+  if(!S.say)return y;const P_=PORTRAIT(),size=P_?25:23,av=56,pad=16;
+  const lines=wrap(S.say,w-pad*2-av-10,size),lh=size*1.32,h=Math.max(av+pad*1.2,lines.length*lh+pad*2-6);
+  ctx.save();rr(x,y,w,h,16);const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'rgba(40,12,52,.92)');g.addColorStop(1,'rgba(20,5,28,.92)');ctx.fillStyle=g;ctx.fill();
+  ctx.lineWidth=2;ctx.strokeStyle='#c9a24a';ctx.stroke();ctx.restore();
+  drawHat(x+pad+av*.45,y+pad+av*.85,av*.95,true);drawWand(x+pad+av*.7,y+pad+av*.75,av*.55,-PI*.3+Math.sin(T*3)*.12,.6);
+  let left=Math.floor((T-S.sayT)*60);
+  lines.forEach((l,i)=>{if(left<=0)return;const s=l.slice(0,left);left-=l.length+1;txt(s,x+pad+av+10,y+pad+lh*.5+i*lh-2,size,'#fff8e6','left')});
+  return y+h}
+function choicesLayout(){
+  if(!S.choices)return{h:0};const P_=PORTRAIT(),n=S.choices.length,short=S.choices.every(c=>c.label.length<=3);
+  const per=short?Math.min(n,7):P_?(n<=3&&S.choices.every(c=>c.label.length<=11)?n:Math.min(n,2)):Math.min(n,4);
+  const bh=P_?74:60,rows=Math.ceil(n/per);return{h:rows*(bh+12)+14,per,bh,rows,n}}
+function drawChoices(L){
+  if(!S.choices)return;const m=margin(),gap=12,y0=H-L.h+4;
+  S.choices.forEach((c,i)=>{const r=Math.floor(i/L.per),col=i%L.per,inRow=Math.min(L.per,L.n-r*L.per);
+    const bw=Math.min((W-2*m-gap*(L.per-1))/L.per,PORTRAIT()?9e9:360),rowW=inRow*bw+(inRow-1)*gap,x0=(W-rowW)/2;
+    btn(x0+col*(bw+gap),y0+r*(L.bh+gap),bw,L.bh,c.label,()=>{if(S.onChoice)S.onChoice(c.value)})})}
+function drawKeypad(R){
+  const kp=S.keypad,P_=PORTRAIT(),kw=Math.min(R.w*.9,P_?520:420),rows=4,disp=P_?120:92;
+  const kh=Math.min((R.h-disp-10)/rows-10,P_?100:70),tot=disp+rows*(kh+10),y0=R.y+Math.max(0,(R.h-tot)/2),x0=R.x+(R.w-kw)/2;
+  ctx.save();rr(x0-14,y0-10,kw+28,tot+16,18);ctx.fillStyle='rgba(15,4,22,.85)';ctx.fill();ctx.strokeStyle='#c9a24a';ctx.lineWidth=2;ctx.stroke();ctx.restore();
+  txt(kp.prompt,x0+kw/2,y0+16,P_?20:18,'#e8d6ff');
+  rr(x0,y0+32,kw,disp-46,10);ctx.fillStyle='#0b0410';ctx.fill();ctx.strokeStyle='#8f6d2c';ctx.stroke();
+  txt(kp.val||'—',x0+kw/2,y0+32+(disp-46)/2,P_?44:34,kp.val?'#ffd76a':'#665577','center','bold');
+  if(kp.err)txt(kp.err,x0+kw/2,y0+disp-6,15,'#ff8a8a');
+  const keys=['1','2','3','4','5','6','7','8','9','⌫','0','OK'],bw=(kw-20)/3;
+  keys.forEach((k,i)=>{const c=i%3,r=Math.floor(i/3);btn(x0+c*(bw+10),y0+disp+r*(kh+10),bw,kh,k,()=>kpPress(k),{sel:k==='OK',size:Math.min(34,kh*.45)})})}
+function drawTrick(dt){
+  const m=margin();let y=70;y=bubble(m,y,W-2*m)+10;const L=choicesLayout(),bottom=H-L.h-4;
+  const R={x:m,y,w:W-2*m,h:Math.max(80,bottom-y-6)};S.R=R;
+  if(S.draw){ctx.save();try{S.draw(R,dt)}catch(e){console.error(e);S.draw=null}ctx.restore()}
+  if(S.keypad)drawKeypad(R);drawChoices(L)}
+
+/* ============================ BOUCLE ============================ */
+let lastTs=0;
+function frame(ts){
+  const dt=Math.min(.05,Math.max(0,(ts-lastTs)/1000||0));lastTs=ts;T+=dt;
+  for(let i=ANIMS.length-1;i>=0;i--){const a=ANIMS[i];if(a.tok!==RUN){ANIMS.splice(i,1);continue}a.t+=dt*1000;const p=Math.min(1,a.t/a.ms);a.fn(a.ease(p));if(p>=1){ANIMS.splice(i,1);a.res()}}
+  ctx.setTransform(SC*DPR,0,0,SC*DPR,0,0);HITS=[];
+  drawBackdrop();
+  if(scene==='title')drawTitle();else{if(scene==='menu')drawMenu();else drawTrick(dt);topBar()}
+  drawFX(dt);
+  if(VR.on&&ptr.x>=0){ctx.strokeStyle='#ffd76a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(ptr.x,ptr.y,12,0,TAU);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ptr.x,ptr.y,4,0,TAU);ctx.fill()}
+  LAST=HITS}
+function loop(ts){if(VR.on)return;frame(ts);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* ============================================================
+                    LES TOURS DE MAGIE
+   ============================================================ */
+const TRICKS=[];const TR=o=>TRICKS.push(o);
+
+/* ---------- 1. Les 21 cartes ---------- */
+TR({type:'inter',icon:'🃏',name:'Les 21 cartes',desc:'Je trouve votre carte en 3 questions',async run(tr){
+  const cards=shuffle(deck52()).slice(0,21).map((c,i)=>({c,col:i%3,row:Math.floor(i/3),inPile:false}));
+  let pile=cards.slice(),reveal=null;const rv={f:0};
+  S.draw=(R,dt)=>{const ch=Math.min(R.h/2.95,(R.w/3)*.75/.7),cw=ch*.7,step=ch*.32,top=R.y+(R.h-(ch+6*step))/2+ch/2;
+    const grid=cards.filter(k=>!k.inPile).sort((a,b)=>a.row-b.row),pl=pile.filter(k=>k.inPile);
+    for(const k of [...grid,...pl]){let tx,ty;
+      if(k.inPile){const i=pile.indexOf(k);tx=R.x+R.w/2+i*.5;ty=R.y+R.h/2-i*.5}else{tx=R.x+R.w*(k.col*2+1)/6;ty=top+k.row*step}
+      if(k.px==null){k.px=R.x+R.w/2;k.py=R.y+R.h/2}k.px+=(tx-k.px)*Math.min(1,dt*12);k.py+=(ty-k.py)*Math.min(1,dt*12);
+      drawCard(k.c,k.px,k.py,cw,ch,{dim:reveal?.65:0})}
+    if(S.cols)for(let c=0;c<3;c++){const x=R.x+R.w*(c*2+1)/6;rr(x-20,top-ch/2-36,40,28,8);ctx.fillStyle='#c9a24a';ctx.fill();txt(String(c+1),x,top-ch/2-21,20,'#2a0a00','center','bold')}
+    if(reveal){const bh=Math.min(R.h*.85,R.w*.5/.7);drawCard(reveal.c,R.x+R.w/2,R.y+R.h/2,bh*.7,bh,{flip:rv.f,glow:rv.f})}};
+  say('Choisissez mentalement UNE carte parmi ces 21 et retenez-la bien. Ne dites rien, ne touchez rien !');
+  await next('✔ J’ai choisi ma carte');
+  for(let r=0;r<3;r++){S.cols=true;
+    say(['Dans quelle colonne se trouve votre carte ?','Je redistribue… Et maintenant, dans quelle colonne est-elle ?','Une dernière fois : dans quelle colonne voyez-vous votre carte ?'][r]);
+    const col=await ask([0,1,2].map(c=>({label:`Colonne ${c+1}`,value:c})));S.cols=false;
+    const cols=[0,1,2].map(c=>cards.filter(k=>k.col===c).sort((a,b)=>a.row-b.row)),o=[0,1,2].filter(c=>c!==col);
+    pile=[...cols[o[0]],...cols[col],...cols[o[1]]];pile.forEach(k=>k.inPile=true);sfx('shuffle');await sleep(850);
+    for(let i=0;i<21;i++){const k=pile[i];k.col=i%3;k.row=Math.floor(i/3);k.inPile=false;sfx('card');await sleep(55)}await sleep(450)}
+  const chosen=pile[10];say('Je me concentre… Votre carte m’apparaît…');sfx('drumroll',2);await sleep(2100);
+  reveal=chosen;sfx('cymbal');await animate(800,p=>rv.f=p);sfx('tada');pburst(.5,.5,60);
+  say(`Votre carte est… ${cname(chosen)} ! ✨`);
+  await reaction(tr,'Merci ! 🎩 21 cartes, 3 questions… et un peu de magie mathématique.','Vous vous êtes peut-être trompé de colonne une fois. Les esprits sont formels : réessayons !')}});
+
+/* ---------- 2. Les cartes binaires ---------- */
+TR({type:'inter',icon:'🔢',name:'Le liseur de nombres',desc:'Pensez à un nombre de 1 à 63',async run(tr){
+  const COL=['#e74c3c','#e67e22','#f1c40f','#2ecc71','#3498db','#9b59b6'];
+  const cards=[0,1,2,3,4,5].map(k=>shuffle(Array.from({length:63},(_,i)=>i+1).filter(n=>n&(1<<k))));
+  let cur=-1,sum=0;const rv={r:0},cf={f:1};
+  S.draw=R=>{
+    if(cur>=0&&cur<6){const w=Math.min(R.w,820),h=Math.min(R.h*.95,w*.62),x=R.x+(R.w-w)/2,y=R.y+(R.h-h)/2;
+      ctx.save();ctx.globalAlpha=cf.f;rr(x,y,w,h,18);ctx.fillStyle='#fbf1d9';ctx.fill();ctx.lineWidth=6;ctx.strokeStyle=COL[cur];ctx.stroke();
+      rr(x,y,w,48,18);ctx.fillStyle=COL[cur];ctx.fill();txt(`Carte ${cur+1} / 6`,x+w/2,y+25,24,'#fff','center','bold');
+      const cols=8,rows=4,cw=(w-30)/cols,chh=(h-70)/rows;
+      cards[cur].forEach((n,i)=>txt(String(n),x+15+cw*(i%cols+.5),y+60+chh*(Math.floor(i/cols)+.5),Math.min(cw*.45,chh*.55),'#3a2410','center','bold'));ctx.restore()}
+    else if(cur>=6){const r=Math.min(R.w,R.h)*.33;drawCrystal(R.x+R.w/2,R.y+R.h*.42,r,rv.r,sum||'?')}};
+  say('Pensez à un nombre entre 1 et 63. Je vais vous montrer 6 cartes : dites-moi seulement si votre nombre y figure.');
+  await next('✔ J’ai mon nombre');
+  for(cur=0;cur<6;cur++){sfx('card');cf.f=0;animate(300,p=>cf.f=p);say(['Votre nombre est-il sur cette carte ?','Et sur celle-ci ?','Et sur cette carte ?','Regardez bien… Est-il ici ?','Encore une… Votre nombre y est-il ?','Dernière carte ! Votre nombre est-il présent ?'][cur]);
+    if(await ask([{label:'✔ Oui',value:1},{label:'✘ Non',value:0}]))sum+=1<<cur}
+  cur=6;if(!sum){say('Votre nombre n’apparaît nulle part… Vous avez pensé à 0, petit malin ! 😄');await finish(tr);return}
+  say('La boule de cristal se trouble… Votre nombre apparaît…');sfx('mystic');sfx('drumroll',2.2);await animate(2300,p=>rv.r=p,lin);
+  sfx('tada');pburst(.5,.42,60);say(`Vous avez pensé au nombre ${sum} ! 🔮`);await reaction(tr)}});
+
+/* ---------- 3. Les restes ---------- */
+TR({type:'inter',icon:'🧮',name:'Les trois restes',desc:'Un nombre de 1 à 100 retrouvé par 3 divisions',async run(tr){
+  const ans=[];const rv={r:0};let n=0;
+  S.draw=R=>{const P_=PORTRAIT(),r=Math.min(R.w,R.h)*(P_?.26:.3);
+    const bw=Math.min(R.w/3-16,220),bh=Math.min(110,R.h*.22),by=R.y+(P_?R.h*.06:4);
+    [3,5,7].forEach((d,i)=>{const x=R.x+R.w/2+(i-1)*(bw+16)-bw/2;rr(x,by,bw,bh,14);ctx.fillStyle='rgba(30,8,40,.85)';ctx.fill();ctx.strokeStyle='#8f6d2c';ctx.lineWidth=2;ctx.stroke();
+      txt(`÷ ${d}`,x+bw/2,by+bh*.3,bh*.26,'#ffd76a','center','bold');txt(ans[i]!=null?`reste ${ans[i]}`:'reste ?',x+bw/2,by+bh*.7,bh*.22,'#fff')});
+    drawCrystal(R.x+R.w/2,by+bh+(R.h-bh)*.45,Math.min(r,(R.h-bh)*.32),rv.r,n)};
+  say('Pensez à un nombre entre 1 et 100. Je vais vous demander ce qui « reste » quand on le divise par 3, par 5, puis par 7.');
+  await next('✔ J’ai mon nombre');
+  const qs=[[3,'Divisez votre nombre par 3. Quel est le reste ? (Exemple : 17 ÷ 3 = 5, reste 2.)'],[5,'Maintenant, divisez-le par 5. Quel est le reste ?'],[7,'Enfin, divisez-le par 7. Quel est le reste ?']];
+  for(const[d,q]of qs){say(q);ans.push(await ask(Array.from({length:d},(_,i)=>({label:String(i),value:i}))));sfx('ding')}
+  n=(70*ans[0]+21*ans[1]+15*ans[2])%105;if(n===0)n=105;
+  if(n>100){say('Hum… Ces restes ne correspondent à aucun nombre de 1 à 100. Une erreur de calcul s’est glissée !');sfx('wrong');await finish(tr);return}
+  say('Les nombres se mélangent dans la boule…');sfx('mystic');sfx('drumroll',2);await animate(2200,p=>rv.r=p,lin);sfx('tada');pburst(.5,.6,60);
+  say(`Votre nombre est… ${n} ! 🔮`);await reaction(tr)}});
+
+/* ---------- 4. Le kangourou du Danemark ---------- */
+TR({type:'inter',icon:'🦘',name:'Le kangourou du Danemark',desc:'Une suite de calculs… et je lis votre esprit',async run(tr){
+  let step=0;const rv={r:0};
+  const ICON=['🤔','✖ 9','➕','➖ 5','🔤','🗺️','🔚','🐾','🎨'];
+  S.draw=R=>{const cx=R.x+R.w/2,cy=R.y+R.h/2,U=Math.min(R.w,R.h*1.3);
+    if(rv.r<=0){if(step===4){const L='ABCDEFGHIJ',tw=Math.min(R.w/10-6,70);for(let i=0;i<10;i++){const x=cx+(i-4.5)*(tw+6);rr(x-tw/2,cy-tw*.7,tw,tw*1.4,8);ctx.fillStyle='#2e0f3e';ctx.fill();ctx.strokeStyle='#8f6d2c';ctx.stroke();txt(L[i],x,cy-tw*.25,tw*.5,'#ffd76a','center','bold');txt(String(i+1),x,cy+tw*.35,tw*.35,'#fff')}}
+      else glowTxt(ICON[step]||'✨',cx,cy,U*.25,'#ffd76a','#ff9a3c');return}
+    ctx.save();ctx.globalAlpha=Math.min(1,rv.r*1.5);
+    const fw=Math.min(R.w*.6,U*.75),fh=fw*.66,fx=cx-fw/2,fy=R.y+R.h*.08;
+    ctx.fillStyle='#c8102e';ctx.fillRect(fx,fy,fw,fh);ctx.fillStyle='#fff';ctx.fillRect(fx+fw*.3,fy,fw*.12,fh);ctx.fillRect(fx,fy+fh*.43,fw,fh*.14);
+    ctx.fillStyle='#8f6d2c';ctx.fillRect(fx-8,fy-4,6,R.h*.85);
+    txt('DANEMARK',cx,fy+fh+28,Math.min(40,U*.07),'#ffd76a','center','bold');ctx.restore();
+    if(rv.r>.5){ctx.save();ctx.globalAlpha=Math.min(1,(rv.r-.5)*2);txt('🦘',cx+fw*.35,fy+fh*.75+Math.abs(Math.sin(T*4))*-30,U*.3,'#fff');ctx.restore()}};
+  const steps=['Pensez à un chiffre entre 1 et 10.','Multipliez-le par 9.','Si le résultat a deux chiffres, additionnez-les entre eux (par exemple 27 → 2 + 7).','Retirez 5 à ce nombre.',
+    'Transformez votre nombre en lettre : 1 = A, 2 = B, 3 = C, 4 = D…','Pensez à un pays d’Europe qui commence par cette lettre.','Prenez la DERNIÈRE lettre du nom de ce pays.',
+    'Pensez à un animal dont le nom commence par cette lettre.','Enfin, pensez à la couleur de cet animal. Gardez tout ça bien en tête !'];
+  for(step=0;step<steps.length;step++){say(steps[step]);sfx('card');await next(step===steps.length-1?'🔮 Lisez dans mes pensées':'Suivant ➜')}
+  say('Je vois… un drapeau… rouge et blanc…');sfx('drumroll',2);await sleep(2000);sfx('tada');await animate(1600,p=>rv.r=p,lin);pburst(.5,.3,60);
+  say('Vous pensez au DANEMARK… et à un KANGOUROU (gris ou marron) ! 🦘 Mais… il n’y a pas de kangourou au Danemark !');
+  const v=await ask([{label:'😲 Incroyable !',value:1},{label:'🐨 J’avais un koala',value:2},{label:'🤔 Pas du tout',value:0}]);
+  if(v===1){sfx('applause',2.5);confetti(60);say('Merci ! 🎩 Les kangourous danois vous saluent.')}
+  else if(v===2){sfx('ding');say('Un koala, le cousin du kangourou ! 🐨 Mais au Danemark, il n’y en a pas non plus…')}
+  else{sfx('wrong');say('Ah ! Vous êtes un esprit rebelle… Réessayez en suivant bien chaque étape !')}
+  await sleep(600);await finish(tr)}});
+
+/* ---------- 5. La boule de cristal ---------- */
+TR({type:'inter',icon:'🔮',name:'La boule de cristal',desc:'Le symbole secret de votre calcul',async run(tr){
+  const SYM=['★','♞','♫','✿','⚓','☯','♛','☘','❄','☾','♣','♦','♠','♥','✦','✚','☂','⚘','✪','❖'],COLS=['#ffd76a','#ff7ad9','#7af0ff','#9dff7a','#ff9a5a','#c9a7ff','#ffffff'];
+  const target={s:pick(SYM),c:pick(COLS)};const grid=Array.from({length:100},(_,n)=>(n%9===0&&n>0&&n<90)?target:{s:pick(SYM),c:pick(COLS)});
+  const st={g:1,r:0};
+  S.draw=R=>{const cx=R.x+R.w/2,cy=R.y+R.h/2;
+    if(st.g>0){ctx.save();ctx.globalAlpha=st.g;const cs=Math.min(R.w/10,R.h/10),x0=cx-cs*5,y0=cy-cs*5;
+      for(let n=0;n<100;n++){const x=x0+(n%10)*cs,y=y0+Math.floor(n/10)*cs;rr(x+1,y+1,cs-2,cs-2,4);ctx.fillStyle=(Math.floor(n/10)+n)%2?'rgba(46,15,62,.9)':'rgba(30,8,40,.9)';ctx.fill();
+        txt(String(n),x+4,y+cs*.2,cs*.22,'#bba','left');txt(grid[n].s,x+cs*.55,y+cs*.58,cs*.48,grid[n].c)}ctx.restore()}
+    if(st.r>0){const r=Math.min(R.w,R.h)*.3;drawCrystal(cx,cy-r*.15,r,st.r,(x,y,rr2)=>{ctx.shadowColor=target.c;ctx.shadowBlur=rr2*.3;txt(target.s,x,y,rr2*.9,target.c)})}};
+  const steps=['Pensez à un nombre à deux chiffres, entre 10 et 99.','Additionnez ses deux chiffres. Exemple : 47 → 4 + 7 = 11.','Retirez ce total à votre nombre de départ. Exemple : 47 − 11 = 36.','Cherchez votre résultat dans le tableau et concentrez-vous très fort sur le symbole qui l’accompagne…'];
+  for(let i=0;i<steps.length;i++){say(steps[i]);await next(i===3?'🔮 Je suis concentré(e)':'Suivant ➜')}
+  say('Je fixe la boule de cristal… Votre symbole apparaît…');await animate(800,p=>st.g=1-p);sfx('mystic');sfx('drumroll',2);await animate(2200,p=>st.r=p,lin);sfx('tada');pburst(.5,.45,60);
+  say(`Votre symbole est celui-ci : ${target.s} ! 🔮`);await reaction(tr,'Merci ! 🎩 Rejouez : le tableau change à chaque fois…')}});
+
+/* ---------- 6. La date d'anniversaire ---------- */
+TR({type:'inter',icon:'🎂',name:'Votre anniversaire',desc:'Quelques calculs et je devine votre date',async run(tr){
+  const lines=[];const st={r:0,m:0,d:0};const MO=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  S.draw=R=>{if(S.keypad)return;const cx=R.x+R.w/2;
+    if(st.r<=0){if(lines.length)drawBoard(R.x,R.y,R.w,R.h,lines,PORTRAIT()?24:22);return}
+    const w=Math.min(R.w*.6,R.h*.85*.85),h=w*1.15,x=cx-w/2,y=R.y+(R.h-h)/2;ctx.save();ctx.globalAlpha=st.r;ctx.translate(cx,y+h/2);ctx.scale(.6+.4*st.r,.6+.4*st.r);ctx.translate(-cx,-(y+h/2));
+    rr(x,y,w,h,14);ctx.fillStyle='#fff';ctx.fill();ctx.save();rr(x,y,w,h*.25,14);ctx.clip();ctx.fillStyle='#c8102e';ctx.fillRect(x,y,w,h*.25);ctx.restore();
+    txt(MO[st.m-1].toUpperCase(),cx,y+h*.13,h*.09,'#fff','center','bold');txt(String(st.d),cx,y+h*.6,h*.42,'#222','center','bold');txt('🎉',x+w*.85,y+h*.9,h*.1,'#fff');ctx.restore()};
+  const steps=['Prenez une calculatrice ou un papier.','Prenez le numéro de votre mois de naissance (janvier = 1, février = 2 … décembre = 12).','Multipliez-le par 5.','Ajoutez 7.','Multipliez par 4.','Ajoutez 13.','Multipliez par 5.','Ajoutez le jour de votre naissance (de 1 à 31).'];
+  const short=['','• Mois de naissance','• × 5','• + 7','• × 4','• + 13','• × 5','• + jour de naissance'];
+  for(let i=0;i<steps.length;i++){say(steps[i]);if(short[i])lines.push(short[i]);sfx('card');await next()}
+  say('Tapez votre résultat final sur le clavier :');
+  const v=await askNumber('Votre résultat',200,9999),md=v-205;st.m=Math.floor(md/100);st.d=md%100;
+  const dim=[31,29,31,30,31,30,31,31,30,31,30,31];
+  if(st.m<1||st.m>12||st.d<1||st.d>dim[st.m-1]){sfx('wrong');say('Hum… Ce résultat ne donne pas une vraie date. Une petite erreur de calcul ? Recommençons !');await finish(tr);return}
+  say('Je consulte mon calendrier magique…');sfx('drumroll',1.8);await sleep(1900);sfx('tada');await animate(900,p=>st.r=p,eback);pburst(.5,.5,70);
+  say(`Vous êtes né(e) le ${st.d===1?'1er':st.d} ${MO[st.m-1]} ! 🎂`);await reaction(tr,'Joyeux anniversaire en avance ! 🎂🎩')}});
+
+/* ---------- 7. La carte illuminée ---------- */
+TR({type:'inter',icon:'💡',name:'La carte illuminée',desc:'6 questions pour trouver votre carte parmi 52',async run(tr){
+  const deck=deck52();let cand=deck.map((_,i)=>i),lit=null,reveal=-1;const rv={f:0};
+  S.draw=R=>{const P_=PORTRAIT(),cols=P_?8:13,rows=Math.ceil(52/cols),cw=Math.min(R.w/cols*.88,(R.h/rows*.9)*.7),ch=cw/.7;
+    const gx=(R.w-cols*cw/.88)/2,gy=(R.h-rows*ch/.9)/2;
+    deck.forEach((c,i)=>{const x=R.x+gx+(i%cols+.5)*cw/.88,y=R.y+gy+(Math.floor(i/cols)+.5)*ch/.9;const on=!lit||lit.has(i);
+      drawCard(c,x,y,cw,ch,{dim:reveal>=0?.75:on?0:.62,glow:lit&&on&&reveal<0?.35:0})});
+    if(reveal>=0){const bh=Math.min(R.h*.8,R.w*.45/.7);drawCard(deck[reveal],R.x+R.w/2,R.y+R.h/2,bh*.7,bh,{flip:rv.f,glow:rv.f})}};
+  say('Choisissez UNE carte parmi les 52 et gardez-la en tête. Ne cliquez pas dessus !');await next('✔ J’ai choisi');
+  let q=0;while(cand.length>1){q++;
+    const half=shuffle(cand).slice(0,Math.ceil(cand.length/2)),others=deck.map((_,i)=>i).filter(i=>!cand.includes(i)),decoy=shuffle(others).slice(0,Math.min(others.length,ri(8,18)));
+    lit=new Set([...half,...decoy]);sfx('sparkle');say(`Question ${q} : votre carte est-elle ILLUMINÉE ?`);
+    const yes=await ask([{label:'✔ Oui',value:1},{label:'✘ Non',value:0}]);cand=yes?half:cand.filter(i=>!half.includes(i));lit=null;await sleep(250)}
+  reveal=cand[0];say('Les lumières s’éteignent… sauf une…');sfx('drumroll',1.8);await sleep(1900);sfx('cymbal');await animate(800,p=>rv.f=p);sfx('tada');pburst(.5,.5,60);
+  say(`Votre carte est ${cname(deck[reveal])} ! 💡`);await reaction(tr)}});
+
+/* ---------- 8. Les dés empilés ---------- */
+const PIPS={1:[[.5,.5]],2:[[.25,.25],[.75,.75]],3:[[.25,.25],[.5,.5],[.75,.75]],4:[[.25,.25],[.75,.25],[.25,.75],[.75,.75]],5:[[.25,.25],[.75,.25],[.5,.5],[.25,.75],[.75,.75]],6:[[.25,.22],[.75,.22],[.25,.5],[.75,.5],[.25,.78],[.75,.78]]};
+function face(n,ox,oy,ax,ay,bx,by,fill){ctx.save();ctx.transform(ax,ay,bx,by,ox,oy);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(1,0);ctx.lineTo(1,1);ctx.lineTo(0,1);ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+  ctx.fillStyle=n===1?'#c8102e':'#1a1a1a';for(const[u,v]of PIPS[n]){ctx.beginPath();ctx.arc(u,v,.085,0,TAU);ctx.fill()}ctx.restore()}
+function drawDie(x,y,s,d){const k=s*.35;// x,y = coin haut-gauche de la face avant
+  face(d.f,x,y,s,0,0,s,'#f6f6f6');face(d.t,x+k,y-k,s,0,-k,k,'#ffffff');face(d.r,x+s,y,k,-k,0,s,'#d6d6d6');
+  ctx.strokeStyle='#777';ctx.lineWidth=1.5;ctx.beginPath();ctx.rect(x,y,s,s);ctx.moveTo(x,y);ctx.lineTo(x+k,y-k);ctx.lineTo(x+s+k,y-k);ctx.lineTo(x+s+k,y-k+s);ctx.lineTo(x+s,y+s);ctx.moveTo(x+s,y);ctx.lineTo(x+s+k,y-k);ctx.stroke()}
+function randDie(){const t=ri(1,6),adj=[1,2,3,4,5,6].filter(n=>n!==t&&n!==7-t),f=pick(adj),r=pick(adj.filter(n=>n!==f&&n!==7-f));return{t,f,r}}
+TR({type:'inter',icon:'🎲',name:'Les dés empilés',desc:'Je devine les faces cachées sans regarder',async run(tr){
+  let dice=[randDie(),randDie(),randDie()];const st={drop:0,shown:false,eyes:false,check:false};
+  S.draw=R=>{const s=Math.min(R.h*.24,R.w*.16),cx=R.x+R.w*(st.check?.3:.5),base=R.y+R.h*.92;
+    for(let i=0;i<3;i++){const d=dice[i],y=base-s*(i+1)-(1-st.drop)*(R.h*.6)*(1+i*.4);drawDie(cx-s*.6+(i===1?s*.06:i===2?-s*.05:0),y,s,d)}
+    if(st.eyes)txt('🙈',R.x+R.w*.85,R.y+R.h*.3,Math.min(90,R.h*.25),'#fff');
+    if(st.check){const[b,m2,h]=dice,x=R.x+R.w*.55,w=R.w*.43;
+      drawBoard(x,R.y,w,R.h,[`Dé du haut — dessous : ${7-h.t}`,`Dé du milieu — dessus ${m2.t} + dessous ${7-m2.t} = 7`,`Dé du bas — dessus ${b.t} + dessous ${7-b.t} = 7`,`Total : ${7-h.t} + 7 + 7 = ${21-h.t}`],PORTRAIT()?19:19)}};
+  while(true){st.check=false;st.eyes=true;st.drop=0;
+    say('Je ferme les yeux 🙈. Lancez les trois dés : ils vont s’empiler en une petite tour.');
+    await next('🎲 Lancer les dés');dice=[randDie(),randDie(),randDie()];sfx('dice');
+    const iv=setInterval(()=>{if(st.drop<1)dice.forEach((d,i)=>{if(Math.random()<.5)Object.assign(d,randDie())})},90);
+    await animate(1000,p=>st.drop=p,eout);clearInterval(iv);dice=[randDie(),randDie(),randDie()];sfx('thud');
+    say('C’est fait ? Je rouvre les yeux… Cinq faces sont cachées : sous le dé du haut, et dessus-dessous des deux autres dés. Leur total est…');
+    st.eyes=false;await sleep(2600);sfx('drumroll',1.5);await sleep(1600);sfx('tada');pburst(.5,.5,50);
+    say(`… ${21-dice[2].t} ! 🎯 Voulez-vous vérifier ?`);
+    const v=await ask([{label:'🔍 Vérifier',value:'v'},{label:'🎲 Relancer',value:'r'},{label:'🎩 Autres tours',value:'m'}]);
+    if(v==='m'){goMenu();return}
+    if(v==='v'){st.check=true;sfx('ding');say('Vérifions ensemble : les faces opposées d’un dé font toujours… Chut ! 🤫 Le compte est bon !');
+      const w=await ask([{label:'🎲 Relancer',value:'r'},{label:'🎩 Autres tours',value:'m'}]);if(w==='m'){goMenu();return}}}}});
+
+/* ---------- 9. Le carré magique ---------- */
+TR({type:'inter',icon:'🟪',name:'Le carré magique',desc:'Votre nombre dans toutes les directions',async run(tr){
+  let N=0,cells=[],shown=new Set(),hl=null,lab='';
+  S.draw=R=>{if(S.keypad)return;const s=Math.min(R.w*.8,R.h*.9)/4,x0=R.x+(R.w-4*s)/2-(PORTRAIT()?0:s*.6),y0=R.y+(R.h-4*s)/2;
+    for(let i=0;i<16;i++){const x=x0+(i%4)*s,y=y0+Math.floor(i/4)*s,on=hl&&hl.includes(i);rr(x+3,y+3,s-6,s-6,10);
+      ctx.save();if(on){ctx.shadowColor='#ffd76a';ctx.shadowBlur=24}ctx.fillStyle=on?'#6a3a10':'#2e0f3e';ctx.fill();ctx.restore();ctx.strokeStyle='#c9a24a';ctx.lineWidth=2;ctx.stroke();
+      if(shown.has(i))txt(String(cells[i]),x+s/2,y+s/2,s*.36,on?'#fff2a8':'#ffd76a','center','bold')}
+    if(lab){if(PORTRAIT())glowTxt(lab,R.x+R.w/2,y0+4*s+28,30,'#fff2a8','#ffb84d');else glowTxt(lab,x0+4*s+s*.9,R.y+R.h/2,32,'#fff2a8','#ffb84d')}};
+  say('Choisissez un nombre entre 25 et 999. Je vais construire un carré magique rien que pour vous !');
+  N=await askNumber('Votre nombre (25 à 999)',25,999);
+  cells=[N-20,1,12,7,11,8,N-21,2,5,10,3,N-18,4,N-19,6,9];
+  say(`${N}… Très bien. Je remplis le carré…`);for(const i of shuffle([...Array(16).keys()])){shown.add(i);sfx('pop');await sleep(150)}
+  const L=[['Chaque ligne',[0,1,2,3]],['',[4,5,6,7]],['',[8,9,10,11]],['',[12,13,14,15]],['Chaque colonne',[0,4,8,12]],['',[1,5,9,13]],['',[2,6,10,14]],['',[3,7,11,15]],
+    ['Les deux diagonales',[0,5,10,15]],['',[3,6,9,12]],['Les quatre coins',[0,3,12,15]],['Le carré du centre',[5,6,9,10]],['Chaque carré de 4',[0,1,4,5]],['',[2,3,6,7]],['',[8,9,12,13]],['',[10,11,14,15]]];
+  for(const[t,c]of L){if(t)say(`${t} donne… ${N} !`);hl=c;lab=`= ${N}`;sfx('ding');await sleep(t?1000:650)}
+  hl=[...Array(16).keys()];sfx('tada');pburst(.5,.5,80);say(`Lignes, colonnes, diagonales, coins, centre… tout fait ${N} ! 🟪✨`);await sleep(800);hl=null;
+  await reaction(tr,'Merci ! 🎩 Essayez avec votre année de naissance ou votre âge…')}});
+
+/* ---------- 10. Les deux pièces ---------- */
+function drawHand(x,y,s,open,mirror){ctx.save();ctx.translate(x,y);if(mirror)ctx.scale(-1,1);const sk='#f0c39c',sd='#c98f66';ctx.fillStyle=sk;ctx.strokeStyle=sd;ctx.lineWidth=s*.02;
+  ctx.fillStyle='#2a1238';ctx.fillRect(-s*.22,s*.35,s*.44,s*.5);ctx.fillStyle='#fff';ctx.fillRect(-s*.24,s*.3,s*.48,s*.1);ctx.fillStyle=sk;
+  if(open){ctx.beginPath();ctx.ellipse(0,s*.05,s*.28,s*.3,0,0,TAU);ctx.fill();ctx.stroke();
+    for(let i=0;i<4;i++){const fx=-s*.2+i*s*.135;rr(fx-s*.055,-s*.6+(i===0||i===3?s*.08:0),s*.11,s*.42,s*.055);ctx.fill();ctx.stroke()}
+    ctx.save();ctx.translate(s*.26,s*.05);ctx.rotate(-.6);rr(-s*.05,-s*.3,s*.1,s*.32,s*.05);ctx.fill();ctx.stroke();ctx.restore()}
+  else{rr(-s*.28,-s*.25,s*.56,s*.55,s*.16);ctx.fill();ctx.stroke();for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(-s*.28+i*s*.14,-s*.25);ctx.lineTo(-s*.28+i*s*.14,-s*.08);ctx.stroke()}
+    ctx.save();ctx.translate(s*.2,0);ctx.rotate(.3);rr(-s*.06,-s*.18,s*.12,s*.3,s*.06);ctx.fill();ctx.stroke();ctx.restore()}
+  ctx.restore()}
+TR({type:'inter',icon:'🪙',name:'Les deux pièces',desc:'Je devine dans quelle main est chaque pièce',async run(tr){
+  let open=false,right=1;
+  S.draw=R=>{const s=Math.min(R.h*.7,R.w*.3),y=R.y+R.h*.55;[[-1,'Main gauche'],[1,'Main droite']].forEach(([d,l])=>{const x=R.x+R.w/2+d*R.w*.22;
+    drawHand(x,y,s,open,d<0);if(open)drawCoin(x,y,s*.15,d>0?right:3-right);txt(l,x,y+s*.55+18,22,'#ffd76a','center','bold')})};
+  const steps=['Prenez une pièce de 1 € et une pièce de 2 €. Cachez-en une dans chaque main, sans me dire laquelle.','Multipliez la valeur de la pièce de votre main DROITE par 3.','Multipliez la valeur de la pièce de votre main GAUCHE par 2.','Additionnez ces deux résultats, mais ne me dites pas le total !'];
+  for(const s of steps){say(s);await next()}
+  say('Dites-moi seulement : votre total est-il pair ou impair ?');const odd=await ask([{label:'Pair',value:0},{label:'Impair',value:1}]);
+  right=odd?1:2;say('Je vois à travers vos doigts…');sfx('drumroll',1.6);await sleep(1700);open=true;sfx('clink');sfx('tada');pburst(.5,.55,50);
+  say(`La pièce de ${right} € est dans votre main DROITE, et celle de ${3-right} € dans votre main GAUCHE ! 🪙`);await reaction(tr)}});
+
+/* ---------- 11. La carte de la princesse ---------- */
+TR({type:'inter',icon:'👑',name:'La carte disparue',desc:'Votre carte s’évapore du jeu',async run(tr){
+  const courts=[];for(let s=0;s<4;s++)for(let v=11;v<=13;v++)courts.push({v,s});
+  const first=shuffle(courts).slice(0,6),second=shuffle(courts.filter(c=>!first.includes(c))).slice(0,5);
+  let show=first;const st={f:1,a:1};
+  S.draw=R=>{const P_=PORTRAIT(),n=show.length,cols=P_?3:n,rows=Math.ceil(n/cols),cw=Math.min(R.w/cols*.82,(R.h/rows*.85)*.7),ch=cw/.7;
+    show.forEach((c,i)=>{const r=Math.floor(i/cols),inRow=Math.min(cols,n-r*cols),c2=i%cols,x=R.x+R.w/2+(c2-(inRow-1)/2)*cw*1.18,y=R.y+R.h/2+(r-(rows-1)/2)*ch*1.1;
+      drawCard(c,x,y,cw,ch,{flip:st.f,alpha:st.a})})};
+  say('Regardez ces 6 cartes. Choisissez-en UNE mentalement et mémorisez-la bien. Ne la touchez pas !');await next('✔ Je l’ai mémorisée');
+  say('Je vais la faire disparaître… par la seule force de votre pensée. Concentrez-vous sur elle…');await animate(600,p=>st.f=1-p);sfx('shuffle');await sleep(900);
+  sfx('poof');ppoof(.5,.5,1.4);await animate(400,p=>st.a=1-p);show=second;await sleep(500);sfx('sparkle');await animate(400,p=>st.a=p);await sleep(300);sfx('card');await animate(700,p=>st.f=p);
+  say('Regardez bien… Il ne reste que 5 cartes… et la vôtre a disparu ! 👑');
+  const v=await ask([{label:'😲 Incroyable !',value:1},{label:'🤔 Comment ?!',value:0}]);
+  sfx(v?'applause':'chime',2.5);if(v)confetti(60);say('Un magicien ne révèle jamais ses secrets… 🤫');await sleep(600);await finish(tr)}});
+
+/* ---------- 12. La prédiction 1089 ---------- */
+TR({type:'inter',icon:'✉️',name:'L’enveloppe scellée',desc:'Ma prédiction était écrite d’avance',async run(tr){
+  const st={open:0,up:0};
+  S.draw=R=>{const h=Math.min(R.w*.6*.62,(R.h-14)/1.85),w=h/.62,cx=R.x+R.w/2,y=R.y+R.h-h-10,x=cx-w/2;
+    const flap=()=>{ctx.fillStyle='#e2cd9e';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(cx,y+h*.55*(1-2*st.open));ctx.closePath();ctx.fill();ctx.strokeStyle='#b99c5e';ctx.lineWidth=2;ctx.stroke();
+      if(st.open<.3){ctx.fillStyle='#a3122c';ctx.beginPath();ctx.arc(cx,y+h*.5,w*.06,0,TAU);ctx.fill();star(cx,y+h*.5,w*.035,'#e0b64a')}};
+    ctx.fillStyle='#ead7ad';ctx.fillRect(x,y,w,h);if(st.open>=.5)flap();
+    const ly=y+h*.08-st.up*h*.9;ctx.fillStyle='#fffdf4';ctx.fillRect(x+w*.06,ly,w*.88,h*.85);
+    if(st.up>0){txt('Ma prédiction :',cx,ly+h*.16,h*.09,'#555','center','italic');txt('1089',cx,ly+h*.47,h*.32,'#1f4fd1','center','bold');txt('— Le Grand Mystère',cx,ly+h*.73,h*.07,'#555','center','italic')}
+    ctx.fillStyle='#f1e3c2';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(cx,y+h*.55);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.fill();ctx.strokeStyle='#b99c5e';ctx.stroke();
+    if(st.open<.5)flap()};
+  const steps=['Avant que vous n’arriviez, j’ai glissé une prédiction dans cette enveloppe scellée. 📜 Prenez un papier et un crayon.','Écrivez un nombre à 3 chiffres dont le premier et le dernier chiffre sont différents (par exemple 732).',
+    'Écrivez-le à l’envers (732 → 237), puis soustrayez le plus petit du plus grand (732 − 237 = 495).','Écrivez ce résultat à l’envers (495 → 594). Attention : si vous obtenez 99, écrivez-le 099.','Additionnez ces deux derniers nombres. Entourez votre résultat !'];
+  for(let i=0;i<steps.length;i++){say(steps[i]);await next(i===steps.length-1?'✉️ Ouvrir l’enveloppe':'Suivant ➜')}
+  say('Je brise le sceau…');sfx('drumroll',1.5);await sleep(1500);sfx('snap');await animate(700,p=>st.open=p);sfx('whoosh');await animate(900,p=>st.up=p,eout);sfx('tada');pburst(.5,.3,70);
+  say('Votre résultat est… 1089 ! Exactement ce que j’avais prédit. ✉️✨');await reaction(tr,'Merci ! 🎩 Essayez avec un autre nombre… la prédiction ne change jamais !','Vérifiez vos calculs : si la soustraction donne 99, il faut écrire 099 puis 990.')}});
+
+/* ============================ SPECTACLES ============================ */
+/* ---------- S1. Le lapin du chapeau ---------- */
+function drawRabbit(x,y,s,st){ctx.save();const hx=x,hy=y-s*.42,hr=s*.36;
+  [-1,1].forEach(d=>{ctx.save();ctx.translate(hx+d*s*.16,hy-hr*.75);ctx.rotate(d*(.18+Math.sin(T*7+d)*.06*(st.wig||0)));ctx.fillStyle='#fafafa';ctx.beginPath();ctx.ellipse(0,-s*.36,s*.1,s*.38,0,0,TAU);ctx.fill();
+    ctx.fillStyle='#f7b6c8';ctx.beginPath();ctx.ellipse(0,-s*.34,s*.05,s*.28,0,0,TAU);ctx.fill();ctx.restore()});
+  ctx.fillStyle='#fafafa';ctx.beginPath();ctx.arc(hx,hy,hr,0,TAU);ctx.fill();ctx.strokeStyle='#ddd';ctx.lineWidth=2;ctx.stroke();
+  const bl=Math.sin(T*1.3)>.97?.15:1;[-1,1].forEach(d=>{ctx.fillStyle='#222';ctx.beginPath();ctx.ellipse(hx+d*hr*.38,hy-hr*.1,hr*.11,hr*.14*bl,0,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(hx+d*hr*.38+hr*.04,hy-hr*.15,hr*.04,0,TAU);ctx.fill()});
+  ctx.fillStyle='#f48fb1';ctx.beginPath();ctx.ellipse(hx,hy+hr*.18,hr*.12,hr*.08,0,0,TAU);ctx.fill();
+  ctx.strokeStyle='#999';ctx.lineWidth=1.5;[-1,1].forEach(d=>{for(let k=-1;k<=1;k++){ctx.beginPath();ctx.moveTo(hx+d*hr*.18,hy+hr*.22);ctx.lineTo(hx+d*hr*.8,hy+hr*(.15+k*.12));ctx.stroke()}});
+  ctx.fillStyle='#ffb3c6';ctx.globalAlpha=.6;[-1,1].forEach(d=>{ctx.beginPath();ctx.arc(hx+d*hr*.6,hy+hr*.25,hr*.12,0,TAU);ctx.fill()});ctx.globalAlpha=1;
+  if(st.paws){ctx.fillStyle='#fafafa';[-1,1].forEach(d=>{ctx.beginPath();ctx.ellipse(x+d*s*.28,y+s*.02,s*.1,s*.07,0,0,TAU);ctx.fill();ctx.strokeStyle='#ddd';ctx.stroke()})}
+  if(st.carrot){ctx.save();ctx.translate(x+s*.3,y-s*.08);ctx.rotate(-.7);ctx.fillStyle='#ff8c1a';ctx.beginPath();ctx.moveTo(-s*.06,0);ctx.lineTo(s*.06,0);ctx.lineTo(0,s*.35);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#3fae49';ctx.beginPath();ctx.ellipse(0,-s*.06,s*.03,s*.08,0,0,TAU);ctx.fill();ctx.restore()}
+  ctx.restore()}
+TR({type:'show',icon:'🐰',name:'Le lapin du chapeau',desc:'Le grand classique du haut-de-forme',async run(tr){
+  const st={rot:0,shake:0,rab:0,wandOn:0,wand:-.5,glow:0,wig:0,paws:0,carrot:0};
+  S.draw=R=>{const U=Math.min(R.w,R.h*1.3),cx=R.x+R.w/2,by=R.y+R.h*.42,hw=U*.16,hh=U*.3,br=U*.24;
+    drawTable(cx,by+hh,U*.55);ctx.save();ctx.translate(cx,by+hh);ctx.rotate(st.rot+Math.sin(T*50)*st.shake*.07);ctx.translate(-cx,-(by+hh));
+    const g=ctx.createLinearGradient(cx-hw,0,cx+hw,0);g.addColorStop(0,'#000');g.addColorStop(.4,'#3a3a44');g.addColorStop(1,'#050505');ctx.fillStyle=g;
+    ctx.beginPath();ctx.moveTo(cx-hw,by);ctx.lineTo(cx-hw*.9,by+hh);ctx.lineTo(cx+hw*.9,by+hh);ctx.lineTo(cx+hw,by);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#b3122e';ctx.fillRect(cx-hw*.98,by+hh*.1,hw*1.96,hh*.14);
+    ctx.fillStyle='#16161c';ctx.beginPath();ctx.ellipse(cx,by,br,U*.055,0,0,TAU);ctx.fill();ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(cx,by,hw*.96,U*.035,0,0,TAU);ctx.fill();
+    if(st.rab>0){ctx.save();ctx.beginPath();ctx.rect(R.x-100,R.y-300,R.w+200,by-R.y+300);ctx.clip();drawRabbit(cx,by+(1-st.rab)*U*.5+U*.01,U*.3,st);ctx.restore()}
+    ctx.beginPath();ctx.ellipse(cx,by,br,U*.055,0,0,PI);ctx.lineWidth=U*.014;ctx.strokeStyle='#2c2c36';ctx.stroke();ctx.restore();
+    if(st.wandOn){const px=cx+U*.42,py=by-U*.2;drawWand(px,py,U*.32,Math.atan2(by-py,cx+hw*.5-px)+st.wand,st.glow)}};
+  say('Mesdames et messieurs… voici un chapeau haut-de-forme tout à fait ordinaire. 🎩');await sleep(2600);
+  say('Je vous le montre : il est complètement vide !');sfx('whoosh');await animate(700,p=>st.rot=-p*.7);await sleep(700);await animate(700,p=>st.rot=-(1-p)*.7);
+  say('Un petit coup de baguette magique…');st.wandOn=1;
+  for(let i=0;i<3;i++){await animate(220,p=>st.wand=-.5+p*.5);st.glow=1;sfx('sparkle');pburst(.5,.42,18);await animate(220,p=>st.wand=-p*.5);st.glow=0}
+  say('Abracadabra !');sfx('drumroll',1.7);await animate(1700,p=>st.shake=p,lin);st.shake=0;
+  sfx('poof');ppoof(.5,.4,1.3);await animate(900,p=>st.rab=p,eback);st.paws=1;sfx('tada');pburst(.5,.25,60);st.wig=1;
+  say('Ta-daaa ! 🐰 Un lapin ! Dites bonjour, Pompon !');await sleep(2800);
+  say('Et Pompon a même apporté son goûter…');sfx('pop');pburst(.56,.36,15);st.carrot=1;await sleep(2200);await bow(tr)}});
+
+/* ---------- S2. Les gobelets ---------- */
+function drawCup(cx,by,w){const h=w*1.05,tw=w*.68;const g=ctx.createLinearGradient(cx-w/2,0,cx+w/2,0);g.addColorStop(0,'#6b2d0c');g.addColorStop(.35,'#e08a4a');g.addColorStop(.6,'#b8642a');g.addColorStop(1,'#4a1d06');
+  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx-w/2,by);ctx.lineTo(cx-tw/2,by-h);ctx.lineTo(cx+tw/2,by-h);ctx.lineTo(cx+w/2,by);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='rgba(60,20,0,.6)';ctx.lineWidth=3;[.25,.55].forEach(k=>{const yy=by-h*k,ww=lerp(w,tw,k);ctx.beginPath();ctx.moveTo(cx-ww/2,yy);ctx.lineTo(cx+ww/2,yy);ctx.stroke()});
+  ctx.fillStyle='#8a3c12';ctx.beginPath();ctx.ellipse(cx,by-h,tw/2,w*.06,0,0,TAU);ctx.fill();ctx.fillStyle='#d27a3c';ctx.beginPath();ctx.ellipse(cx,by,w/2,w*.07,0,0,PI);ctx.fill()}
+TR({type:'show',icon:'🥤',name:'Les gobelets',desc:'Suivez la balle… si vous pouvez !',async run(tr){
+  const cups=[0,1,2].map(i=>({x:[.22,.5,.78][i],lift:1,ly:0}));const st={ball:1,lemons:0,wandOn:0,ang:0};
+  S.draw=R=>{const U=Math.min(R.w,R.h*1.6),ty=R.y+R.h*.78,cw=U*.2;
+    ctx.fillStyle='#1f5a3a';rr(R.x+R.w*.05,ty-U*.02,R.w*.9,U*.1,12);ctx.fill();ctx.strokeStyle='#e0b64a';ctx.lineWidth=2;ctx.stroke();
+    if(st.ball!=null&&st.ball>=0){const c=cups[st.ball],x=R.x+R.w*c.x;const g=ctx.createRadialGradient(x-cw*.06,ty-cw*.18,2,x,ty-cw*.12,cw*.14);g.addColorStop(0,'#ff8a8a');g.addColorStop(1,'#b0001e');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,ty-cw*.12,cw*.13,0,TAU);ctx.fill()}
+    if(st.lemons)cups.forEach(c=>{const x=R.x+R.w*c.x;ctx.fillStyle='#ffe135';ctx.beginPath();ctx.ellipse(x,ty-cw*.2,cw*.3,cw*.2,0,0,TAU);ctx.fill();ctx.strokeStyle='#c9a800';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#4caf50';ctx.beginPath();ctx.ellipse(x+cw*.28,ty-cw*.3,cw*.06,cw*.03,-.5,0,TAU);ctx.fill()});
+    cups.slice().sort((a,b)=>a.ly-b.ly).forEach(c=>drawCup(R.x+R.w*c.x,ty-c.lift*U*.28+c.ly*U,cw));
+    if(st.wandOn)drawWand(R.x+R.w*.5+U*.35,R.y+R.h*.15,U*.3,PI*.8+st.ang,1)};
+  const ordered=()=>cups.slice().sort((a,b)=>a.x-b.x);
+  say('Trois gobelets, une petite balle rouge… Le plus vieux tour du monde ! Suivez bien la balle des yeux. 👀');await sleep(2800);
+  await animate(500,p=>cups.forEach(c=>c.lift=1-p));sfx('thud');await sleep(500);
+  say('Je mélange… doucement… puis de plus en plus vite !');
+  for(let i=0;i<8;i++){const[a,b]=shuffle(cups).slice(0,2),xa=a.x,xb=b.x;sfx('whoosh');await animate(520-i*35,p=>{a.x=lerp(xa,xb,p);a.ly=-Math.sin(PI*p)*.05;b.x=lerp(xb,xa,p);b.ly=Math.sin(PI*p)*.025});a.ly=b.ly=0}
+  say('Alors… où est la balle ? Voyons sous chaque gobelet…');await sleep(1600);st.ball=null;
+  for(const c of ordered()){await animate(450,p=>c.lift=p*.8);sfx('pop');await sleep(600);await animate(350,p=>c.lift=.8*(1-p))}
+  say('Vide ! Vide ! Et encore vide ! La balle s’est envolée… 😮');await sleep(2200);
+  say('Pas de panique, un coup de baguette magique…');st.wandOn=1;sfx('sparkle');await animate(500,p=>st.ang=Math.sin(p*PI*2)*.4,lin);sfx('drumroll',1.3);await sleep(1300);st.wandOn=0;st.lemons=1;
+  sfx('tada');await animate(600,p=>cups.forEach(c=>c.lift=p*1.1),eback);pburst(.5,.7,70);
+  say('Trois citrons ! 🍋🍋🍋 Et la balle ? Elle était dans ma poche depuis le début !');await sleep(3000);await bow(tr)}});
+
+/* ---------- S3. La pièce volante ---------- */
+TR({type:'show',icon:'🪙',name:'La pièce volante',desc:'Elle disparaît… et réapparaît dans le verre',async run(tr){
+  const st={coin:1,cloth:0,glass:0,fall:-1,wand:0};
+  S.draw=R=>{const U=Math.min(R.w,R.h*1.4),cx=R.x+R.w*.38,ty=R.y+R.h*.8,gx=R.x+R.w*.75;
+    drawTable(R.x+R.w/2,ty,U*.62);
+    if(st.coin)drawGoldCoin(cx,ty-U*.01,U*.06,.35);
+    const gw=U*.14,gh=U*.24;for(let i=0;i<st.glass;i++)drawGoldCoin(gx,ty-U*.02-i*U*.012,U*.05,.35);
+    if(st.fall>=0)drawGoldCoin(gx,lerp(R.y-U*.1,ty-U*.02-st.glass*U*.012,st.fall),U*.05,Math.abs(Math.cos(T*15)));
+    ctx.save();ctx.fillStyle='rgba(200,230,255,.16)';ctx.strokeStyle='rgba(220,240,255,.75)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(gx-gw/2,ty-gh);ctx.lineTo(gx-gw*.4,ty);ctx.lineTo(gx+gw*.4,ty);ctx.lineTo(gx+gw/2,ty-gh);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.ellipse(gx,ty-gh,gw/2,gw*.1,0,0,TAU);ctx.stroke();ctx.globalAlpha=.4;ctx.fillStyle='#fff';ctx.fillRect(gx-gw*.35,ty-gh*.9,gw*.06,gh*.7);ctx.restore();
+    if(st.cloth>0){const cw=U*.3,bottom=lerp(R.y-U*.2,ty+U*.01,st.cloth),top=bottom-cw*.9;ctx.save();
+      const g=ctx.createLinearGradient(cx-cw/2,0,cx+cw/2,0);g.addColorStop(0,'#7a0a1c');g.addColorStop(.5,'#e0244a');g.addColorStop(1,'#7a0a1c');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx-cw*.2,top);ctx.quadraticCurveTo(cx,top-cw*.08,cx+cw*.2,top);
+      ctx.lineTo(cx+cw/2,bottom);for(let i=0;i<=8;i++){const x=cx+cw/2-i*cw/8;ctx.lineTo(x,bottom+Math.sin(i*1.5+T*4)*U*.008)}ctx.closePath();ctx.fill();ctx.strokeStyle='#e0b64a';ctx.lineWidth=2;ctx.stroke();ctx.restore()}
+    if(st.wand)drawWand(cx+U*.3,R.y+R.h*.3,U*.3,PI*.75+Math.sin(T*12)*.15,1)};
+  say('Voici une pièce d’or. 🪙 Une vraie, une pièce de pirate !');await sleep(2400);
+  say('Je la recouvre de mon foulard magique…');sfx('whoosh');await animate(900,p=>st.cloth=p,eout);await sleep(400);
+  say('Je prononce la formule secrète… Hocus Pocus !');st.wand=1;sfx('sparkle');pburst(.38,.65,25);await sleep(1200);st.wand=0;st.coin=0;
+  sfx('whoosh');await animate(700,p=>st.cloth=1-p,eio);say('La pièce a disparu ! 😮');sfx('chime');await sleep(2000);
+  say('Mais où est-elle passée ? Écoutez bien…');await sleep(1400);
+  for(let i=0;i<3;i++){st.fall=0;await animate(700,p=>st.fall=p,t=>t*t);st.fall=-1;st.glass++;sfx('clink');pburst(.75,.62,18);
+    if(i===0){say('Dans le verre ! 🥂');await sleep(1500);say('Et j’en attrape d’autres dans les airs… Une !')}else if(i===1)say('Deux !');await sleep(900)}
+  say('Trois pièces d’or ! Je suis riche ! 🤑');sfx('tada');pburst(.75,.55,60);await sleep(2200);await bow(tr)}});
+
+/* ---------- S4. La carte ambitieuse ---------- */
+TR({type:'show',icon:'♥️',name:'La carte ambitieuse',desc:'Elle remonte toujours sur le dessus',async run(tr){
+  const ace={v:1,s:1};const st={held:1,hx:0,hy:-1,hf:1,ins:null,top:0,topF:0,spin:0};
+  S.draw=R=>{const U=Math.min(R.w,R.h*1.3),ch=Math.min(R.h*.42,U*.45),cw=ch*.7,cx=R.x+R.w/2,cy=R.y+R.h*.62;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(st.spin);ctx.translate(-cx,-cy);const layer=i=>drawCard(ace,cx+i*.8,cy-i*1.6,cw,ch,{flip:0});
+    if(st.ins==='b')drawCard(ace,cx+st.hx*U,cy,cw,ch,{flip:0});for(let i=0;i<8;i++)layer(i);
+    if(st.ins==='m')drawCard(ace,cx+st.hx*U,cy-12,cw,ch,{flip:0});for(let i=8;i<16;i++)layer(i);
+    if(st.top)drawCard(ace,cx+12.8,cy-25.6-st.top*ch*.1,cw,ch,{flip:st.topF,sig:1,glow:st.topF>.5?.6:0});ctx.restore();
+    if(st.held)drawCard(ace,cx+st.hx*U,cy+st.hy*ch*.75,cw,ch,{flip:st.hf,sig:1})};
+  const putIn=async(where)=>{await animate(400,p=>st.hf=1-p);await animate(600,p=>{st.hx=-.45*p;st.hy=-1+p})
+    ;st.held=0;st.ins=where;sfx('card');await animate(700,p=>st.hx=-.45*(1-p));st.ins=null;st.hx=0};
+  const rise=async()=>{sfx('snap');pburst(.5,.55,25);await sleep(500);st.top=1;st.topF=0;await animate(600,p=>st.topF=p);sfx('chime')};
+  const back=async()=>{st.top=0;st.held=1;st.hf=1;st.hx=0;await animate(500,p=>st.hy=-p,eout)};
+  st.hy=-1;say('Voici l’As de Cœur. Je l’ai signé, pour qu’il n’y ait aucun doute ! ✍️');await sleep(2800);
+  say('Je le glisse au milieu du paquet…');await putIn('m');await sleep(500);say('Un claquement de doigts…');await rise();say('Il est remonté sur le dessus ! 😲');await sleep(2200);
+  await back();say('Encore ? Cette fois, je le mets tout en dessous du paquet…');await putIn('b');await sleep(500);await rise();say('Toujours lui ! Il est vraiment ambitieux !');await sleep(2200);
+  await back();say('Dernière fois. Au milieu, bien enfoncé… et je fais tourner le paquet !');await putIn('m');sfx('whoosh');await animate(1000,p=>st.spin=p*TAU);st.spin=0;await rise();sfx('tada');pburst(.5,.45,70);
+  say('L’As de Cœur signé remonte TOUJOURS sur le dessus ! ♥️');await sleep(2200);await bow(tr)}});
+
+/* ---------- S5. La lévitation ---------- */
+TR({type:'show',icon:'🌕',name:'La boule flottante',desc:'Une boule d’argent qui défie la gravité',async run(tr){
+  const st={mode:'rest',px:null,py:0,ring:-1,trail:0};
+  S.draw=(R,dt)=>{const U=Math.min(R.w,R.h*1.4),cx=R.x+R.w/2,rest=R.y+R.h*.72,r=U*.08;let tx=cx,ty=rest;
+    if(st.mode==='float'){tx=cx+Math.sin(T*1.1)*R.w*.28;ty=R.y+R.h*.4+Math.sin(T*2.2)*R.h*.14}else if(st.mode==='center'){tx=cx;ty=R.y+R.h*.42}else if(st.mode==='spin'){tx=cx+Math.cos(T*4)*R.w*.2;ty=R.y+R.h*.4+Math.sin(T*4)*R.h*.15}
+    if(st.px==null){st.px=tx;st.py=ty}st.px+=(tx-st.px)*Math.min(1,dt*3);st.py+=(ty-st.py)*Math.min(1,dt*3);
+    ctx.fillStyle='#e0b64a';ctx.beginPath();ctx.ellipse(cx,rest+r,r*2,r*.35,0,0,TAU);ctx.fill();ctx.fillStyle='#4a0a1c';ctx.beginPath();ctx.ellipse(cx,rest+r,r*1.7,r*.25,0,0,TAU);ctx.fill();
+    ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(st.px,rest+r*1.05,r*(1.2-(rest-st.py)/R.h),r*.2,0,0,TAU);ctx.fill();
+    if(st.trail&&Math.random()<.5)FX.push({k:'s',x:st.px+rnd(-r,r),y:st.py+rnd(-r,r),vx:0,vy:20,l:0,m:.8,c:pick(SPARK_COLS),r:4});
+    const rx=st.ring>=0?lerp(R.x-r*3,R.x+R.w+r*3,st.ring):null,ringR=r*1.7;
+    const ringHalf=(a0,a1)=>{ctx.beginPath();ctx.ellipse(rx,st.py,ringR*.35,ringR,0,a0,a1);ctx.lineWidth=r*.18;ctx.strokeStyle='#e0b64a';ctx.stroke()};
+    if(rx!=null)ringHalf(-PI/2,PI/2);
+    ctx.save();ctx.shadowColor='#bfe8ff';ctx.shadowBlur=r*(st.mode==='rest'?.3:1);const g=ctx.createRadialGradient(st.px-r*.35,st.py-r*.35,r*.1,st.px,st.py,r);g.addColorStop(0,'#ffffff');g.addColorStop(.4,'#c9d3dd');g.addColorStop(1,'#5b6672');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(st.px,st.py,r,0,TAU);ctx.fill();ctx.restore();
+    if(rx!=null)ringHalf(PI/2,PI*1.5)};
+  say('Voici une boule d’argent. Lourde, froide… parfaitement ordinaire ?');await sleep(2600);
+  say('Pas du tout ! Regardez…');sfx('mystic');await sleep(600);st.mode='float';st.trail=1;await sleep(1500);say('Elle flotte ! 🌕✨');await sleep(3500);
+  say('Des fils ? Aucun ! Je vous le prouve avec cet anneau d’or…');st.mode='center';await sleep(1500);
+  for(let k=0;k<2;k++){sfx('whoosh');await animate(1400,p=>st.ring=k?1-p:p,lin)}st.ring=-1;say('Aucun fil, aucun truc ! 💫');sfx('chime');await sleep(1500);
+  say('Et pour finir… une petite danse !');st.mode='spin';sfx('sparkle');await sleep(3500);st.mode='rest';st.trail=0;await sleep(1200);sfx('thud');sfx('tada');pburst(.5,.7,50);
+  say('Et elle se repose sur son coussin. 🌕');await sleep(1600);await bow(tr)}});
+
+/* ---------- S6. Les anneaux chinois ---------- */
+TR({type:'show',icon:'⭕',name:'Les anneaux chinois',desc:'Des anneaux d’acier qui se traversent',async run(tr){
+  const st={x:[-1,0,1],l12:0,l23:0,bob:0,y:[0,0,0]};
+  S.draw=R=>{const U=Math.min(R.w,R.h*1.3),r=U*.15,cx=R.x+R.w/2,cy=R.y+R.h*.5,lw=r*.14;
+    const pos=i=>({x:cx+st.x[i]*r*2.3,y:cy+st.y[i]*r+Math.sin(T*2+i)*st.bob*r*.15});
+    const ring=(p)=>{ctx.lineWidth=lw;ctx.strokeStyle='#8a6206';ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.stroke();ctx.lineWidth=lw*.5;ctx.strokeStyle='#ffe58a';ctx.beginPath();ctx.arc(p.x,p.y,r-lw*.1,0,TAU);ctx.stroke()};
+    const ps=[0,1,2].map(pos);ps.forEach(ring);
+    const over=(a,b)=>{const pa=ps[a],pb=ps[b],dx=pb.x-pa.x,dy=pb.y-pa.y,d=Math.hypot(dx,dy);if(d>=2*r||d<1)return;const h=Math.sqrt(r*r-d*d/4),mx=(pa.x+pb.x)/2,my=(pa.y+pb.y)/2,ix=mx+dy/d*h,iy=my-dx/d*h;
+      ctx.save();ctx.beginPath();ctx.arc(ix,iy,lw*1.4,0,TAU);ctx.clip();ring(pa);ctx.restore()};
+    if(st.l12)over(0,1);if(st.l23)over(1,2)};
+  say('Trois anneaux d’acier. Solides, sans aucune ouverture. Écoutez…');await sleep(1800);
+  for(let k=0;k<2;k++){await animate(250,p=>{st.x[0]=-1+p*.25;st.x[2]=1-p*.25});sfx('clink');await animate(250,p=>{st.x[0]=-.75-p*.25;st.x[2]=.75+p*.25})}
+  say('Et pourtant… regardez bien le premier et le deuxième anneau…');await sleep(1500);
+  await animate(900,p=>st.x[0]=-1+p*.35);sfx('clink');sfx('sparkle');pburst(.43,.5,30);st.l12=1;say('Ils sont enchaînés ! ⛓️');await sleep(1800);
+  say('Et le troisième ?');await animate(900,p=>st.x[2]=1-p*.35);sfx('clink');sfx('sparkle');pburst(.57,.5,30);st.l23=1;say('Une chaîne de trois anneaux !');st.bob=1;await sleep(2600);
+  say('Et maintenant… je les libère !');sfx('drumroll',1.2);await sleep(1300);sfx('chime');pburst(.5,.5,60);st.l12=st.l23=0;st.bob=0;
+  await animate(800,p=>{st.x[0]=-.65-p*.6;st.x[2]=.65+p*.6;st.y[0]=-.3*Math.sin(p*PI);st.y[2]=-.3*Math.sin(p*PI)},eout);sfx('tada');
+  say('Séparés ! Les anneaux chinois vous saluent. ⭕⭕⭕');await sleep(2000);await bow(tr)}});
+
+/* ---------- S7. Les foulards arc-en-ciel ---------- */
+TR({type:'show',icon:'🌈',name:'Les foulards arc-en-ciel',desc:'Un foulard blanc devient un arc-en-ciel',async run(tr){
+  const COL=['#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#5e35b1','#d81b60'];const st={white:0,ws:1,silks:[],arc:0,wand:0};
+  S.draw=R=>{const U=Math.min(R.w,R.h*1.3),cx=R.x+R.w/2,ty=R.y+R.h*.62,tw=U*.14,th=U*.28;
+    if(st.arc>0){const ar=U*.5;COL.forEach((c,i)=>{ctx.strokeStyle=c;ctx.lineWidth=U*.03;ctx.beginPath();ctx.arc(cx,ty+th*.6,ar-i*U*.03,PI,PI+PI*st.arc);ctx.stroke()})}
+    const silk=(x,y,s,c,ph)=>{ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(T*3+ph)*.15);ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(-s/2,-s/2);
+      ctx.quadraticCurveTo(0,-s/2+Math.sin(T*5+ph)*s*.12,s/2,-s/2);ctx.quadraticCurveTo(s/2+Math.sin(T*4+ph)*s*.1,0,s/2,s/2);ctx.quadraticCurveTo(0,s/2+Math.sin(T*6+ph)*s*.12,-s/2,s/2);ctx.closePath();ctx.fill();
+      ctx.globalAlpha=.25;ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(-s/2,-s/2);ctx.lineTo(0,-s/2);ctx.lineTo(-s/2,0);ctx.closePath();ctx.fill();ctx.restore()};
+    st.silks.forEach((k,i)=>{const p=k.p,tx=cx+Math.cos(PI+PI*(i+.5)/7)*U*.42,ty2=ty-th*.4+Math.sin(PI+PI*(i+.5)/7)*U*.32;silk(lerp(cx,tx,p),lerp(ty-th,ty2,p),U*.11*(.3+.7*p),COL[i],i)});
+    if(st.white>0)silk(lerp(R.x+R.w*.15,cx,st.white),lerp(R.y+R.h*.3,ty-th,st.white),U*.12*st.ws,'#f5f5f5',9);
+    const g=ctx.createLinearGradient(cx-tw/2,0,cx+tw/2,0);g.addColorStop(0,'#000');g.addColorStop(.45,'#3c3c48');g.addColorStop(1,'#000');ctx.fillStyle=g;ctx.fillRect(cx-tw/2,ty-th,tw,th);
+    ctx.fillStyle='#e0b64a';ctx.fillRect(cx-tw/2,ty-th,tw,th*.06);ctx.fillRect(cx-tw/2,ty-th*.06,tw,th*.06);ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(cx,ty-th,tw/2,tw*.12,0,0,TAU);ctx.fill();
+    drawTable(cx,ty,U*.45);if(st.wand)drawWand(cx+U*.3,ty-th*1.4,U*.28,PI*.8+Math.sin(T*10)*.2,1)};
+  say('Un tube tout simple. Il est vide : on voit à travers !');await sleep(2500);
+  say('J’y glisse un petit foulard blanc…');st.white=.01;await animate(1200,p=>st.white=p);sfx('whoosh');await animate(600,p=>st.ws=1-p);st.white=0;
+  say('Un peu de poudre d’arc-en-ciel…');st.wand=1;sfx('sparkle');await sleep(800);sfx('drumroll',1.2);await sleep(1300);st.wand=0;say('Et j’en sors…');
+  for(let i=0;i<7;i++){const k={p:0};st.silks.push(k);sfx('pop');pburst(.5,.38,10,[COL[i],'#fff']);await animate(500,p=>k.p=p,eout)}
+  say('Toutes les couleurs de l’arc-en-ciel ! 🌈');sfx('chime');await animate(1600,p=>st.arc=p);sfx('tada');pburst(.5,.3,80);await sleep(2200);await bow(tr)}});
+
+/* ---------- S8. La corde coupée ---------- */
+TR({type:'show',icon:'🪢',name:'La corde coupée',desc:'Coupée en deux… puis réparée par magie',async run(tr){
+  const st={cut:0,drop:0,knot:0,kp:.5,sag:.18,sc:-1,open:0};
+  S.draw=R=>{const U=Math.min(R.w,R.h*1.5),lx=R.x+R.w*.12,rx=R.x+R.w*.88,y=R.y+R.h*.4,mx=(lx+rx)/2,lw=U*.025;
+    const rope=(path)=>{ctx.lineCap='round';ctx.lineWidth=lw;ctx.strokeStyle='#d9bf86';path();ctx.stroke();ctx.setLineDash([lw*.6,lw*.6]);ctx.lineWidth=lw*.45;ctx.strokeStyle='#9c7c3c';path();ctx.stroke();ctx.setLineDash([])};
+    ctx.fillStyle='#f0c39c';[lx,rx].forEach(x=>{ctx.beginPath();ctx.arc(x,y,U*.04,0,TAU);ctx.fill()});
+    const sag=st.sag*R.h;
+    if(!st.cut){rope(()=>{ctx.beginPath();ctx.moveTo(lx,y);ctx.quadraticCurveTo(mx,y+sag*2,rx,y)});
+      if(st.knot){const t=st.kp,qx=(1-t)*(1-t)*lx+2*(1-t)*t*mx+t*t*rx,qy=(1-t)*(1-t)*y+2*(1-t)*t*(y+sag*2)+t*t*y;ctx.fillStyle='#c9a86a';ctx.beginPath();ctx.arc(qx,qy,lw*1.3*st.knot,0,TAU);ctx.fill();ctx.strokeStyle='#8a6a2c';ctx.lineWidth=2;ctx.stroke()}}
+    else{const d=st.drop*R.h*.35,gap=U*.02;rope(()=>{ctx.beginPath();ctx.moveTo(lx,y);ctx.quadraticCurveTo(mx-U*.1,y+sag*2,mx-gap,y+sag+d)});rope(()=>{ctx.beginPath();ctx.moveTo(rx,y);ctx.quadraticCurveTo(mx+U*.1,y+sag*2,mx+gap,y+sag+d)})}
+    if(st.sc>=0){const sx=mx,sy=lerp(R.y-U*.1,y+sag,st.sc),s=U*.13,o=st.open*.35;ctx.save();ctx.translate(sx,sy);
+      [-1,1].forEach(d=>{ctx.save();ctx.rotate(d*o);ctx.fillStyle='#cfd8dc';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(d*s*.05,s*.6);ctx.lineTo(-d*s*.05,s*.05);ctx.closePath();ctx.fill();
+        ctx.strokeStyle='#c62828';ctx.lineWidth=s*.06;ctx.beginPath();ctx.arc(-d*s*.15,-s*.25,s*.12,0,TAU);ctx.stroke();ctx.restore()});ctx.restore()}};
+  say('Voici une corde. Une vraie corde, bien solide ! 🪢');await sleep(2400);
+  say('Je la coupe… en plein milieu !');await animate(700,p=>st.sc=p,eout);for(let k=0;k<2;k++){await animate(200,p=>st.open=p);await animate(150,p=>st.open=1-p)}
+  sfx('snip');st.cut=1;await animate(500,p=>st.drop=p,eout);await animate(500,p=>st.sc=1-p);st.sc=-1;say('Deux morceaux ! Plus moyen de la réparer… ou presque.');await sleep(2200);
+  say('Je fais un petit nœud pour les rattacher…');await animate(500,p=>st.drop=1-p);st.cut=0;st.knot=1;sfx('card');await sleep(1500);
+  say('Et maintenant, je fais glisser le nœud… tout le long de la corde…');sfx('whoosh');await animate(1800,p=>st.kp=.5+p*.38);
+  sfx('poof');{const R=S.R;poofFx(R.x+R.w*.82,R.y+R.h*.43,.8)}await animate(300,p=>st.knot=1-p);st.knot=0;sfx('sparkle');
+  say('Le nœud a disparu… et la corde est comme neuve ! ✨');await animate(700,p=>st.sag=.18*(1-p),eback);sfx('tada');pburst(.5,.4,60);await sleep(2200);await bow(tr)}});
+
+/* ---------- S9. Les balles qui se multiplient ---------- */
+TR({type:'show',icon:'🔴',name:'Les balles multiplicatrices',desc:'Une balle… deux… trois… quatre !',async run(tr){
+  const balls=[{x:.5,s:1,tx:.5}];const st={wand:0,big:0};
+  S.draw=(R,dt)=>{const U=Math.min(R.w,R.h*1.4),y=R.y+R.h*.55,r=U*.06;
+    balls.forEach((b,i)=>{b.x+=(b.tx-b.x)*Math.min(1,dt*6);const x=R.x+R.w*b.x,yy=y+Math.sin(T*3+i)*r*.3;if(b.s<=0)return;
+      const g=ctx.createRadialGradient(x-r*.3,yy-r*.3,1,x,yy,r*b.s);g.addColorStop(0,'#ff8a8a');g.addColorStop(1,'#a8001c');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,yy,r*b.s,0,TAU);ctx.fill()});
+    if(st.big>0){const x=R.x+R.w/2,rr2=r*3.2*st.big;const g=ctx.createRadialGradient(x-rr2*.3,y-rr2*.3,2,x,y,rr2);g.addColorStop(0,'#ff8a8a');g.addColorStop(1,'#a8001c');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y-rr2*.3,rr2,0,TAU);ctx.fill()}
+    if(st.wand)drawWand(R.x+R.w*.5+U*.35,R.y+R.h*.12,U*.3,PI*.78+Math.sin(T*12)*.15,1)};
+  const spread=()=>balls.forEach((b,i)=>b.tx=.5+(i-(balls.length-1)/2)*.17);
+  say('Une petite balle en mousse rouge. 🔴 Une seule… pour l’instant !');await sleep(2500);
+  for(const n of ['Deux !','Trois !','Quatre !']){st.wand=1;sfx('sparkle');await sleep(500);st.wand=0;const src=balls[balls.length-1],b={x:src.x,tx:src.x,s:0};balls.push(b);spread();sfx('pop');
+    ppoof(b.tx,.55,.5);await animate(300,p=>b.s=p,eback);say(n);await sleep(1300)}
+  say('Et maintenant… elles disparaissent une à une…');await sleep(1200);
+  for(const b of balls.slice()){sfx('poof');ppoof(b.x,.55,.6);await animate(250,p=>b.s=1-p);await sleep(350)}
+  say('Toutes envolées ? Non !');await sleep(1200);sfx('drumroll',1.2);await sleep(1300);sfx('tada');ppoof(.5,.5,1.5);await animate(800,p=>st.big=p,eback);pburst(.5,.4,70);
+  say('Une balle GÉANTE ! 🔴');await sleep(2200);await bow(tr)}});
+
+/* ============================ RÉALITÉ VIRTUELLE ============================ */
+function loadThree(){if(VR.p)return VR.p;VR.p=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';s.onload=res;s.onerror=()=>{VR.p=null;rej()};document.head.appendChild(s)});return VR.p}
+async function vrCheck(){if(!navigator.xr)return;try{VR.ok=await navigator.xr.isSessionSupported('immersive-vr')}catch(e){}if(VR.ok)loadThree().catch(()=>{})}
+function buildVR(){
+  const T3=THREE,r=new T3.WebGLRenderer({antialias:true});r.setPixelRatio(1);r.setSize(innerWidth,innerHeight);r.xr.enabled=true;r.xr.setReferenceSpaceType('local-floor');
+  r.outputEncoding=T3.sRGBEncoding;r.domElement.style.display='none';document.body.appendChild(r.domElement);VR.r=r;
+  const sc=new T3.Scene();sc.background=new T3.Color(0x07020a);sc.fog=new T3.Fog(0x07020a,9,28);VR.scene=sc;VR.cam=new T3.PerspectiveCamera(70,1,.05,100);
+  sc.add(new T3.AmbientLight(0x664455,.7));sc.add(new T3.HemisphereLight(0xffe2c0,0x220010,.5));
+  const spot=new T3.SpotLight(0xffe8c0,1.6,22,.45,.5);spot.position.set(0,7,0);spot.target.position.set(0,1,-4);sc.add(spot,spot.target);
+  const warm=new T3.PointLight(0xffaa55,1,6);warm.position.set(1.8,1.8,-2);sc.add(warm);
+  const M=(c,o={})=>new T3.MeshStandardMaterial(Object.assign({color:c,roughness:.8},o));const add=(g,m,x,y,z)=>{const o=new T3.Mesh(g,m);o.position.set(x,y,z);sc.add(o);return o};
+  const floor=add(new T3.PlaneGeometry(40,40),M(0x2a0710),0,0,0);floor.rotation.x=-PI/2;
+  add(new T3.BoxGeometry(11,.5,5),M(0x4a2a14),0,.25,-5.2);add(new T3.BoxGeometry(11,.07,.07),M(0xe0b64a,{metalness:.8,roughness:.3}),0,.5,-2.7);
+  for(let i=0;i<32;i++)add(new T3.BoxGeometry(.38,7.5,.22),M(i%2?0x7a0a1c:0x5a0614),-5.9+i*.38,3.75,-7.6+(i%2)*.16);
+  for(const sx of[-1,1])for(let i=0;i<5;i++)add(new T3.BoxGeometry(.3,7.5,.3),M(i%2?0x8a0c20:0x5a0614),sx*(5.4-i*.28),3.75,-3.2-i*.08);
+  add(new T3.BoxGeometry(12,.9,.3),M(0x7a0a1c),0,6.9,-2.9);add(new T3.BoxGeometry(12,.08,.32),M(0xe0b64a,{metalness:.8,roughness:.3}),0,6.45,-2.9);
+  const tex=new T3.CanvasTexture(cv);tex.minFilter=T3.LinearFilter;tex.generateMipmaps=false;tex.encoding=T3.sRGBEncoding;VR.tex=tex;
+  const scr=add(new T3.PlaneGeometry(3.6,2.25),new T3.MeshBasicMaterial({map:tex,toneMapped:false}),0,1.85,-3.4);VR.screen=scr;
+  const gold=M(0xe0b64a,{metalness:.8,roughness:.3});add(new T3.BoxGeometry(3.8,.08,.06),gold,0,2.99,-3.42);add(new T3.BoxGeometry(3.8,.08,.06),gold,0,.71,-3.42);
+  add(new T3.BoxGeometry(.08,2.36,.06),gold,-1.86,1.85,-3.42);add(new T3.BoxGeometry(.08,2.36,.06),gold,1.86,1.85,-3.42);
+  add(new T3.CylinderGeometry(.5,.5,.05,32),M(0x5a2d12),2.2,.85,-2.1);add(new T3.CylinderGeometry(.06,.1,.82,12),M(0x3a1d0a),2.2,.43,-2.1);
+  add(new T3.CylinderGeometry(.53,.6,.25,32,1,true),M(0x7a0f26,{side:T3.DoubleSide}),2.2,.75,-2.1);
+  add(new T3.CylinderGeometry(.13,.14,.22,24),M(0x111111),2.2,.99,-2.1);add(new T3.CylinderGeometry(.24,.24,.015,32),M(0x111111),2.2,.88,-2.1);add(new T3.CylinderGeometry(.141,.141,.05,24),M(0xb3122e),2.2,.92,-2.1);
+  const wand=add(new T3.CylinderGeometry(.012,.012,.4,8),M(0x111111),2.0,.89,-1.95);wand.rotation.z=PI/2;wand.rotation.y=.5;
+  const sg=new T3.BufferGeometry(),sp=[];for(let i=0;i<500;i++){const a=Math.random()*TAU,e=Math.random()*1.2+.15,d=16+Math.random()*6;sp.push(Math.cos(a)*Math.cos(e)*d,Math.sin(e)*d,Math.sin(a)*Math.cos(e)*d)}
+  sg.setAttribute('position',new T3.Float32BufferAttribute(sp,3));sc.add(new T3.Points(sg,new T3.PointsMaterial({color:0xfff3c4,size:.08})));
+  VR.ray=new T3.Raycaster();VR.ctrls=[];
+  for(let i=0;i<2;i++){const c=r.xr.getController(i);const lg=new T3.BufferGeometry().setFromPoints([new T3.Vector3(0,0,0),new T3.Vector3(0,0,-1)]);
+    const line=new T3.Line(lg,new T3.LineBasicMaterial({color:0xffd76a}));line.scale.z=5;c.add(line);c.add(new T3.Mesh(new T3.SphereGeometry(.015,8,8),new T3.MeshBasicMaterial({color:0xffd76a})));
+    c.userData.line=line;c.addEventListener('connected',()=>c.userData.on=true);c.addEventListener('disconnected',()=>c.userData.on=false);
+    c.addEventListener('selectstart',()=>{VR.act=i;vrPointers();if(ptr.x>=0)click(ptr.x,ptr.y)});sc.add(c);VR.ctrls.push(c)}
+}
+function vrPointers(){const T3=THREE,m=new T3.Matrix4();let got=false;
+  VR.ctrls.forEach((c,i)=>{if(!c.userData.on){c.userData.line.visible=false;return}c.userData.line.visible=true;m.identity().extractRotation(c.matrixWorld);
+    VR.ray.ray.origin.setFromMatrixPosition(c.matrixWorld);VR.ray.ray.direction.set(0,0,-1).applyMatrix4(m);const h=VR.ray.intersectObject(VR.screen);
+    if(h.length){c.userData.line.scale.z=h[0].distance;if(i===VR.act||!got){ptr.x=h[0].uv.x*W;ptr.y=(1-h[0].uv.y)*H;got=true;if(VR.act==null)VR.act=i}}else c.userData.line.scale.z=5});
+  if(!got){ptr.x=ptr.y=-1}}
+async function enterVR(){
+  audioInit();try{await loadThree()}catch(e){return}
+  let s;try{s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']})}catch(e){return}
+  if(!VR.r)buildVR();VR.on=true;resize();
+  s.addEventListener('end',()=>{VR.on=false;VR.r.setAnimationLoop(null);resize();ptr.x=ptr.y=-1;lastTs=performance.now();requestAnimationFrame(loop)});
+  await VR.r.xr.setSession(s);
+  VR.r.setAnimationLoop(ts=>{vrPointers();frame(ts);VR.tex.needsUpdate=true;VR.r.render(VR.scene,VR.cam)})}
+vrCheck();
+</script>
+</body>
+</html>

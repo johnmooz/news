@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Détecteur de mensonge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1012;--pan:#131b1e;--line:#25333a;--ink:#e9f0ec;--mut:#93a39d;--ok:#2fd27a;--mid:#f5b301;--bad:#ff3d3d;--paper:#f3ead8;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1{font:800 clamp(32px,6vw,52px)/1.05 Archivo,system-ui,sans-serif;margin:0}
+h2{font:800 20px/1.2 Archivo,system-ui,sans-serif;margin:0 0 10px}
+button{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#1b2529;color:var(--ink);padding:0 16px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:800}
+input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0e1517;color:var(--ink);padding:0 12px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--mid);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:16px}
+.mut{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;padding-block:20px 12px}
+header p{margin:6px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:14px;padding:6px 12px;border-radius:99px;background:var(--pan);border:1px solid var(--line)}
+.chip b{font-weight:600}
+</style>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Détecteur de mensonge</h1>
+    <p class="mut">Le visage et la voix sont analysés en direct, comparés à ton état « normal ».</p>
+  </div>
+  <div class="chips">
+    <span class="chip">Visage : <b id="cFace">—</b></span>
+    <span class="chip">Voix : <b id="cVoice">—</b></span>
+    <span class="chip">Pouls : <b id="cPulse">—</b></span>
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;aspect-ratio:4/3;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mir{transform:scaleX(-1)}
+#ph{position:absolute;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:20px;background:radial-gradient(circle at 50% 40%,#1d2a2f,#070a0b)}
+#ph svg{margin:0 auto}
+#ph button{font-size:18px;padding:0 28px;min-height:54px}
+#recbar{position:absolute;left:0;right:0;top:0;padding:10px 14px;display:none;align-items:center;gap:10px;background:linear-gradient(#000c,#0000);font-weight:600}
+#recbar i{width:12px;height:12px;border-radius:50%;background:var(--bad);animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.2}}
+#prog{position:absolute;left:0;bottom:0;height:5px;background:var(--bad);width:0}
+#verdict{position:absolute;left:0;right:0;bottom:0;padding:18px;text-align:center;background:linear-gradient(#0000,#000d);display:none}
+#verdict strong{display:block;font:800 clamp(40px,9vw,72px)/1 Archivo,system-ui,sans-serif}
+#status{margin:8px 2px 0;font-size:14px}
+#flip{position:absolute;right:10px;bottom:10px;z-index:3;display:none;width:52px;height:52px;padding:0;border-radius:50%;background:#000a;border-color:#fff4;font-size:24px;line-height:1}
+.camch{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.camch button{min-height:40px;font-size:15px}
+.camch button[aria-pressed=true]{background:#e9f0ec;color:#0b1012;font-weight:700}
+</style>
+<div class="main">
+<section>
+  <div id="stage">
+    <video id="vid" playsinline muted autoplay></video>
+    <canvas id="ov"></canvas>
+    <div id="recbar"><i></i><span id="recTxt">Réponds maintenant…</span></div>
+    <div id="prog"></div>
+    <button id="flip" type="button" title="Changer de caméra" aria-label="Changer de caméra">⟲</button>
+    <div id="verdict"><strong id="vTxt"></strong><span id="vSub"></span></div>
+    <div id="ph">
+      <svg width="120" height="90" viewBox="0 0 120 90" aria-hidden="true"><rect x="2" y="2" width="116" height="86" rx="10" fill="#f3ead8"/><path d="M8 50 L22 48 L28 30 L34 66 L40 44 L52 47 L58 20 L64 72 L70 40 L84 46 L90 34 L96 58 L102 45 L112 46" fill="none" stroke="#c8102e" stroke-width="3" stroke-linejoin="round"/></svg>
+      <div><b>Autorise la caméra et le micro</b><br><span class="mut">Tout reste dans ton navigateur, rien n'est envoyé.</span></div>
+      <div class="camch" id="camCh"><button type="button" data-f="user" aria-pressed="true">Caméra de face</button><button type="button" data-f="environment" aria-pressed="false">Caméra arrière</button></div>
+      <button class="pri" id="startBtn">Démarrer le détecteur</button>
+    </div>
+  </div>
+  <p id="status" class="mut">Prêt.</p>
+</section>
+
+<style>
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:14px;align-content:start}
+.step{display:none;gap:10px}
+.step.on{display:grid}
+.big{font-size:20px;font-weight:600;line-height:1.3}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row input[type=text]{flex:1 1 200px}
+.pres{display:flex;flex-wrap:wrap;gap:6px}
+.pres button{min-height:36px;font-size:14px;padding:0 10px;border-radius:99px}
+#gauge{width:100%;max-width:300px;display:block;margin:0 auto}
+#score{text-align:center;font:800 40px/1 Archivo,system-ui,sans-serif}
+#reasons{text-align:center;margin:4px 0 0;font-size:15px}
+details{border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;min-height:32px}
+.opts{display:grid;gap:10px;margin-top:10px;font-size:15px}
+.opts label{display:flex;gap:10px;align-items:center}
+.opts input[type=checkbox]{width:22px;height:22px;min-height:0}
+.opts input[type=range]{flex:1;min-height:0}
+</style>
+<section class="panel">
+  <div class="step" id="sCal">
+    <h2 id="calTitle">Étalonnage</h2>
+    <p class="mut" style="margin:0">Réponds <b>sincèrement</b> à ces questions : le détecteur apprend ton comportement normal.</p>
+    <div class="big" id="calQ"></div>
+    <div class="row"><button class="pri" id="calBtn">Poser et analyser</button><button id="skipBtn">Passer l'étalonnage</button></div>
+  </div>
+  <div class="step" id="sAsk">
+    <h2>Pose ta question</h2>
+    <div class="row"><input type="text" id="q" placeholder="As-tu mangé le dernier biscuit ?" aria-label="Question"><button class="pri" id="askBtn">Analyser</button></div>
+    <div class="pres" id="pres"></div>
+  </div>
+  <div>
+    <svg id="gauge" viewBox="0 0 200 118" aria-hidden="true">
+      <g id="arcs"></g>
+      <line id="needle" x1="100" y1="100" x2="100" y2="30" stroke="#e9f0ec" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="100" cy="100" r="8" fill="#e9f0ec"/>
+      <text x="22" y="116" fill="#93a39d" font-size="11">vérité</text><text x="146" y="116" fill="#93a39d" font-size="11">mensonge</text>
+    </svg>
+    <div id="score">—</div>
+    <p id="reasons" class="mut">Le score apparaît après chaque réponse.</p>
+  </div>
+  <details>
+    <summary>Réglages</summary>
+    <div class="opts">
+      <label><input type="checkbox" id="optTts" checked> Lire la question à voix haute</label>
+      <label><input type="checkbox" id="optTr" checked> Transcrire la réponse (détecte « euh », « franchement »…)</label>
+      <label><input type="checkbox" id="optSnd" checked> Sons du verdict</label>
+      <label>Durée de réponse <select id="dur"><option value="5">5 s</option><option value="7" selected>7 s</option><option value="10">10 s</option><option value="15">15 s</option></select></label>
+      <label>Sensibilité <input type="range" id="sens" min="0.6" max="1.8" step="0.1" value="1"></label>
+      <div class="row"><button id="camBtn">Changer de caméra</button><button id="recalBtn">Refaire l'étalonnage</button></div>
+    </div>
+  </details>
+</section>
+</div>
+
+<style>
+.poly{margin-top:16px;background:var(--paper);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+#poly{display:block;width:100%;height:210px}
+</style>
+<section class="poly"><canvas id="poly"></canvas></section>
+
+<style>
+.det{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:820px){.det{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:16px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;padding:4px 0}
+.bar i{height:10px;background:#0b1012;border-radius:6px;overflow:hidden}
+.bar b{display:block;height:100%;border-radius:6px}
+.bar em{font-style:normal;color:var(--mut);font-size:13px;white-space:nowrap}
+#hist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#hist li{display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
+#hist span:last-child{font-weight:800;white-space:nowrap}
+#tr{font-style:italic;min-height:1.5em;margin:10px 0 0}
+footer{margin:24px 0 8px;font-size:14px}
+</style>
+<section class="det">
+  <div class="card"><h2>Ce qui a été mesuré</h2><div id="bars"><p class="mut">Aucune réponse analysée pour l'instant.</p></div><p id="tr" class="mut"></p></div>
+  <div class="card"><h2>Historique</h2><ul id="hist"><li class="mut">Vide.</li></ul></div>
+</section>
+<footer class="mut">Pour s'amuser : aucun appareil, polygraphe compris, ne détecte le mensonge de façon fiable. La page mesure des signes de stress (clignements, regard, lèvres, voix, pouls estimé) par rapport à ton état de base ; le trac ou le fou rire peuvent faire « mentir » un innocent.</footer>
+</div>
+
+<script type="module">
+const $=s=>document.querySelector(s);
+const V='0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const video=$('#vid'),ov=$('#ov'),octx=ov.getContext('2d');
+const off=document.createElement('canvas'),offx=off.getContext('2d',{willReadFrequently:true});
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const HES=/\b(euh+|heu+|hum+|hmm+|ben|bah|enfin|genre|franchement|honnêtement|sincèrement|je te jure|je sais pas|j'sais pas)\b/gi;
+const CALIB=['Dis ton prénom.','De quelle couleur est le ciel par beau temps ?','Compte de un à cinq.','Qu\'as-tu mangé à ton dernier repas ?'];
+const PRESETS=['As-tu déjà menti à tes parents ?','As-tu mangé le dernier biscuit ?','Est-ce que tu aimes ma cuisine ?','As-tu déjà triché à un jeu ?','Es-tu le meilleur au T-Tris ?','Quel âge as-tu ?','As-tu un secret ?'];
+const FK=['gaze','lips','brow','asym','agit','head'];
+const DEF={blinkRate:17,gaze:.15,lips:.1,brow:.15,asym:.08,agit:.08,head:.006,bpm:75,f0:160,f0sd:20,latency:1,pause:.25,hes:0};
+const IND=[
+ {k:'gaze',n:'Regard fuyant',eps:.08,gain:.8,w:1.2,f:x=>Math.round(x*100)+' %'},
+ {k:'blinkRate',n:'Clignements',eps:6,gain:.7,w:1,f:x=>Math.round(x)+'/min'},
+ {k:'lips',n:'Lèvres pincées',eps:.05,gain:.8,w:1,f:x=>Math.round(x*100)+' %'},
+ {k:'agit',n:'Micro-expressions',eps:.02,gain:.7,w:1,f:x=>x.toFixed(2)},
+ {k:'brow',n:'Sourcils tendus',eps:.06,gain:.6,w:.7,f:x=>Math.round(x*100)+' %'},
+ {k:'head',n:'Mouvements de tête',eps:.003,gain:.6,w:.7,f:x=>(x*1000).toFixed(1)},
+ {k:'asym',n:'Asymétrie du visage',eps:.04,gain:.5,w:.5,f:x=>Math.round(x*100)+' %'},
+ {k:'bpm',n:'Pouls estimé',eps:10,gain:.6,w:.8,f:x=>Math.round(x)+' bpm'},
+ {k:'f0',n:'Hauteur de voix',eps:25,gain:2.5,w:1,abs:1,f:x=>Math.round(x)+' Hz'},
+ {k:'f0sd',n:'Voix tremblante',eps:8,gain:.7,w:.8,f:x=>Math.round(x)+' Hz'},
+ {k:'latency',n:'Temps de réponse',eps:.6,gain:.6,w:1,f:x=>x.toFixed(1)+' s'},
+ {k:'pause',n:'Pauses',eps:.12,gain:.8,w:1,f:x=>Math.round(x*100)+' %'},
+ {k:'hes',n:'Mots d\'hésitation',w:1,f:x=>String(x)}
+];
+
+let fl=null,faceState='off',stream=null,facing='user',cams=[],camIdx=-1,actx=null,analyser=null,tbuf=null,srate=44100,hasMic=false,hasCam=false;
+let phase='idle',calIdx=0,calRecs=[],baseline=null,rec=null,hist=[];
+let noise=.01,lastVT=-1,prevBS=null,prevNose=null,lastLm=null,lastRoi=null,frameN=0;
+let ppg=[],ppgAvg=null,pulseVal=0,bpm=null,bpmConf=0,lastBpmT=0;
+const NT=600,tr={face:[],voice:[],pulse:[],mark:[]};
+let gTarget=0,gCur=0,lastFace=null,lastVoice=null;
+
+const setStatus=t=>$('#status').textContent=t;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const verdictOf=s=>s<35?{t:'Vérité',c:'var(--ok)',k:'truth'}:s<58?{t:'Douteux',c:'var(--mid)',k:'doubt'}:{t:'Mensonge',c:'var(--bad)',k:'lie'};
+const colOf=s=>s<.35?'#2fd27a':s<.6?'#f5b301':'#ff3d3d';
+
+/* jauge */
+function arcPath(p0,p1){const a0=Math.PI*(1-p0),a1=Math.PI*(1-p1);return `M${100+80*Math.cos(a0)} ${100-80*Math.sin(a0)} A80 80 0 0 1 ${100+80*Math.cos(a1)} ${100-80*Math.sin(a1)}`}
+$('#arcs').innerHTML=[[0,.35,'#2fd27a'],[.35,.58,'#f5b301'],[.58,1,'#ff3d3d']].map(([a,b,c])=>`<path d="${arcPath(a,b)}" stroke="${c}" stroke-width="16" fill="none"/>`).join('');
+$('#pres').innerHTML=PRESETS.map(p=>`<button type="button">${esc(p)}</button>`).join('');
+
+/* flux caméra + micro */
+const CAM_ERR={NotAllowedError:'Caméra refusée : autorise caméra et micro pour ce site dans les réglages du navigateur, puis recharge la page.',SecurityError:'Caméra bloquée : la page doit être ouverte en https.',NotReadableError:'Caméra déjà utilisée (autre appli ou autre onglet) : ferme-les, ou redémarre le navigateur, puis recharge.',AbortError:'Caméra déjà utilisée (autre appli ou autre onglet) : ferme-les, ou redémarre le navigateur, puis recharge.',NotFoundError:'Aucune caméra trouvée.',OverconstrainedError:'Cette caméra n\'est pas disponible.'};
+let camErr=null;
+const vSize={width:{ideal:640},height:{ideal:480}};
+async function getVideo(want){
+  // plusieurs essais, du plus précis au plus simple
+  const tries=[{facingMode:want,...vSize},{facingMode:want},true];
+  for(const v of tries){try{return await navigator.mediaDevices.getUserMedia({video:v})}catch(e){camErr=e;if(e.name==='NotAllowedError'||e.name==='SecurityError')break}}
+  return null;
+}
+async function openStreams(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw {name:'SecurityError'};
+  const ac={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+  camErr=null;let vs=null,as=null;
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,...vSize},audio:ac});vs=new MediaStream(s.getVideoTracks());as=new MediaStream(s.getAudioTracks())}
+  catch(e){camErr=e;
+    vs=await getVideo(facing);
+    try{as=await navigator.mediaDevices.getUserMedia({audio:ac})}catch(e2){try{as=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e3){}}
+  }
+  stream=new MediaStream([...(vs?vs.getVideoTracks():[]),...(as?as.getAudioTracks():[])]);
+  hasCam=stream.getVideoTracks().length>0;hasMic=stream.getAudioTracks().length>0;
+  if(!hasCam&&!hasMic)throw camErr||{name:'NotFoundError'};
+  if(hasCam){video.srcObject=new MediaStream(stream.getVideoTracks());await video.play().catch(()=>{});setMirror()}
+  if(hasMic){
+    actx=new (window.AudioContext||window.webkitAudioContext)();srate=actx.sampleRate;
+    const src=actx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    analyser=actx.createAnalyser();analyser.fftSize=2048;tbuf=new Float32Array(2048);src.connect(analyser);
+  }
+}
+function setMirror(){
+  const tk=video.srcObject&&video.srcObject.getVideoTracks()[0],st=tk&&tk.getSettings?tk.getSettings():{},lb=(tk&&tk.label||'').toLowerCase();
+  let front=facing==='user';
+  if(st.facingMode)front=st.facingMode==='user';
+  else if(/back|rear|arri|environment/.test(lb))front=false;
+  else if(/front|face|avant|user/.test(lb))front=true;
+  for(const el of [video,ov])el.classList.toggle('mir',front);
+}
+async function listCams(){
+  try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){cams=[]}
+  const id=video.srcObject&&video.srcObject.getVideoTracks()[0]?.getSettings?.().deviceId;
+  camIdx=Math.max(0,cams.findIndex(c=>c.deviceId===id));
+  $('#flip').style.display=hasCam?'block':'none';
+}
+async function setVideoStream(s){
+  stream=new MediaStream([...s.getVideoTracks(),...(stream?stream.getAudioTracks():[])]);
+  video.srcObject=new MediaStream(s.getVideoTracks());await video.play().catch(()=>{});
+  prevBS=prevNose=null;ppg=[];ppgAvg=null;bpm=null;lastLm=null;
+  setMirror();
+}
+async function switchCam(){
+  if(!stream||!hasCam||rec)return;
+  const old=facing,want=facing==='user'?'environment':'user';
+  $('#flip').disabled=true;setStatus('Changement de caméra…');
+  // on libère d'abord la caméra actuelle : beaucoup de téléphones n'en ouvrent qu'une à la fois
+  stream.getVideoTracks().forEach(t=>t.stop());
+  let s=null;
+  try{s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:want},...vSize}})}catch(e){camErr=e}
+  if(!s&&cams.length>1){camIdx=(camIdx+1)%cams.length;try{s=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:cams[camIdx].deviceId},...vSize}})}catch(e){camErr=e}}
+  if(s){facing=want;await setVideoStream(s);setStatus(facing==='user'?'Caméra de face.':'Caméra arrière : filme la personne interrogée.')}
+  else{
+    s=await getVideo(old);
+    if(s){await setVideoStream(s);setStatus('L\'autre caméra n\'est pas disponible sur cet appareil.')}
+    else{hasCam=false;setStatus((CAM_ERR[camErr&&camErr.name]||'Caméra indisponible.')+(camErr?' ('+camErr.name+')':''))}
+  }
+  await listCams();$('#flip').disabled=false;
+}
+async function loadFace(){
+  if(!hasCam)return;faceState='load';
+  try{
+    const {FaceLandmarker,FilesetResolver}=await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/vision_bundle.mjs`);
+    const fs=await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/wasm`);
+    const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true});
+    try{fl=await FaceLandmarker.createFromOptions(fs,o('GPU'))}catch(e){fl=await FaceLandmarker.createFromOptions(fs,o('CPU'))}
+    faceState='ok';setStatus('Analyse du visage prête.'+(hasMic?'':' Pas de micro : visage seul.'));
+  }catch(e){faceState='err';setStatus('Le modèle de visage n\'a pas pu se charger (connexion ?). La voix reste analysée.')}
+}
+
+async function start(){
+  $('#startBtn').disabled=true;setStatus('Accès à la caméra et au micro…');
+  try{await openStreams()}catch(e){setStatus((CAM_ERR[e&&e.name]||'Caméra et micro indisponibles.')+(e&&e.name?' ('+e.name+')':''));$('#startBtn').disabled=false;return}
+  $('#ph').style.display='none';
+  if(hasCam)await listCams();
+  setStatus(hasCam?'Chargement du modèle de visage…':'Pas de caméra, voix seule. '+(CAM_ERR[camErr&&camErr.name]||'')+(camErr?' ('+camErr.name+')':''));
+  loadFace();
+  phase='calib';calIdx=0;calRecs=[];showStep();
+  requestAnimationFrame(loop);
+}
+
+/* analyse visage */
+function analyzeFace(lm,cats,now){
+  const b={};for(const c of cats)b[c.categoryName]=c.score;
+  const g=k=>b[k]||0;
+  const blink=(g('eyeBlinkLeft')+g('eyeBlinkRight'))/2;
+  const gaze=(Math.abs(g('eyeLookOutLeft')-g('eyeLookInLeft'))+Math.abs(g('eyeLookOutRight')-g('eyeLookInRight'))+Math.abs(g('eyeLookUpLeft')-g('eyeLookDownLeft'))+Math.abs(g('eyeLookUpRight')-g('eyeLookDownRight')))/2;
+  const lips=(g('mouthPressLeft')+g('mouthPressRight')+g('mouthRollLower')+g('mouthRollUpper'))/2;
+  const brow=g('browInnerUp')+(g('browDownLeft')+g('browDownRight'))/2;
+  const asym=Math.abs(g('mouthSmileLeft')-g('mouthSmileRight'))+Math.abs(g('eyeSquintLeft')-g('eyeSquintRight'))+Math.abs(g('browOuterUpLeft')-g('browOuterUpRight'));
+  let agit=0;
+  if(prevBS)for(const k in b)if(!k.startsWith('eyeBlink')&&!k.startsWith('eyeLook'))agit+=Math.abs(b[k]-(prevBS[k]||0));
+  prevBS=b;
+  const fw=Math.hypot(lm[454].x-lm[234].x,lm[454].y-lm[234].y)||.3;
+  const nose=lm[1];let head=0;
+  if(prevNose)head=Math.hypot(nose.x-prevNose.x,nose.y-prevNose.y)/fw;
+  prevNose={x:nose.x,y:nose.y};
+  samplePPG(lm,fw,now);
+  lastLm=lm;
+  return {blink,gaze,lips,brow,asym,agit,head};
+}
+
+/* pouls par la couleur du front (rPPG) */
+function samplePPG(lm,fw,now){
+  const W=160,H=Math.max(1,Math.round(160*video.videoHeight/(video.videoWidth||1)));
+  if(off.width!==W||off.height!==H){off.width=W;off.height=H}
+  offx.drawImage(video,0,0,W,H);
+  const p=lm[151],rw=Math.max(3,fw*W*.45),rh=Math.max(2,fw*W*.16);
+  const x0=clamp(Math.round(p.x*W-rw/2),0,W-3),y0=clamp(Math.round(p.y*H-rh*.8),0,H-2);
+  const w=Math.min(Math.round(rw),W-x0),h=Math.min(Math.round(rh),H-y0);
+  lastRoi={x:x0/W,y:y0/H,w:w/W,h:h/H};
+  const d=offx.getImageData(x0,y0,w,h).data;let s=0;
+  for(let i=1;i<d.length;i+=4)s+=d[i];
+  const v=s/(d.length/4),t=now/1000;
+  if(ppg.length&&t-ppg[ppg.length-1].t>1){ppg=[];ppgAvg=null}
+  ppg.push({t,v});while(ppg.length&&t-ppg[0].t>12)ppg.shift();
+  ppgAvg=ppgAvg==null?v:ppgAvg*.95+v*.05;pulseVal=-(v-ppgAvg);
+  if(now-lastBpmT>1000){lastBpmT=now;computeBpm()}
+}
+function computeBpm(){
+  const n=ppg.length;if(n<60)return;
+  const span=ppg[n-1].t-ppg[0].t;if(span<6)return;
+  const w=Math.max(3,Math.round(n/span/2)),cs=[0];
+  for(const p of ppg)cs.push(cs[cs.length-1]+p.v);
+  const d=ppg.map((p,i)=>{const a=Math.max(0,i-w),b=Math.min(n,i+w+1);return p.v-(cs[b]-cs[a])/(b-a)});
+  let best=0,bf=0,sum=0,cnt=0;
+  for(let f=.75;f<=3;f+=.02){let c=0,s=0;const k=2*Math.PI*f;
+    for(let i=0;i<n;i++){const a=k*ppg[i].t;c+=d[i]*Math.cos(a);s+=d[i]*Math.sin(a)}
+    const pw=c*c+s*s;sum+=pw;cnt++;if(pw>best){best=pw;bf=f}}
+  bpmConf=best/(sum/cnt);
+  if(bpmConf>3)bpm=bpm?bpm*.7+bf*60*.3:bf*60;
+}
+
+/* analyse voix */
+function detectPitch(buf,sr){
+  const N=1024,minL=Math.floor(sr/400),maxL=Math.min(Math.floor(sr/70),buf.length-N-1);
+  let e0=0;for(let i=0;i<N;i++)e0+=buf[i]*buf[i];if(!e0)return null;
+  let best=0,bl=-1;
+  for(let l=minL;l<=maxL;l++){let c=0;for(let i=0;i<N;i++)c+=buf[i]*buf[i+l];c/=e0;if(c>best){best=c;bl=l}}
+  return best>.5&&bl>0?sr/bl:null;
+}
+function analyzeVoice(){
+  if(!analyser)return null;
+  analyser.getFloatTimeDomainData(tbuf);
+  let s=0;for(let i=0;i<tbuf.length;i++)s+=tbuf[i]*tbuf[i];
+  const rms=Math.sqrt(s/tbuf.length),thr=Math.max(.006,noise*2.5),speaking=rms>thr;
+  if(!speaking)noise=noise*.98+rms*.02;else noise*=1.002;
+  const f0=speaking&&frameN%2===0?detectPitch(tbuf,srate):null;
+  return {rms,speaking,f0,thr};
+}
+
+/* enregistrement d'une réponse */
+function feedRec(face,voice,now){
+  const t=(now-rec.start)/1000;
+  if(face){rec.nf++;for(const k of FK)rec.sum[k]+=face[k];
+    if(!rec.bl&&face.blink>.5){rec.bl=true;rec.blinks++}else if(rec.bl&&face.blink<.3)rec.bl=false}
+  if(voice){rec.nv++;rec.vf.push([t,voice.speaking]);
+    if(voice.speaking){if(rec.speech0==null)rec.speech0=t;rec.lastSpk=t}
+    if(voice.f0)rec.f0.push(voice.f0)}
+}
+function metrics(r,nowT){
+  const end=r.end||nowT,dur=Math.max(.5,(end-r.start)/1000),m={};
+  if(r.nf>8){for(const k of FK)m[k]=r.sum[k]/r.nf;m.blinkRate=r.blinks/dur*60}
+  if(r.nv>8){
+    m.latency=r.speech0!=null?r.speech0:dur;
+    if(r.speech0!=null&&r.lastSpk>r.speech0+.4){let a=0,s=0;for(const [t,sp] of r.vf)if(t>=r.speech0&&t<=r.lastSpk){a++;if(!sp)s++}m.pause=a?s/a:0}
+    if(r.f0.length>8){const f=[...r.f0].sort((a,b)=>a-b),t=f.slice(Math.floor(f.length*.1),Math.ceil(f.length*.9));
+      const mu=t.reduce((a,b)=>a+b,0)/t.length;m.f0=mu;m.f0sd=Math.sqrt(t.reduce((a,b)=>a+(b-mu)**2,0)/t.length)}
+  }
+  if(r.sr)m.hes=(r.text.match(HES)||[]).length;
+  if(bpm&&bpmConf>3&&r.nf>8)m.bpm=bpm;
+  return m;
+}
+function evaluate(m){
+  const B=baseline||DEF,items=[];let sw=0,ss=0;
+  for(const d of IND){
+    const x=m[d.k];if(x==null||!isFinite(x))continue;
+    const b=B[d.k]??DEF[d.k];let s;
+    if(d.k==='hes')s=clamp((x-b)*.3,0,1);
+    else{const rel=(x-b)/(Math.abs(b)+d.eps);s=Math.min(1,(d.abs?Math.abs(rel):Math.max(0,rel))*d.gain)}
+    items.push({...d,x,b,s});sw+=d.w;ss+=d.w*s;
+  }
+  const tot=sw?ss/sw*(+$('#sens').value):0;
+  items.sort((a,b)=>b.s-a.s);
+  return {score:Math.round(100*(1-Math.exp(-2.5*tot))),items};
+}
+function makeBase(){
+  const B={};
+  for(const k in DEF){const v=calRecs.map(m=>m[k]).filter(x=>x!=null&&isFinite(x));B[k]=v.length?v.reduce((a,b)=>a+b,0)/v.length:DEF[k]}
+  return B;
+}
+
+function speak(t){return new Promise(res=>{
+  if(!$('#optTts').checked||!('speechSynthesis' in window))return res();
+  let done=false;const fin=()=>{if(!done){done=true;res()}};
+  const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.onend=fin;u.onerror=fin;
+  setTimeout(fin,1500+t.length*90);speechSynthesis.cancel();speechSynthesis.speak(u);
+})}
+function startSR(r){
+  if(!SR||!$('#optTr').checked)return;
+  try{const s=new SR();s.lang='fr-FR';s.continuous=true;s.interimResults=true;
+    s.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript+' ';r.text=t;$('#tr').textContent='« '+t.trim()+' »'};
+    s.onerror=()=>{};s.start();r.sr=s}catch(e){}
+}
+
+let busy=false;
+async function ask(text,kind){
+  if(busy||rec||!text)return;busy=true;
+  $('#verdict').style.display='none';$('#tr').textContent='';
+  $('#recbar').style.display='flex';$('#recTxt').textContent='Question : '+text;
+  lockBtns(true);
+  await speak(text);
+  rec={kind,q:text,start:performance.now(),dur:+$('#dur').value*1000,nf:0,nv:0,sum:Object.fromEntries(FK.map(k=>[k,0])),blinks:0,bl:false,speech0:null,lastSpk:0,vf:[],f0:[],text:'',sr:null};
+  startSR(rec);
+  $('#recTxt').textContent='Réponds maintenant…';
+  $('#askBtn').textContent='Terminer';$('#askBtn').disabled=false;
+  $('#calBtn').textContent='Terminer';$('#calBtn').disabled=false;
+  busy=false;
+}
+function lockBtns(on){for(const id of ['#askBtn','#calBtn','#skipBtn','#recalBtn'])$(id).disabled=on}
+function stopRec(){
+  if(!rec)return;const r=rec;r.end=performance.now();rec=null;
+  $('#recbar').style.display='none';$('#prog').style.width='0';
+  $('#askBtn').textContent='Analyser';$('#calBtn').textContent='Poser et analyser';
+  if(r.sr){try{r.sr.stop()}catch(e){}setTimeout(()=>finish(r),700)}else finish(r);
+}
+function finish(r){
+  lockBtns(false);
+  const m=metrics(r);
+  if(r.kind==='calib'){
+    calRecs.push(m);calIdx++;
+    if(calIdx>=CALIB.length){baseline=makeBase();phase='ready';setStatus('Étalonnage terminé. À toi de poser les questions !');beep('truth')}
+    showStep();return;
+  }
+  const res=evaluate(m),v=verdictOf(res.score);
+  gTarget=res.score;
+  $('#score').textContent=res.score+' %';$('#score').style.color=v.c;
+  const top=res.items.filter(i=>i.s>.35).slice(0,3).map(i=>i.n.toLowerCase());
+  $('#reasons').textContent=top.length?'Signes relevés : '+top.join(', ')+'.':'Aucun signe de stress marquant.';
+  $('#vTxt').textContent=v.t;$('#vTxt').style.color=v.c;
+  $('#vSub').textContent=res.score+' % de stress par rapport à ton état normal';
+  $('#verdict').style.display='block';
+  renderBars(res);
+  hist.unshift({q:r.q,s:res.score,v});hist=hist.slice(0,20);
+  $('#hist').innerHTML=hist.map(h=>`<li><span>${esc(h.q)}</span><span style="color:${h.v.c}">${h.v.t} · ${h.s} %</span></li>`).join('');
+  beep(v.k);
+}
+function renderBars(res){
+  $('#bars').innerHTML=res.items.length?res.items.map(it=>`<div class="bar"><span>${it.n}</span><i><b style="width:${Math.max(2,Math.round(it.s*100))}%;background:${colOf(it.s)}"></b></i><em>${it.f(it.x)} · base ${it.f(it.b)}</em></div>`).join(''):'<p class="mut">Pas assez de données : visage ou voix non captés.</p>';
+}
+function beep(kind){
+  if(!actx||!$('#optSnd').checked)return;
+  const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime;o.connect(g);g.connect(actx.destination);
+  if(kind==='lie'){o.type='sawtooth';o.frequency.setValueAtTime(140,t);g.gain.setValueAtTime(.25,t);g.gain.setValueAtTime(0,t+.25);g.gain.setValueAtTime(.25,t+.35);g.gain.linearRampToValueAtTime(0,t+.9)}
+  else if(kind==='truth'){o.type='sine';o.frequency.setValueAtTime(880,t);o.frequency.setValueAtTime(1320,t+.12);g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.7)}
+  else{o.type='triangle';o.frequency.setValueAtTime(440,t);o.frequency.linearRampToValueAtTime(300,t+.5);g.gain.setValueAtTime(.2,t);g.gain.linearRampToValueAtTime(0,t+.6)}
+  o.start(t);o.stop(t+1);
+}
+function showStep(){
+  $('#sCal').classList.toggle('on',phase==='calib');$('#sAsk').classList.toggle('on',phase==='ready');
+  if(phase==='calib'){$('#calTitle').textContent=`Étalonnage ${calIdx+1}/${CALIB.length}`;$('#calQ').textContent=CALIB[calIdx]}
+}
+
+/* dessin */
+function drawOverlay(){
+  const w=video.videoWidth,h=video.videoHeight;if(!w)return;
+  if(ov.width!==w||ov.height!==h){ov.width=w;ov.height=h}
+  octx.clearRect(0,0,w,h);if(!lastLm)return;
+  octx.fillStyle='rgba(140,255,210,.6)';
+  for(let i=0;i<lastLm.length;i+=3){const p=lastLm[i];octx.fillRect(p.x*w-1,p.y*h-1,2,2)}
+  if(lastRoi){octx.strokeStyle=rec?'#ff3d3d':'#2fd27a';octx.lineWidth=2;octx.strokeRect(lastRoi.x*w,lastRoi.y*h,lastRoi.w*w,lastRoi.h*h)}
+}
+const poly=$('#poly'),px=poly.getContext('2d');
+const ro=new ResizeObserver(()=>{const r=window.devicePixelRatio||1;poly.width=poly.clientWidth*r;poly.height=poly.clientHeight*r});ro.observe(poly);
+function drawPoly(){
+  const W=poly.width,H=poly.height,r=window.devicePixelRatio||1;if(!W)return;
+  px.fillStyle='#f3ead8';px.fillRect(0,0,W,H);
+  const step=W/NT;
+  px.fillStyle='rgba(255,61,61,.13)';
+  tr.mark.forEach((m,i)=>{if(m)px.fillRect(i*step,0,step+1,H)});
+  px.strokeStyle='rgba(120,90,60,.15)';px.lineWidth=1;px.beginPath();
+  for(let x=0;x<W;x+=20*r){px.moveTo(x,0);px.lineTo(x,H)}for(let y=0;y<H;y+=20*r){px.moveTo(0,y);px.lineTo(W,y)}px.stroke();
+  const lanes=[['face','Visage','#1d4ed8'],['voice','Voix','#c8102e'],['pulse','Pouls','#0f766e']],lh=H/3;
+  lanes.forEach(([k,n,c],li)=>{
+    const a=tr[k];if(a.length<2)return;
+    let mn=Infinity,mx=-Infinity;for(const v of a){if(v<mn)mn=v;if(v>mx)mx=v}
+    const rg=Math.max(mx-mn,1e-6),y0=li*lh;
+    px.strokeStyle=c;px.lineWidth=2*r;px.lineJoin='round';px.beginPath();
+    a.forEach((v,i)=>{const x=(NT-a.length+i)*step,y=y0+lh*.85-(v-mn)/rg*lh*.7;i?px.lineTo(x,y):px.moveTo(x,y)});px.stroke();
+    px.fillStyle=c;px.font=`600 ${13*r}px Archivo,sans-serif`;px.fillText(n,8*r,y0+16*r);
+  });
+}
+function push(k,v){const a=tr[k];a.push(v);if(a.length>NT)a.shift()}
+
+function loop(){
+  requestAnimationFrame(loop);frameN++;
+  const now=performance.now();let face=null;
+  if(fl&&video.readyState>=2&&video.currentTime!==lastVT){
+    lastVT=video.currentTime;
+    try{const r=fl.detectForVideo(video,now);
+      if(r.faceLandmarks&&r.faceLandmarks.length)face=analyzeFace(r.faceLandmarks[0],r.faceBlendshapes?.[0]?.categories||[],now);
+      else{lastLm=null;lastRoi=null;prevBS=null;prevNose=null}
+      lastFace=face;
+    }catch(e){}
+    drawOverlay();
+  }
+  const voice=analyzeVoice();if(voice)lastVoice=voice;
+  if(rec){
+    feedRec(face,voice,now);
+    $('#prog').style.width=Math.min(100,(now-rec.start)/rec.dur*100)+'%';
+    if(rec.kind==='ask'&&frameN%15===0&&rec.nf+rec.nv>30)gTarget=evaluate(metrics(rec,now)).score;
+    if(now-rec.start>=rec.dur)stopRec();
+  }
+  push('face',lastFace?lastFace.agit*2+lastFace.gaze+lastFace.lips:(tr.face.at(-1)||0));
+  push('voice',voice?Math.log10(voice.rms+1e-4):(tr.voice.at(-1)||0));
+  push('pulse',lastLm?pulseVal:0);
+  push('mark',!!rec);
+  drawPoly();
+  gCur+=(gTarget-gCur)*.08;
+  $('#needle').setAttribute('transform',`rotate(${(gCur/100-.5)*180} 100 100)`);
+  if(frameN%10===0){
+    $('#cFace').textContent=!hasCam?'pas de caméra':faceState==='load'?'chargement…':faceState==='err'?'indisponible':lastLm?'détecté':'non détecté';
+    $('#cVoice').textContent=!hasMic?'pas de micro':lastVoice&&lastVoice.speaking?(lastVoice.f0?Math.round(lastVoice.f0)+' Hz':'parle'):'silence';
+    $('#cPulse').textContent=bpm&&bpmConf>3?Math.round(bpm)+' bpm':lastLm?'mesure…':'—';
+  }
+}
+
+$('#startBtn').addEventListener('click',start);
+$('#calBtn').addEventListener('click',()=>rec?stopRec():ask(CALIB[calIdx],'calib'));
+$('#skipBtn').addEventListener('click',()=>{baseline=calRecs.length?makeBase():null;phase='ready';showStep();setStatus('Étalonnage passé : valeurs moyennes utilisées, résultats moins justes.')});
+$('#recalBtn').addEventListener('click',()=>{if(rec||!stream)return;calRecs=[];calIdx=0;phase='calib';showStep()});
+$('#askBtn').addEventListener('click',()=>rec?stopRec():ask($('#q').value.trim(),'ask'));
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!rec)ask($('#q').value.trim(),'ask')});
+$('#pres').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#q').value=b.textContent;$('#q').focus()}});
+$('#camBtn').addEventListener('click',switchCam);
+$('#flip').addEventListener('click',switchCam);
+$('#camCh').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;facing=b.dataset.f;for(const x of $('#camCh').children)x.setAttribute('aria-pressed',String(x===b))});
+if(!SR){$('#optTr').checked=false;$('#optTr').disabled=true}
+drawPoly();
+</script>
+</body>
+</html>
