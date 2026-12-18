@@ -61,6 +61,7 @@
 
 <div id="topbar">
   <button class="b" id="bMenu">☰ Menu</button>
+  <button class="b" id="bSkip" title="Relancer tout de suite (touche R)">⏭ Relancer</button>
   <button class="b" id="bSfx" title="Bruitages">🔊</button>
   <button class="b" id="bMus" title="Musique">🎵</button>
   <button class="b" id="bVR" style="display:none">🥽 VR</button>
@@ -110,8 +111,8 @@
   <p class="small"><a href="tableau-des-records.html" target="_blank">Voir le tableau de tous mes jeux ↗</a></p>
   <h3>📱 Records sur cet appareil</h3>
   <div id="recList" class="small"></div>
-  <p class="small">Commandes : clic / espace / toucher l'écran = faire sauter puis frapper · B = changer de batte · O = changer d'objet.<br>
-  En VR : la batte est dans ta main droite, frappe pour de vrai ! Gâchette droite = faire sauter l'objet · gâchette gauche = changer d'objet · bouton de prise = changer de batte.</p>
+  <p class="small">Commandes : clic / espace / toucher l'écran = faire sauter puis frapper · avec la grenade, re-clic en vol = BOUM ! · R ou ⏭ = relancer sans attendre l'atterrissage (la distance compte quand même) · B = changer de batte · O = changer d'objet.<br>
+  En VR : la batte est dans ta main droite, frappe pour de vrai ! Gâchette droite = faire sauter l'objet, puis faire exploser la grenade · gâchette gauche = changer d'objet (ou relancer pendant un vol) · bouton de prise = changer de batte.</p>
 </div></div>
 
 <!-- SALON RÉSEAU -->
@@ -169,7 +170,7 @@ const OBJS = [
   {id:'pingouin', name:'Pingouin',        icon:'🐧', r:0.32, hit:1.00, drag:0.0021, e:0.20, keep:0.60, mu:0.13, desc:'Glisse sur le ventre'},
   {id:'cochon',   name:'Cochon',          icon:'🐷', r:0.36, hit:0.86, drag:0.0024, e:0.40, keep:0.75, mu:0.45, desc:'Lourd mais rebondit'},
   {id:'baseball', name:'Balle de baseball',icon:'⚾', r:0.20, hit:1.12, drag:0.0013, e:0.50, keep:0.70, mu:0.35, desc:'Vole loin, petite cible'},
-  {id:'grenade',  name:'Grenade',         icon:'💣', r:0.22, hit:0.95, drag:0.0018, e:0.30, keep:0.65, mu:0.60, desc:'BOUM en vol = propulsion'},
+  {id:'grenade',  name:'Grenade',         icon:'💣', r:0.22, hit:0.95, drag:0.0018, e:0.30, keep:0.65, mu:0.60, desc:'Re-clique en vol : BOUM !'},
   {id:'poulet',   name:'Poulet',          icon:'🐔', r:0.30, hit:0.90, drag:0.0030, e:0.25, keep:0.60, mu:0.40, desc:'Plane en battant des ailes'},
   {id:'rugby',    name:'Ballon de rugby', icon:'🏉', r:0.26, hit:1.00, drag:0.0016, e:0.55, keep:0.75, mu:0.40, desc:'Rebonds imprévisibles'},
 ];
@@ -249,7 +250,7 @@ function audio(){
   return AC;
 }
 function tone(f, dur, o={}){
-  if(!AC) return;
+  if(!AC || (typeof fastFwd!=='undefined' && fastFwd && o.dest!==musG)) return;
   const t = AC.currentTime + (o.delay||0);
   const osc = AC.createOscillator(), g = AC.createGain();
   osc.type = o.type||'sine'; osc.frequency.setValueAtTime(f, t);
@@ -260,7 +261,7 @@ function tone(f, dur, o={}){
   osc.connect(g); g.connect(o.dest||sfxG); osc.start(t); osc.stop(t+dur+0.05);
 }
 function noise(dur, o={}){
-  if(!AC) return;
+  if(!AC || (typeof fastFwd!=='undefined' && fastFwd)) return;
   const t = AC.currentTime + (o.delay||0);
   const s = AC.createBufferSource(); s.buffer = noiseBuf;
   const f = AC.createBiquadFilter(); f.type = o.filter||'lowpass';
@@ -632,6 +633,7 @@ for(let i=0;i<420;i++){
 }
 let partIdx = 0;
 function spawn(pos, vel, color, size, life, {add=false, grav=0, grow=1}={}){
+  if(fastFwd) return;
   const p = parts[partIdx++ % parts.length];
   p.s.position.copy(pos); p.v.copy(vel); p.life = p.max = life; p.size=size; p.grav=grav; p.grow=grow;
   p.s.material.color.set(color); p.s.material.blending = add?THREE.AdditiveBlending:THREE.NormalBlending;
@@ -731,7 +733,44 @@ function action(){
   audio();
   if(state==='ready') drop();
   else if(state==='falling' && !inVR) doSwing();
+  else if(state==='flying' && cur.obj.id==='grenade' && !phys.exploded) explodeGrenade(true);
   else if(state==='done' && performance.now()-doneAt > 700) nextThrow();
+}
+
+/* Grenade : explose toute seule au bout de GRENADE_FUSE s, ou quand le joueur clique */
+const GRENADE_FUSE = 3;
+function explodeGrenade(manual){
+  if(phys.exploded || state!=='flying' || cur.obj.id!=='grenade') return;
+  const v = phys.vel, p = phys.pos;
+  phys.exploded = true; v.x += 26; v.y = Math.max(v.y,0) + 20; phys.grounded = false;
+  SFX.boom(); flash.position.copy(p); flash.intensity = 60;
+  if(!fastFwd){
+    bigMsg('BOUM !', manual ? `Explosion à ${fmt(Math.max(0,p.x-phys.hitX))} · ${p.y.toFixed(1).replace('.',',')} m de haut` : 'Propulsion !');
+    for(let k=0;k<50;k++) spawn(p, rv(16), [0xff3d00,0xff9100,0xffea00][k%3], .5+Math.random()*.6, .7, {add:true, grow:2});
+    for(let k=0;k<20;k++) spawn(p, rv(5), 0x666666, .8, 1.6, {grav:-2, grow:3});
+  }
+  objMesh.traverse(m=>{ if(m.isMesh){ if(!m.userData.burnt) m.userData.burnt=m.material; m.material=M(0x222222); } });
+  vrPulse(1, 200);
+  hint('Regarde-la voler… 🚀  (R = relancer tout de suite)');
+}
+
+/* Relancer sans attendre la fin de l'atterrissage : on termine le vol instantanément
+   (la distance reste exacte), puis on prépare le lancer suivant */
+let fastFwd = false;
+function quickRestart(){
+  if(state==='menu' || state==='wait' || state==='over') return;
+  audio();
+  if(state==='flying' || state==='falling'){
+    fastFwd = true;
+    let guard = 0;
+    while((state==='flying' || state==='falling') && guard++ < 60*120) stepPhysics(1/60);
+    fastFwd = false;
+    objHolder.position.copy(phys.pos);
+    if(state==='flying') finishThrow(phys.pos.x - phys.hitX, false);   // sécurité
+  }
+  swing.active = false;
+  if(game.total && game.done >= game.total) return;   // fin du défi : les résultats arrivent
+  if(state==='done' || state==='ready') nextThrow();
 }
 
 /* Frappe : vitesse (m/s), angle d'élévation (rad), azimut (rad), qualité (0..1) */
@@ -747,7 +786,9 @@ function hitObject(speed, elev, az, q, label){
   if(cur.bat.id==='feu') for(let i=0;i<25;i++) spawn(phys.pos, rv(6), Math.random()<.5?0xff6a00:0xffd000, .3, .5, {add:true, grow:.3});
   if(q > .85) SFX.perfect();
   bigMsg(label, `${Math.round(speed*3.6)} km/h · ${Math.round(elev*180/Math.PI)}°`);
-  hint('Regarde-le voler… 🚀');
+  hint(cur.obj.id==='grenade'
+    ? (inVR ? 'Gâchette droite : BOUM ! · gâchette gauche : relancer' : `${isTouch?'Touche':'Clique / Espace'} pour la faire exploser ! · R = relancer`)
+    : (inVR ? 'Regarde-le voler… 🚀 (gâchette gauche : relancer)' : `Regarde-le voler… 🚀  (${isTouch?'⏭':'R'} = relancer tout de suite)`));
   vrPulse(.9, 90);
 }
 function checkDesktopContact(){
@@ -821,14 +862,7 @@ function stepPhysics(dt){
     if(o.id==='poulet' && air && v.y < 0) g *= .45;
     const s = v.length();
     v.x -= o.drag*s*v.x*h; v.y -= (o.drag*s*v.y + g)*h; v.z -= o.drag*s*v.z*h;
-    if(o.id==='grenade' && !phys.exploded && phys.t > 2){
-      phys.exploded = true; v.x += 26; v.y = Math.max(v.y,0) + 20;
-      SFX.boom(); bigMsg('BOUM !', 'Propulsion !'); flash.position.copy(p); flash.intensity = 60;
-      for(let k=0;k<50;k++) spawn(p, rv(16), [0xff3d00,0xff9100,0xffea00][k%3], .5+Math.random()*.6, .7, {add:true, grow:2});
-      for(let k=0;k<20;k++) spawn(p, rv(5), 0x666666, .8, 1.6, {grav:-2, grow:3});
-      objMesh.traverse(m=>{ if(m.isMesh){ if(!m.userData.burnt) m.userData.burnt=m.material; m.material=M(0x222222); } });
-      vrPulse(1, 200);
-    }
+    if(o.id==='grenade' && !phys.exploded && phys.t > GRENADE_FUSE) explodeGrenade(false);
     p.addScaledVector(v, h);
     if(p.y <= o.r){
       p.y = o.r;
@@ -904,7 +938,7 @@ function setupVRControllers(){
     c.addEventListener('disconnected', ()=>{ info.src = null; });
     c.addEventListener('selectstart', ()=>{
       audio();
-      if(info.hand==='left'){ if(state==='ready'||state==='done'){ cycleObj(1); } }
+      if(info.hand==='left'){ if(state==='flying'||state==='falling') quickRestart(); else if(state==='ready'||state==='done'){ cycleObj(1); } }
       else action();
     });
     c.addEventListener('squeezestart', ()=>{ if(state==='ready'||state==='done') cycleBat(1); });
@@ -1040,6 +1074,7 @@ $('rndName').onclick = ()=>{ audio(); SFX.click(); $('name').value = randName();
 $('name').onchange = ()=>{ saveName(); updateHUD(); };
 $('playFree').onclick = ()=>{ audio(); startSolo('free'); };
 $('playChal').onclick = ()=>{ audio(); startSolo('chal'); };
+$('bSkip').onclick = ()=>quickRestart();
 $('bMenu').onclick = ()=>{ audio(); SFX.click(); showMenu(); };
 $('bSfx').onclick = ()=>{ audio(); setSfx(!sfxOn); };
 $('bMus').onclick = ()=>{ audio(); setMusic(!musicOn); };
@@ -1057,6 +1092,7 @@ addEventListener('keydown', e=>{
   if(document.activeElement && document.activeElement.tagName==='INPUT') return;
   if(state==='menu') return;
   if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); action(); }
+  if(e.code==='KeyR'){ e.preventDefault(); quickRestart(); }
   if(e.code==='KeyB' && (state==='ready'||state==='done')) cycleBat(1);
   if(e.code==='KeyO' && (state==='ready'||state==='done')) cycleObj(1);
   if(e.code==='Escape') showMenu();
