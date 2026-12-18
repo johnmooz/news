@@ -109,6 +109,7 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
       <div class="lvls" id="lvls"></div>
       <div class="row hide" id="startRow" style="margin-top:10px"><label>Commencer au niveau <select id="startLv"></select></label></div>
       <div class="rec" id="rec" style="margin-top:8px"></div>
+      <div id="recOnline"></div>
     </div>
     <div class="sec">
       <h2>Surface</h2>
@@ -154,6 +155,9 @@ summary{cursor:pointer;font-weight:700;color:var(--ink)}
 .dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
 .chip.cur{outline:2px solid #fff}
 #info{font-size:13px}
+#hsChip{font-size:13px;color:#ffd84d;border-color:rgba(255,216,77,.35);max-width:min(460px,92vw);overflow:hidden;text-overflow:ellipsis}
+#hsChip.beat{background:#ffd84d;color:#2a1a00}
+#recOnline{color:#ffd84d;font-weight:700;font-size:14px;margin-top:4px}
 #tools{margin-left:auto;display:flex;gap:6px;pointer-events:auto}
 .ib{height:40px;min-width:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:800;font-size:13px;padding:0 10px}
 .ib.off{opacity:.45;text-decoration:line-through}
@@ -196,6 +200,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 <div id="hud" class="hide">
   <div id="top">
     <div class="chip" id="info"></div>
+    <div class="chip hide" id="hsChip" title="Record en ligne (tableau des records)"></div>
     <div id="scores" style="display:contents"></div>
     <div id="tools">
       <button class="ib" id="tMan">Manches</button>
@@ -223,6 +228,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 <div class="ov hide" id="over"><div class="card"><div id="vic"><div class="vt">Victoire !</div><div class="vn" id="vicName"></div></div><h2 id="overT" style="font-size:22px">Classement final</h2><div class="bonus" id="overB"></div><table><thead><tr><th>Rang</th><th>Joueur</th><th class="n">Points</th></tr></thead><tbody id="overR"></tbody></table><div class="row"><button class="btn main" id="again">Rejouer avec les mêmes joueurs</button><button class="btn" id="toMenu">Menu</button></div></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="scores.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -344,10 +350,30 @@ if(LV[store.startLv])$('startLv').value=String(store.startLv);
 if(['stand','sit'].includes(store.vrPos))$('vrPos').value=store.vrPos;
 $('vrPos').addEventListener('change',()=>{store.vrPos=$('vrPos').value;delete store.vrH;save()});
 $('startLv').addEventListener('change',()=>{store.startLv=startLvIdx();save();readOpt();buildLevel(LV[lvIdx()],prevMat())});
+/* ---- Records en ligne (scores.js -> records.json, tableau-des-records.html) ---- */
+const HS=window.HighScore||null;let hsMode=null,hsReady=false;
+function hsModeName(lvSel,nm,np){const n=lvSel==='all'?'Tous les niveaux':(LV[lvSel]?LV[lvSel].name:'?');return `${n} · ${nm} manche${nm>1?'s':''} · ${np} palet${np>1?'s':''}`.slice(0,40)}
+function hsUse(mode,cb){if(!HS||!mode)return;const done=()=>{hsReady=true;cb&&cb()};
+  try{if(hsMode===null){hsMode=mode;HS.init({jeu:'palet',mode,titre:'Palet au bord',page:'palet.html',unite:' pts',plusGrandEstMieux:true,position:'aucun'});setTimeout(()=>HS.rafraichir().then(done,done),50)}
+      else if(hsMode!==mode){hsMode=mode;hsReady=false;HS.setMode(mode).then(done,done)}else done()}catch(e){}}
+function hsText(){if(!HS)return '';const r=HS.get();return r?`Record (${hsMode}) : ${r.joueur} — ${HS.formatScore(r.score,' pts')} · ${HS.formatDate(r.date)}`:`Pas encore de record (${hsMode})`}
+function hsMenu(){if(!HS){$('recOnline').textContent='';return}const m=hsModeName(cfgLevel,+$('nMan').value,+$('nPal').value);
+  $('recOnline').textContent='Record en ligne : chargement…';hsUse(m,()=>{if(hsMode===m&&phase==='menu')$('recOnline').textContent=hsText()})}
+['nMan','nPal'].forEach(id=>$(id).addEventListener('change',()=>hsMenu()));
+async function hsSendAll(){if(!HS||!game||isGuest())return;const humans=game.players.filter(p=>!p.ai&&p.total>0).sort((a,b)=>b.total-a.total);
+  for(const p of humans){try{const r=await HS.envoyer(p.name,Math.round(p.total));if(r===1)toast(`Nouveau record pour ${p.name} : ${p.total} pts !`,'#ffd84d');else if(r>1)toast(`Bravo ${p.name}, ${r}e du top 5 !`,'#ffd84d')}catch(e){}}
+  game.hsText=hsText();updHS(true)}
+function updHS(force){const el=$('hsChip');if(!HS||!game||!hsMode){el.classList.add('hide');return}
+  const r=HS.get(),live=liveMP().mp,tot=game.players.map((p,i)=>p.total+(live[i]||0));let bi=-1;
+  if(!game.over)game.players.forEach((p,i)=>{if(!p.ai&&tot[i]>0&&(!r||tot[i]>r.score)&&(bi<0||tot[i]>tot[bi]))bi=i});
+  const txt=bi>=0?`${game.players[bi].name} bat le record ! (${tot[bi]} pts${r?' contre '+r.score+' pts de '+r.joueur:''})`:hsText();
+  if(!force&&el.textContent===txt)return;el.textContent=txt;el.classList.remove('hide');el.classList.toggle('beat',bi>=0);vrHs=txt}
+let vrHs='';
 function renderLevels(){
   $('startRow').classList.toggle('hide',cfgLevel!=='all');
   $('lvls').innerHTML=LV.map((l,i)=>`<button class="lv ${i===cfgLevel?'on':''}" data-i="${i}">${lvSvg(l)}<b>${i+1}. ${esc(l.name)}</b><small>${esc(l.desc)}</small></button>`).join('')+`<button class="lv ${cfgLevel==='all'?'on':''}" data-i="all"><svg viewBox="0 0 160 26"><path d="M4 20H40L60 12H90L110 20H156" stroke="#d9a066" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="75" cy="12" r="2.5" fill="#000"/><rect x="153" y="10" width="3" height="14" fill="#ff5d5d"/></svg><b>Tous les niveaux</b><small>Un niveau différent à chaque manche.</small></button>`;
   $('mats').innerHTML=Object.keys(MATS).map(k=>`<button class="mt ${k===cfgMat?'on':''}" data-m="${k}"><i style="background:${MATS[k].css}"></i><b>${MATS[k].n}</b><small>${MATS[k].d}</small></button>`).join('')+`<button class="mt ${cfgMat==='random'?'on':''}" data-m="random"><i style="background:conic-gradient(#c98a4e,#cdeefc,#b9c0c8,#b52b3f,#ddbd85,#c98a4e)"></i><b>Aléatoire</b><small>Change à chaque manche</small></button>`;
+  hsMenu();
   const r=(store.rec||{})[recKey()];$('rec').textContent=r?`Record solo (mêmes réglages) : ${r.pts} pts, ${r.name}`:'';
 }
 $('lvls').addEventListener('click',e=>{const b=e.target.closest('.lv');if(!b)return;cfgLevel=b.dataset.i==='all'?'all':+b.dataset.i;if(cfgLevel==='all')$('nMan').value=String(LV.length);readOpt();renderLevels();buildLevel(LV[lvIdx()],prevMat())});
@@ -793,6 +819,7 @@ function startGame(){
   const pl=cfgPlayers.map((p,i)=>({...p,team:teamOf(p,i),id:'h'+i,remote:null}));
   if(mode==='host')Object.values(net.remotes).forEach(r=>pl.push({name:r.name,color:r.color,type:r.type,size:r.size,team:NT?(r.team||0)%NT:0,ai:false,diff:'moyen',id:r.id,remote:r.peer,lastSeq:Array.isArray(r.th)?r.th[0]:0}));
   uniqColors(pl);
+  hsUse(hsModeName(cfgLevel,+$('nMan').value,+$('nPal').value),()=>updHS(true));
   game={teams:NT,relaunch:$('relaunch').value==='1',hist:[],coll:$('coll').value,players:pl.map(p=>({...p,T:makeT(p.type,p.size),total:0,lastSeq:p.lastSeq||0})),manches:+$('nMan').value,per:+$('nPal').value,manche:0,queue:[],cur:-1,sum:null,over:null};
   showGameUI();initAudio();nextManche();
 }
@@ -905,7 +932,7 @@ function gameOver(){
   else game.over={b,rows:r.map(p=>[p.name,p.color,p.total])};
   if(game.teams){const tr=teamRows(null).sort((a,b)=>b.total-a.total);if(!(tr.length>1&&tr[0].total===tr[1].total)){game.over.w=tr[0].short;game.over.c=tr[0].color;game.over.sub=tr[0].name.replace(tr[0].short,'').trim()}}
   else if(!(r.length>1&&r[0].total===r[1].total)){game.over.w=r[0].name;game.over.c=r[0].color;game.over.sub=r[0].total+' points'}
-  showOver(game.over,true);updateHUD();SFX.fanfare();renderLevels();
+  showOver(game.over,true);updateHUD();SFX.fanfare();renderLevels();hsSendAll();
 }
 function confetti(){const c=$('conf');c.innerHTML=Array.from({length:90},()=>`<i style="left:${Math.random()*100}%;background:${COLORS[Math.random()*COLORS.length|0]};animation-duration:${2.5+Math.random()*2.5}s;animation-delay:${Math.random()*1.5}s;transform:rotate(${Math.random()*360}deg)"></i>`).join('');clearTimeout(c._t);c._t=setTimeout(()=>c.innerHTML='',7500)}
 function showOver(o,canAgain){
@@ -933,6 +960,7 @@ $('play').onclick=startGame;
 /* Invité : applique l'état envoyé par l'hôte */
 const ST=['move','rest','fall','gone'];
 function applyState(d){
+  if(typeof d.hsm==='string'&&d.hsm&&d.hsm!==hsMode)hsUse(d.hsm.slice(0,40),()=>updHS(true));
   if(['none','part','full','alt'].includes(d.rl))opt.rails=d.rl;if(WF[d.wd])opt.width=d.wd;if(['stop','spring','void'].includes(d.ss))opt.startS=d.ss;if(['void','spring'].includes(d.es))opt.endS=d.es;
   const num=v=>Number.isFinite(+v)?+v:0;opt.mags=Array.isArray(d.mg)?d.mg.slice(0,8).map(m=>[num(m[0]),num(m[1]),m[2]>0?1:-1]):[];opt.bombs=Array.isArray(d.bm)?d.bm.slice(0,6).map(b=>[num(b[0]),num(b[1])]):[];
   const key=d.lv+'-'+d.mat+'-'+opt.rails+'-'+opt.width+'-'+opt.startS+'-'+opt.endS+'-'+JSON.stringify(opt.mags)+JSON.stringify(opt.bombs);
@@ -963,7 +991,7 @@ function hostState(){
   return {r:'h',ph:phase==='settle'?'rolling':phase,lv:game.li,mat:matKey,rl:opt.rails,wd:opt.width,ss:opt.startS,es:opt.endS,mg:opt.mags,bm:opt.bombs,ba:lv.bombs.map(b=>b.alive?1:0).join(''),man:game.manche,nman:game.manches,cur:game.cur,
     tm:game.teams,pl:game.players.map(p=>[p.name,p.color,p.type,p.total,p.ai?1:0,p.id,p.team||0,p.size||'normal']),
     pk:pucks.filter(p=>p.state!=='gone'||true).map(p=>[r3(p.x),r3(p.z),r3(p.y),ST.indexOf(p.state),p.player]),
-    rel:game.relaunch?1:0,hist:game.hist.slice(-8),hn:game.hist.length,fu:futNames(),lp:pucks.indexOf(lastPuck),aim:[r3(aim.x),r3(aim.ang),r3(aim.pw),aim.from==='last'?1:0],ev,ck:clackCount,sum:game.sum,over:game.over};
+    hsm:hsMode,rel:game.relaunch?1:0,hist:game.hist.slice(-8),hn:game.hist.length,fu:futNames(),lp:pucks.indexOf(lastPuck),aim:[r3(aim.x),r3(aim.ang),r3(aim.pw),aim.from==='last'?1:0],ev,ck:clackCount,sum:game.sum,over:game.over};
 }
 setInterval(()=>{if(net.role==='host'&&net.t&&game&&phase!=='menu')net.t.send(hostState())},66);
 setInterval(()=>{if(net.role==='guest')guestPush(false)},80);
@@ -988,7 +1016,7 @@ function updateScores(){
     vrScores=tr.map((t,k)=>[t.color,`${trk[k]}. ${t.short} : ${tt[k]}${t.mp?` (+${t.mp} en jeu)`:''}`])}
   if(inVR())drawPanel();
 }
-setInterval(()=>{if(game&&phase!=='menu')updateScores()},250);
+setInterval(()=>{if(game&&phase!=='menu'){updateScores();updHS()}},250);
 $('fNew').onclick=()=>{setFrom('new');SFX.tick()};$('fLast').onclick=()=>{setFrom('last');SFX.tick()};
 try{if(store.mans==='1'||(store.mans!=='0'&&innerWidth>=900))$('mans').classList.add('open')}catch(e){}
 $('tMan').onclick=()=>{const o=$('mans').classList.toggle('open');store.mans=o?'1':'0';save();scoreKey=''};
@@ -1070,6 +1098,7 @@ function drawPanel(){
   L.slice(0,showSc?5:9).forEach((l,i)=>{px.fillStyle=i?'#fff4e8':'#ff9a76';px.font=(i?'600 38px':'800 60px')+' Nunito, sans-serif';px.fillText(l,512,i?100+i*48:80)});
   if(showSc){px.fillStyle='rgba(255,255,255,.18)';px.fillRect(60,368,904,3);px.textAlign='left';
     vrScores.slice(0,6).forEach(([c,t],i)=>{const y=420+i*50;px.fillStyle=c;px.beginPath();px.arc(90,y-12,14,0,7);px.fill();px.fillStyle='#fff4e8';px.font='700 38px Nunito, sans-serif';px.fillText(t,120,y)})}
+  if(vrHs&&phase!=='menu'){px.textAlign='center';px.fillStyle='#ffd84d';px.font='700 30px Nunito, sans-serif';px.fillText(vrHs.length>62?vrHs.slice(0,60)+'…':vrHs,512,700)}
   panelTex.needsUpdate=true;
 }
 let active=null,charging=false,chargeT=0;
