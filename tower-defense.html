@@ -48,6 +48,10 @@ button{cursor:pointer}
 .bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#3ecf6a,#9be35a);transition:width .25s}
 #waveTxt{font-size:14px;color:var(--mut)}
 #goldTxt{font-weight:700;color:var(--gold)}
+#recTxt{font-size:12.5px;color:#ffd84d;max-width:260px;line-height:1.25}
+#recTxt.beat{color:#7dff9a;font-weight:700}
+#menuRec{color:#ffd84d;font-size:14px}
+#menuRec a{color:var(--gold)}
 #btns{position:absolute;right:10px;top:10px;display:flex;gap:6px}
 #btns button{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(10,8,6,.62);font-size:21px;display:flex;align-items:center;justify-content:center}
 #btns button.on{background:var(--gold)}
@@ -95,6 +99,7 @@ button{cursor:pointer}
   <div class="sec"><h3>Ton nom</h3>
    <div class="row"><input id="myName" class="inp" maxlength="16" placeholder="Ton nom"><button class="btn" id="rndName" title="Nom au hasard">🎲</button></div></div>
   <div id="opts"></div>
+  <div class="hint" id="menuRec"></div>
   <div class="sec"><h3>Vue au départ</h3><div class="ch" id="viewCh"><button data-v="top">🗺️ Vue de dessus</button><button data-v="fps">👁️ Vue intérieure (FPS)</button></div><div class="hint">Tu peux changer de vue à tout moment pendant la partie.</div></div>
   <div class="sec"><h3>Ordinateurs alliés (partie seul)</h3>
    <div class="step"><button class="btn" id="botM">−</button><b id="botN">1</b><button class="btn" id="botP">+</button><span class="hint" style="margin:0 0 0 6px">Ils tirent et construisent des tours avec toi.</span></div></div>
@@ -131,6 +136,7 @@ button{cursor:pointer}
   <div id="gateBox"><span>🏰</span><div class="bar"><i id="gateBar"></i></div><b id="gateTxt">100</b></div>
   <div id="waveTxt">Vague 1/10</div>
   <div id="goldTxt">💰 100</div>
+  <div id="recTxt"></div>
  </div>
  <div id="btns">
   <button id="bView" title="Changer de vue (V)">👁️</button>
@@ -156,6 +162,7 @@ button{cursor:pointer}
  <div class="row"><button class="big" id="again">Rejouer</button><button class="btn" id="toMenu">Menu</button></div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="scores.js"></script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
@@ -426,12 +433,29 @@ const pById=id=>players.find(p=>p.id===id);
 const tv={cx:0,cz:-36,h:95,zoom:1};
 function fitTop(){const a=camera.aspect;tv.h=clamp(Math.max(78,98/(.93*a*1.12)),78,125)}fitTop();
 
+/* ================= RECORDS EN LIGNE (scores.js → records.json) ================= */
+const HS=window.HighScore||null;
+const LVN={chateau:'Château fort',foret:'Forêt',ville:'Ville'};
+const hsModeOf=(lvl,vg)=>`${LVN[lvl]||lvl} · ${vg==='inf'||+vg===0?'vagues illimitées':vg+' vagues'}`;
+let hsOn=false,hsT=45;
+function hsSync(){if(!HS)return;const m=hsModeOf(ui.lvl,ui.vg);
+ try{if(!hsOn){hsOn=true;HS.init({jeu:'tower-defense',mode:m,titre:'Tower Défense',page:'tower-defense.html',unite:' pts',plusGrandEstMieux:true,position:'aucun'})}
+  else if(HS.getMode()!==m)HS.setMode(m).catch(()=>{})}catch(e){}}
+function recLine(){if(!HS)return '';const r=HS.get();return r?`🏆 Record : ${r.joueur} — ${HS.formatScore(r.score,' pts')} (${HS.formatDate(r.date)})`:'🏆 Pas encore de record dans ce mode'}
+function recHUD(){const el=$('recTxt');if(!HS){el.textContent='';return}const r=HS.get();let best=null;
+ for(const q of players)if(!q.bot&&!q.gone&&q.score>0&&(!best||q.score>best.score))best=q;
+ const beat=best&&(!r||best.score>r.score),t=beat?`🏆 Nouveau record en cours : ${best.name} — ${HS.formatScore(best.score,' pts')}`:recLine();
+ if(el.textContent!==t)el.textContent=t;el.classList.toggle('beat',!!beat)}
+function hsSend(){const p=me();if(!HS||!game||game.hsSent||!p||p.bot||!(p.score>0))return;game.hsSent=true;
+ HS.envoyer(p.name,Math.round(p.score),hsModeOf(ui.lvl,ui.vg)).then(r=>{if(!r)return;$('endS').textContent+=r===1?` 🏆 Nouveau record (${hsModeOf(ui.lvl,ui.vg)}) !`:` 🏅 ${p.name} entre dans le top 5 (${r}e).`;if(r===1)S.win()}).catch(()=>{})}
+setInterval(()=>{if(!HS)return;if(game&&!game.over){hsT-=1;if(hsT<=0){hsT=45;HS.rafraichir().catch(()=>{})}}
+ const el=$('menuRec');if(el){const t=recLine();if(el.dataset.t!==t){el.dataset.t=t;el.innerHTML=t?esc(t)+` · <a href="tableau-des-records.html">voir le tableau des records</a>`:''}}},1000);
 /* ================= MENU ================= */
 $('myName').value=LS.get('td-name','')||rname([],false);
 $('rndName').onclick=()=>{$('myName').value=rname([$('myName').value],false);saveName();S.init();S.click()};
 $('myName').oninput=saveName;function saveName(){LS.set('td-name',$('myName').value)}
 function renderOpts(el,editable,onch){el.innerHTML=['lvl','met','en','vg'].map(k=>`<div class="sec"><h3>${OPT[k].t}</h3><div class="ch" data-k="${k}">${OPT[k].o.map(([v,l])=>`<button data-v="${v}" class="${ui[k]===v?'on':''}" ${editable?'':'disabled'}>${l}</button>`).join('')}</div><div class="hint">${OPT[k].d[ui[k]]||''}</div></div>`).join('');
- el.querySelectorAll('.ch button').forEach(b=>b.onclick=()=>{S.init();S.click();const k=b.parentNode.dataset.k;ui[k]=b.dataset.v;LS.set('td-'+k,ui[k]);renderOpts(el,editable,onch);if(k==='lvl'||k==='met')buildWorld(ui.lvl,ui.met);onch&&onch()})}
+ hsSync();el.querySelectorAll('.ch button').forEach(b=>b.onclick=()=>{S.init();S.click();const k=b.parentNode.dataset.k;ui[k]=b.dataset.v;LS.set('td-'+k,ui[k]);renderOpts(el,editable,onch);if(k==='lvl'||k==='met')buildWorld(ui.lvl,ui.met);onch&&onch()})}
 renderOpts($('opts'),true);
 function renderView(){$('viewCh').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.v===ui.view);b.onclick=()=>{ui.view=b.dataset.v;LS.set('td-view',ui.view);renderView()}})}renderView();
 function renderBots(){$('botN').textContent=ui.bots}renderBots();
@@ -515,7 +539,7 @@ function startGame(cfg){endCleanup();net.inLobby=false;ui.lvl=cfg.lvl;ui.met=cfg
  players=cfg.pl.map((p,i)=>({...p,score:0,gold:100,kills:0,x:(i-(cfg.pl.length-1)/2)*3.2,z:1.5,yaw:0,pitch:-.12,hi:false,tw:-1,cd:rand(.5,1.5),bt:rand(3,6),av:null}));
  players.forEach(p=>{p.av=makeAvatar(p)});
  game={cfg,gate:GATE_MAX,wave:0,total:cfg.vg,phase:'prep',timer:12,queue:[],spawnT:0,over:false,snapT:0,posT:0,nextId:1,dmgFlash:0,shake:0};
- view=ui.view;tv.cx=0;tv.cz=-36;tv.zoom=1;
+ view=ui.view;tv.cx=0;tv.cz=-36;tv.zoom=1;hsSync();
  ['menu','lobby','end','pause','buildPan','towPan'].forEach(i=>$(i).classList.add('hide'));$('hud').classList.remove('hide');
  setView(view);msg('Préparez-vous !',`Construis des tours sur les emplacements dorés · ${game.total?game.total+' vagues':'vagues illimitées'}`,3.5)}
 function setView(v){view=v;const fps=v==='fps';$('cross').classList.toggle('hide',!fps||xrOn);$('touch').classList.toggle('hide',!fps||!touchDev||xrOn);
@@ -795,7 +819,7 @@ function updateFx(dt){for(let i=tracers.length-1;i>=0;i--){const t=tracers[i];t.
 
 /* ================= HUD ================= */
 let hudCache='';
-function updateHUD(){const G=game,p=me();if(!G)return;$('bTower').classList.toggle('on',!!inTower(p));const g=Math.ceil(G.gate);
+function updateHUD(){const G=game,p=me();if(!G)return;recHUD();$('bTower').classList.toggle('on',!!inTower(p));const g=Math.ceil(G.gate);
  const st=[g,G.wave,G.phase,Math.ceil(G.timer),p?p.gold:0,players.map(q=>q.score+'/'+q.gold).join(),place?1:0].join('|');if(st===hudCache)return;hudCache=st;
  $('gateBar').style.width=(g/GATE_MAX*100)+'%';$('gateBar').style.background=g>50?'linear-gradient(90deg,#3ecf6a,#9be35a)':g>25?'linear-gradient(90deg,#e0a52a,#f0c94a)':'linear-gradient(90deg,#d8432f,#ff7a5a)';$('gateTxt').textContent=g;
  $('waveTxt').textContent=G.phase==='prep'?(G.wave?`Vague ${waveLbl(G)} · suivante dans ${Math.max(0,Math.ceil(G.timer))} s`:`Début dans ${Math.max(0,Math.ceil(G.timer))} s`):`Vague ${waveLbl(G)}`;
@@ -809,7 +833,8 @@ function showEnd(m){if(!game)return;game.over=true;firing=false;endPlace();if(do
  $('endS').textContent=m.win?`Les ${game.total} vagues ont été repoussées.`:game.total?`Vous avez tenu jusqu'à la vague ${game.wave} sur ${game.total}.`:`Vous avez tenu ${game.wave} vague${game.wave>1?'s':''}.`+recordTxt();
  $('endList').innerHTML=[...players].sort((a,b)=>b.score-a.score).map((p,i)=>`<div><span>${['🥇','🥈','🥉'][i]||(i+1)+'.'} <span style="color:${hex(p.color)}">${esc(p.name)}</span>${p.bot?' 🤖':''}</span><span><b>${p.score}</b> pts · ${p.kills} ennemis</span></div>`).join('');
  $('again').classList.toggle('hide',net.online&&!net.host&&m.host);$('again').textContent=net.online?(net.host?'Retour à la salle':'Salle d\'attente'):'Rejouer';
- $('end').classList.remove('hide');m.win?S.win():S.lose()}
+ $('end').classList.remove('hide');m.win?S.win():S.lose();hsSend()}
+
 
 /* ================= INIT ================= */
 buildWorld(ui.lvl,ui.met);S.apply();
