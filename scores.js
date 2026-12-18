@@ -22,7 +22,7 @@
    ===================================================================== */
 (function () {
   // ---- À REMPLIR une seule fois : l'adresse de ton Worker Cloudflare ----
-  const WORKER_URL = "https://records-jeux.VOTRE-NOM.workers.dev";
+  const WORKER_URL = "https://records-jeux.johnmooz.workers.dev";
   // -----------------------------------------------------------------------
 
   // records.json est à côté de scores.js (secours si le Worker ne répond pas)
