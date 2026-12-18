@@ -63,6 +63,9 @@ body.touch #fwd{display:flex}
 #lockNote{display:none;font-size:13px;color:var(--acc);margin:-4px 0 10px}
 #settings.locked .card,#settings.locked .seg{pointer-events:none;opacity:.55}
 #settings.locked #lockNote{display:block}
+#recOnline{width:100%;font-size:13.5px;color:#ffd84d;margin-top:2px}
+#hudBest{color:#ffd84d;max-width:min(440px,46vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hudBest.beat{background:#ffd84d!important;color:#2a1a00}
 #players{position:absolute;top:96px;right:10px;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
 #players div{background:rgba(0,0,0,.55);padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600}
 </style>
@@ -122,6 +125,7 @@ body.touch #fwd{display:flex}
       <button class="btn sec" id="btnVR" disabled>🥽 Entrer en VR</button>
       <button class="btn pri" id="btnPlay">▶ Jouer sur l'écran</button>
       <div id="vrnote">Recherche d'un casque VR…</div>
+      <div id="recOnline"></div>
     </div>
     <div class="help">
       <b>En VR (Meta Quest) :</b> tendez les bras de chaque côté comme un balancier. Si vous penchez à droite, <b>baissez le bras gauche</b> (et inversement). Poussez un <b>joystick vers l'avant</b> pour avancer : trop vite, et vous tanguez ! Gâchette = rejouer, A/X = décor suivant, B/Y = changer de support, clic du joystick = changer de mode.<br>
@@ -151,6 +155,7 @@ body.touch #fwd{display:flex}
   </div>
 </div>
 
+<script src="scores.js"></script>
 <script type="module">
 import * as THREE from 'three';
 
@@ -723,7 +728,7 @@ function buildSupport(){
 }
 const MODE_NAME={novice:'Novice',normal:'Sans chute',equilibre:'Équilibre'};
 function scenName(){return scen==='plongeoir'?'Plongeoir '+divH+' m':SCEN[scen].name;}
-function updateLabel(){document.getElementById('hudScen').textContent=scenName()+' · '+SUP[sup].name+' · '+MODE_NAME[mode]+' · '+DIFF[diff].name+(windOn?'':' · sans vent');}
+function updateLabel(){hsSync();document.getElementById('hudScen').textContent=scenName()+' · '+SUP[sup].name+' · '+MODE_NAME[mode]+' · '+DIFF[diff].name+(windOn?'':' · sans vent');}
 function buildWorld(name){
   clearWorld();L=SCEN[name].L;if(name==='plongeoir')SCEN.plongeoir.floor=-divH;
   if(name==='immeuble')buildImmeuble(L);else if(name==='rocher')buildRocher(L);else if(name==='gymnase')buildGymnase(L);else if(name==='arbres')buildArbres(L);else buildPlongeoir(L);
@@ -748,7 +753,30 @@ const slotDir=s=>s%2===0?1:-1;
 const zOf=(dir,p)=>dir===1?-p:-(L-p);
 
 function bestKey(){return 'funambule_'+scen+(scen==='plongeoir'?divH:'')+'_'+diff+(sup==='corde'?'':'_'+sup)+(mode==='normal'?'_n':mode==='novice'?'_nov':'')+(windOn?'':'_sv');}
-function updateBestLabel(){const b=store.get(bestKey());document.getElementById('hudBest').textContent='Record : '+(b?(b.time?b.time.toFixed(1)+' s ✓':b.dist.toFixed(1)+' m'):'—');}
+// ---------- Records en ligne (scores.js -> records.json -> tableau-des-records.html) ----------
+const HS=window.HighScore||null;let hsMode=null,hsRank=-1;
+function hsModeName(){
+  const lieu=scen==='plongeoir'?'Plongeoir '+divH+' m':({immeuble:'Immeuble',rocher:'Rocher',gymnase:'Gymnase',arbres:'Arbres'})[scen];
+  const parts=[lieu,{corde:'Corde',poutre:'Poutre',planche:'Planche',tronc:'Tronc'}[sup],MODE_NAME[mode]];
+  if(mode!=='novice'){parts.push(DIFF[diff].name);if(!windOn)parts.push('sans vent');}
+  let m=parts.join(' · ');if(m.length>40)m=parts.join('·');
+  if(m.length>40)m=m.replace('Plongeoir','Plong.').replace('Sans chute','S. chute').replace('sans vent','s/vent').replace('Difficile','Diff.').replace('Réaliste','Réal.');
+  return m.slice(0,40);}
+function hsSync(){if(!HS)return;const m=hsModeName();
+  try{if(hsMode===null){hsMode=m;HS.init({jeu:'funambule',mode:m,titre:'Marche sur une corde',page:'marche-sur-une-corde.html',unite:' s',plusGrandEstMieux:false,decimales:1,position:'aucun'});setTimeout(()=>HS.rafraichir().then(updateBestLabel,updateBestLabel),60);}
+      else if(hsMode!==m){hsMode=m;HS.setMode(m).then(updateBestLabel,updateBestLabel);}}catch(e){}
+  updateBestLabel();}
+const hsFmt=v=>HS.formatScore(v,' s',1);
+function hsText(full){if(!HS||!hsMode)return '';const r=HS.get();if(!r)return '🏆 Pas encore de record'+(full?' ('+hsMode+')':'');
+  return '🏆 Record : '+r.joueur+' — '+hsFmt(r.score)+(full?' · '+HS.formatDate(r.date)+' ('+hsMode+')':'');}
+function updateBestLabel(){
+  const el=document.getElementById('hudBest');let t=hsText(false),beat=false;
+  const r=HS&&hsMode?HS.get():null;
+  if(r&&state==='walking'){const rest=r.score-runTime;t=rest>0?'🏆 '+r.joueur+' '+hsFmt(r.score)+' · encore '+hsFmt(rest)+' pour le battre':'🏆 Record de '+r.joueur+' ('+hsFmt(r.score)+') hors de portée';beat=rest>0;}
+  else if(state==='won'&&hsRank===1){t='🎉 '+myName+' bat le record : '+hsFmt(lastResult.tm);beat=true;}
+  if(!t){const b=store.get(bestKey());t='Record : '+(b?(b.time?b.time.toFixed(1)+' s ✓':b.dist.toFixed(1)+' m'):'—');}
+  el.textContent=t;el.classList.toggle('beat',beat&&state==='won');
+  const m=document.getElementById('recOnline');if(m)m.textContent=hsText(true);}
 
 const VR_KEYS='Gâchette : rejouer · A/X : décor · B/Y : support · joystick : mode';
 function restart(){
@@ -757,7 +785,7 @@ function restart(){
   hideMsg();if(renderer.xr.isPresenting)needRecenter=3;
   setHint(mode==='novice'?(touch?'Maintenez AVANCER · vous restez droit':'Z/W/↑ : avancer · souris haut/bas : regarder le vide'):touch?'Glissez le doigt à gauche/droite pour équilibrer · maintenez AVANCER':'Souris ←/→ (ou Q/D) : balancier · Z/W/↑ : avancer · Maj : plus vite');
   const face=net.role&&remotes.size?'Votre adversaire arrive en face !':'Penché à droite ? Baissez le bras gauche.';
-  vrMessage('Prêt ?',['Tendez les bras de chaque côté.',face,'Joystick vers l\'avant = avancer doucement.',SUP[sup].name+' · '+MODE_NAME[mode]+(windOn?'':' · sans vent'),net.role==='guest'?'Réglages choisis par l\'hôte':VR_KEYS]);
+  vrMessage('Prêt ?',[hsText(false)||'Tendez les bras de chaque côté.',face,'Joystick vers l\'avant = avancer doucement.',SUP[sup].name+' · '+MODE_NAME[mode]+(windOn?'':' · sans vent'),net.role==='guest'?'Réglages choisis par l\'hôte':VR_KEYS]);
 }
 function startFall(){state='falling';fallT=0;fallV=0;fallY=0;fallX=0;fallRoll=roll;fallDir=Math.sign(roll)||1;impact=false;splashed=false;fallBase=ropeYP;sound.fall(SCEN[scen].low);pulse(1,500);ropeVib=.3;
   fadeMesh.material.color.setHex(SCEN[scen].water?0x1a6fb0:0x000000);}
@@ -780,8 +808,12 @@ function finishFall(){
 function win(){
   state='won';winT=0;sound.win();spawnConfetti(ROPEX[slotRope(mySlot())],zOf(slotDir(mySlot()),L)-slotDir(mySlot())*1.5);pulse(.6,300);
   const b=store.get(bestKey());const rec=!b||!b.time||runTime<b.time;if(rec)store.set(bestKey(),{dist:L,time:runTime});updateBestLabel();lastResult={w:1,tm:runTime};
-  setTimeout(()=>{if(state!=='won')return;const st=standings();
-    showResult('Traversée réussie ! 🎉',`${L} m en <b>${runTime.toFixed(1)} s</b>${rec?' — nouveau record !':''}${st?'<br><br>'+st:''}`,['Bravo ! 🎉',`${L} m en ${runTime.toFixed(1)} s${rec?' · record !':''}`,...(st?[st]:[]),VR_KEYS]);},1500);
+  hsRank=-1;const tm=Math.round(runTime*10)/10;
+  if(HS&&hsMode)HS.envoyer(myName,tm,hsMode).then(rg=>{hsRank=rg;updateBestLabel();},()=>{hsRank=0;});
+  const show=()=>{if(state!=='won')return;const st=standings();
+    const rt=hsRank===1?' — nouveau record en ligne !':hsRank>1?` — ${hsRank}e du top 5 !`:rec?' — votre meilleur temps !':'';
+    showResult('Traversée réussie ! 🎉',`${L} m en <b>${runTime.toFixed(1)} s</b>${rt}<br><small>${esc(hsText(true))}</small>${st?'<br><br>'+esc(st):''}`,['Bravo ! 🎉',`${L} m en ${runTime.toFixed(1)} s${rt}`,hsText(false),...(st?[st]:[]),VR_KEYS]);};
+  setTimeout(show,1500);setTimeout(()=>{if(hsRank>0)show();},4000);
 }
 // changements de réglages (réservés à l'hôte en multijoueur)
 function canEdit(){if(net.role==='guest'){setHint('Réglages choisis par l\'hôte de la partie');vrMessage('Réglages',['Seul l\'hôte peut changer les réglages.']);return false;}return true;}
@@ -835,7 +867,8 @@ function drawHud(){
   remotes.forEach(rm=>{const x=22+(k%2)*240,y=262+Math.floor(k/2)*30;g.fillStyle='#'+SLOT_COL[rm.slot%4].toString(16).padStart(6,'0');g.fillRect(x,y-15,14,14);
     g.fillStyle='#eef2f7';g.fillText((rm.name+' : '+resText({res:rm.tgt.lr,p:rm.tgt.p,s:rm.tgt.s})).slice(0,22),x+22,y);k++;
     if(rm.tgt.lr&&rm.tgt.lr.w){g.fillStyle='rgba(255,181,71,.0)';}});
-  if(!remotes.size){g.fillStyle='#9aa7b8';g.fillText(scenName()+' · '+SUP[sup].name,22,270);}
+  if(!remotes.size){g.fillStyle='#9aa7b8';g.fillText(scenName()+' · '+SUP[sup].name,22,266);}
+  g.fillStyle='#ffd84d';g.font='bold 19px system-ui,sans-serif';g.fillText(document.getElementById('hudBest').textContent.slice(0,44),22,remotes.size>2?306:296);
   hudTex.needsUpdate=true;
 }
 
@@ -1041,6 +1074,7 @@ function onState(d){
   let r=remotes.get(d.id);
   if(!r||r.slot!==pl.slot||r.name!==pl.name){if(r)removeRemote(d.id);r={id:d.id,name:pl.name,slot:pl.slot,av:makeAvatar(pl.name,pl.slot),cur:null,tgt:d};remotes.set(d.id,r);}
   if(!r.cur||Math.abs(d.z-r.cur.z)>3)r.cur=JSON.parse(JSON.stringify(d));
+  const wasWin=r.tgt&&r.tgt.lr&&r.tgt.lr.w;if(d.lr&&d.lr.w&&!wasWin&&HS)setTimeout(()=>HS.rafraichir().then(updateBestLabel,updateBestLabel),2500); // un autre joueur a peut-être battu le record
   r.tgt=d;r.seen=performance.now();
 }
 function updateRemotes(dt){
@@ -1145,7 +1179,7 @@ function loop(){
   for(const f of anims)f(elapsed,dt);
   if(confPts.visible){confT+=dt;for(let i=0;i<CONF;i++){confVel[i*3+1]-=6*dt;for(let k=0;k<3;k++)confPos[i*3+k]+=confVel[i*3+k]*dt;confVel[i*3]*=.99;confVel[i*3+2]*=.99;}
     confGeo.attributes.position.needsUpdate=true;if(confT>5)confPts.visible=false;}
-  hudTimer-=dt;if(hudTimer<=0&&state!=='menu'){hudTimer=.1;drawHud();document.getElementById('hudTime').textContent=runTime.toFixed(1)+' s';updatePlayersHud();}
+  hudTimer-=dt;if(hudTimer<=0&&state!=='menu'){hudTimer=.1;drawHud();document.getElementById('hudTime').textContent=runTime.toFixed(1)+' s';updatePlayersHud();updateBestLabel();}
   netTimer-=dt;if(netTimer<=0){netTimer=1/15;sendState();}
   hudMesh.visible=vr&&state!=='menu';deskPole.visible=!vr&&state!=='menu'&&mode!=='novice';
   const danger=state==='walking'&&mode!=='novice'?Math.abs(roll)/fallA:0;
