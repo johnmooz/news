@@ -62,6 +62,8 @@
   .rk{display:flex;gap:8px;align-items:center;font-size:18px;padding:4px 0;border-bottom:1px solid #eadbc4;text-align:left}
   .rk span:last-child{margin-left:auto}
   #playersPill{font-size:13px;max-width:46vw}
+  #recordPill{font-size:13px;font-weight:600;max-width:60vw;pointer-events:auto;cursor:pointer;color:#ffd84d}
+  #recordPill table{color:#fff;font-size:13px}
   kbd{background:#eadbc4;border-radius:5px;padding:0 5px;font-family:inherit;font-weight:700}
 </style>
 </head>
@@ -79,6 +81,7 @@
   </div>
   <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
     <div class="pill" id="timer">⏱ 0:00.0</div>
+    <div class="pill hidden" id="recordPill"></div>
     <div class="pill" id="clockPill"><div class="clock"><i id="hh"></i><i id="mm"></i></div><span id="clockTxt">13:00</span></div>
   </div>
   <div id="right"><button class="pill" id="pauseBtn" aria-label="Pause">❚❚</button><button class="pill" id="muteBtn" aria-label="Musique">🔊</button><button class="pill" id="v3dBtn" aria-label="Vue 3D">3D</button><button class="pill hidden" id="vrHudBtn" aria-label="VR">🥽</button></div>
@@ -91,7 +94,7 @@
   <div class="card">
     <h1>Esquive les profs</h1>
     <p>Entre dans l'école, trouve les clés et file à ta place sans te faire repérer par les adultes !</p>
-    <div class="row"><label for="nameIn">Ton nom</label><input id="nameIn" maxlength="14" autocomplete="off"><button class="btn b4 mini" id="diceBtn" title="Nom au hasard">🎲</button></div>
+    <div class="row"><label for="nameIn">Ton nom</label><input id="nameIn" maxlength="20" autocomplete="off"><button class="btn b4 mini" id="diceBtn" title="Nom au hasard">🎲</button></div>
     <div class="seg">
       <button data-mode="facile">Facile</button><button data-mode="normal" class="on">Normal</button><button data-mode="difficile">Difficile</button>
       <button data-mode="zombie">🧟 Zombie</button><button data-mode="cycle">🌗 Jour / Nuit</button>
@@ -156,6 +159,7 @@
   </div>
 </div>
 
+<script src="scores.js"></script>
 <script>
 (() => {
 'use strict';
@@ -397,6 +401,7 @@ function startGame(w, players){
   $('pauseBtn').classList.toggle('hidden',ROLE!=='solo');
   buildBG();
   if(V3D.on) build3D();
+  recBestMsg=''; recordMode();
   state='play';
   show('hud'); hide('startScreen'); hide('endScreen'); hide('pauseScreen'); hide('lobbyScreen');
   const isTouch = matchMedia('(pointer:coarse)').matches;
@@ -428,7 +433,8 @@ function applyEv(e){
     case 'door': if(doorOpen) return; doorOpen=true; FLOORS[TARGET.f][TARGET.d[1]][TARGET.d[0]]='D'; worldChanged(); showToast('🔓 Ta classe est ouverte !'); openSnd(); break;
     case 'arrive': if(!p||p.status!=='play') return; p.status='arrived'; p.time=e.t; p.f=SEAT.f; p.x=SEAT.x; p.y=SEAT.y; p.tx=null;
       if(me){ won=true; beep(523,.12); setTimeout(()=>beep(659,.12),130); setTimeout(()=>beep(784,.25),260);
-        if(PL.length>1) showToast(`🎉 Tu es en classe en ${fmt(e.t)} !`); }
+        if(PL.length>1) showToast(`🎉 Tu es en classe en ${fmt(e.t)} !`);
+        sendRecord(e.t); }
       else showToast(`✅ ${who} est arrivé en classe !`);
       break;
     case 'caught': case 'eaten': if(!p||p.status!=='play') return; p.status=e.k; p.by=e.by||'';
@@ -478,6 +484,41 @@ function showEnd(rk){
   endScreen(title, rows, ROLE==='host' ? 'Tu peux relancer une partie avec les mêmes joueurs.' : 'L\'hôte peut relancer une partie.');
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ================== RECORDS EN LIGNE (scores.js → tableau des records) ==================
+const REC_MODES={facile:'Facile',normal:'Normal',difficile:'Difficile',zombie:'Zombie',cycle:'Jour / Nuit'};
+const HS = () => window.HighScore || null;
+let recHolder='';
+const recKey = r => r ? r.joueur+'|'+r.score : '';
+function recordInit(){
+  if(!HS()) return;
+  HS().init({jeu:'esquive-les-profs', titre:'Esquive les profs', mode:REC_MODES[diffKey], plusGrandEstMieux:false,
+             unite:' s', decimales:1, cible:'recordPill'});
+  $('recordPill').classList.remove('hidden');
+}
+function recordMode(){
+  if(!HS()) return;
+  HS().setMode(REC_MODES[diffKey]).then(()=>{ recHolder=recKey(HS().get()); });
+}
+async function recordWatch(){      // quelqu'un a-t-il battu le record pendant la partie ?
+  if(!HS() || state!=='play') return;
+  await HS().rafraichir();
+  const r=HS().get(), k=recKey(r);
+  if(r && recHolder && k!==recHolder) showToast(`🏆 Nouveau record : ${r.joueur} en ${fmt(+r.score)} !`);
+  recHolder=k;
+}
+setInterval(recordWatch,30000);
+async function sendRecord(t){
+  if(!HS()) return;
+  const mode=REC_MODES[diffKey];
+  try{
+    const rang=await HS().envoyer(P.name,Math.round(t*10)/10,mode);
+    recHolder=recKey(HS().get());
+    const msg = rang===1 ? '🏆 NOUVEAU RECORD du jeu ('+mode+') !' : rang>1 ? `🏅 Tu entres dans le top 5 (${rang}e) !` : '';
+    if(msg){ showToast(msg); toastT=3; const b=$('endBest'); if(b) b.textContent=msg; recBestMsg=msg; }
+  }catch(e){}
+}
+let recBestMsg='';
 
 // ================== ZOMBIES ==================
 const inRoom=(room,f,x,y)=>room.f===f && x>=room.r[0] && x<=room.r[2] && y>=room.r[1] && y<=room.r[3];
@@ -711,7 +752,7 @@ function fmt(t){ const m=Math.floor(t/60), s=t-m*60; return `${m}:${s<10?'0':''}
 function endScreen(t,txt,best){
   document.getElementById('endTitle').innerHTML=t;
   document.getElementById('endText').innerHTML=txt;
-  document.getElementById('endBest').textContent=best;
+  document.getElementById('endBest').textContent=recBestMsg ? recBestMsg+(best?' · '+best:'') : best;
   setTimeout(()=>{ if(state==='end') show('endScreen'); }, V3D.xr ? 6500 : (CFG&&CFG.zombie&&won?1600:600));
 }
 
@@ -975,6 +1016,7 @@ function updateHUD(dt){
   tension += (Math.min(1,m*1.4)-tension)*0.08;
   hudT-=dt; if(hudT>0) return; hudT=0.1;
   timerEl.textContent='⏱ '+fmt(elapsed);
+  const rr=HS()&&HS().get(); timerEl.style.color = rr && elapsed>+rr.score ? '#ff9c8a' : '';
   const v=V||P;
   floorEl.textContent = v.f===1 ? '🏫 1er étage' : (v.y>25.2 ? '🚶 Dehors' : '🏫 Rez-de-chaussée');
   alertFill.style.width=Math.min(100,m*100)+'%';
@@ -1126,13 +1168,14 @@ function toMenu(){
 // ---- Menu : nom, mode, solo, VR ----
 const nameIn=$('nameIn');
 nameIn.value=myName;
-function setName(n){ myName=(n||'').trim().slice(0,14)||randomName(); nameIn.value=myName; try{ localStorage.setItem('esquive-nom',myName); }catch(e){} }
+function setName(n){ myName=(n||'').trim().slice(0,20)||randomName(); nameIn.value=myName; try{ localStorage.setItem('esquive-nom',myName); }catch(e){} }
 nameIn.addEventListener('change',()=>setName(nameIn.value));
 $('diceBtn').onclick=()=>setName(randomName());
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{
   diffKey=b.dataset.mode;
   document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x===b));
 }));
+recordInit();
 $('soloBtn').onclick=()=>{ initAudio(); setName(nameIn.value); startSolo(); };
 $('vrBtn').onclick=()=>{ initAudio(); setName(nameIn.value); startSolo(); enterVR(); };
 $('againBtn').onclick=()=>{ initAudio(); if(ROLE==='host') hostStart(); else startSolo(); };
@@ -1241,9 +1284,9 @@ function netRecv(d){
     if(d.t==='hello'){
       if(state==='play'){ NET.tr.sendTo(d.from,{t:'busy'}); return; }
       const ex=NET.lobby.find(p=>p.id===d.from);
-      if(ex) ex.name=String(d.name||'Joueur').slice(0,14);
+      if(ex) ex.name=String(d.name||'Joueur').slice(0,20);
       else { if(NET.lobby.length>=4){ NET.tr.sendTo(d.from,{t:'full'}); return; }
-        const used=NET.lobby.map(p=>p.color); NET.lobby.push({id:d.from,name:String(d.name||'Joueur').slice(0,14),color:PCOLORS.find(c=>!used.includes(c))||'#999'}); }
+        const used=NET.lobby.map(p=>p.color); NET.lobby.push({id:d.from,name:String(d.name||'Joueur').slice(0,20),color:PCOLORS.find(c=>!used.includes(c))||'#999'}); }
       lobbyBroadcast();
     } else if(d.t==='pos'){
       const p=PL.find(q=>q.id===d.from);
@@ -1530,6 +1573,7 @@ function drawVRHud(){
   c.fillStyle='#4a3f36'; c.fillRect(24,116,464,16);
   c.fillStyle= showE ? '#2ecc71' : '#ff6b3f'; c.fillRect(24,116,464*(showE?P.energy/100:Math.min(1,m)),16);
   c.fillStyle='#fff'; c.font='20px sans-serif'; c.fillText(showE?'Énergie':'Alerte',24,136);
+  const rr=HS()&&HS().get(); if(rr){ c.fillStyle='#ffd84d'; c.fillText(`🏆 ${rr.joueur} ${fmt(+rr.score)}`,200,136); c.fillStyle='#fff'; }
   const msg = state==='end' ? $('endTitle').textContent : (toastT>0 ? toastEl.textContent : (P.status!=='play'?'Tu regardes la suite…':''));
   if(msg){ c.font='bold 26px sans-serif'; const words=msg.split(' '); let line='', y=170;
     for(const w of words){ if(c.measureText(line+w).width>464){ c.fillText(line,24,y); line=''; y+=30; } line+=w+' '; } c.fillText(line,24,y); }
