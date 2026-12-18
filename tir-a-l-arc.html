@@ -64,6 +64,7 @@ input[type=text]{flex:1}
   <div class="sec"><h3>Mode de jeu</h3>
    <div class="seg" id="modeSeg"><button data-v="cible" class="on">🎯 Cibles</button><button data-v="fps">⚔️ FPS chacun pour soi</button><button data-v="td">🏰 Tower défense</button></div>
    <div class="mdesc" id="modeDesc"></div>
+   <a id="recMenu" href="tableau-des-records.html" style="display:block;margin-top:8px;color:var(--gold);font-weight:700;font-size:15px;text-decoration:none"></a>
   </div>
 
   <div class="sec"><h3>Joueurs (partie locale)</h3>
@@ -142,7 +143,7 @@ input[type=text]{flex:1}
 </style>
 <div id="hud" class="hide">
  <div id="score"></div>
- <div id="info"><span id="infoT"></span><div id="castle" class="hide"><i></i></div></div>
+ <div id="info"><span id="infoT"></span><div id="rec" style="font-size:12px;color:#f2c230;margin-top:2px"></div><div id="castle" class="hide"><i></i></div></div>
  <div id="btns" class="p"><button id="vrBtn" class="hide" title="Entrer en VR">🥽</button><button id="zoomBtn" class="hide" title="Zoom">🔍</button><button id="musBtn" title="Musique">🎵</button><button id="pauseBtn" title="Menu">⏸</button></div>
  <div id="cross"></div><div id="pow"><i></i></div>
  <div id="wsw" class="p"><button data-w="arc">🏹 Arc</button><button data-w="arbalete">⌖ Arbalète</button></div>
@@ -163,6 +164,7 @@ input[type=text]{flex:1}
 <div id="end" class="ov hide"><div class="box"><h2 id="endT">Fin de partie</h2><div id="endS" class="note"></div><div id="rank"></div>
  <button class="btn main" id="again">Rejouer</button><button class="btn gold hide" id="backLobby">Salle d'attente</button><button class="btn" id="toMenu">Menu</button></div></div>
 
+<script src="scores.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
@@ -374,6 +376,7 @@ function makeEnemy(type){const T=ETYPES[type],g=new THREE.Group(),body=mat(T.col
  g.userData={legs,body,hb,fg};world.add(g);return g}
 
 /* ================= ÉTAT ================= */
+const HS=window.HighScore||null,HSM={cible:'Cibles',fps:'FPS chacun pour soi',td:'Tower défense'},HSU={cible:' pts',fps:' élim.',td:' pts'};let hsCur=null;
 let game=null,players=[],enemies=[],orbs=[],paused=false,lastCfg=null;
 let ci=null,td=null;
 const net={peer:null,conns:[],conn:null,host:false,online:false,myId:0,code:'',lobbyMode:'cible',inLobby:false};
@@ -389,7 +392,7 @@ $('myName').value=LS.get('arc_name','')||rname([]);
 $('myDice').onclick=()=>{$('myName').value=rname([$('myName').value]);LS.set('arc_name',$('myName').value)};
 $('myName').oninput=()=>LS.set('arc_name',$('myName').value);
 function segInit(id,key,cb){const el=$(id);el.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.v===ui[key]);b.onclick=()=>{ui[key]=b.dataset.v;LS.set('arc_'+(key==='weapon'?'weap':key),ui[key]);el.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));cb&&cb()}})}
-segInit('weapSeg','weapon',()=>{$('weapDesc').textContent=WEAP_D[ui.weapon];renderSlots()});segInit('modeSeg','mode',()=>{$('modeDesc').textContent=MODE_D[ui.mode];renderSlots()});
+segInit('weapSeg','weapon',()=>{$('weapDesc').textContent=WEAP_D[ui.weapon];renderSlots()});segInit('modeSeg','mode',()=>{hsMode(ui.mode);$('modeDesc').textContent=MODE_D[ui.mode];renderSlots()});
 $('weapDesc').textContent=WEAP_D[ui.weapon];$('modeDesc').textContent=MODE_D[ui.mode];
 $('count').innerHTML=[1,2,3,4,5,6].map(n=>`<option ${n===ui.count?'selected':''}>${n}</option>`).join('');
 $('count').onchange=()=>{ui.count=+$('count').value;LS.set('arc_n',ui.count);renderSlots()};
@@ -447,7 +450,7 @@ $('joinBtn').onclick=()=>{initAudio();const code=$('joinCode').value.trim().toUp
 function showLobby(){net.inLobby=true;$('menu').classList.add('hide');$('lobby').classList.remove('hide');$('end').classList.add('hide');$('hud').classList.add('hide');$('code').textContent=net.code;renderLobby()}
 function renderLobby(){if(!net.inLobby)return;$('lobList').innerHTML=players.map(p=>`<div><span style="color:#${p.color.toString(16).padStart(6,'0')}">●</span><span style="flex:1">${esc(p.name)}${p.id===net.myId?' (toi)':''}</span><span>${p.bot?'🤖 Ordinateur':'Humain'} · ${p.weapon==='arc'?'Arc':'Arbalète'}</span>${net.host&&p.bot?`<button class="btn" data-rm="${p.id}" style="min-height:36px;padding:2px 10px">✕</button>`:''}</div>`).join('');
  $('lobList').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{players=players.filter(p=>p.id!==+b.dataset.rm);lobbyBroadcast()});
- $('lobMode').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.v===net.lobbyMode);b.disabled=!net.host;b.onclick=()=>{net.lobbyMode=b.dataset.v;lobbyBroadcast()}});
+ $('lobMode').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.v===net.lobbyMode);b.disabled=!net.host;b.onclick=()=>{net.lobbyMode=b.dataset.v;lobbyBroadcast()}});hsMode(net.lobbyMode);
  $('lobBot').classList.toggle('hide',!net.host);$('lobStart').classList.toggle('hide',!net.host);
  $('lobNote').textContent=net.host?'Les amis tapent ce code dans « Rejoindre ». Tu peux ajouter des ordinateurs.':'En attente du lancement par l\'hôte…'}
 $('lobBot').onclick=()=>{if(game)toLobby();if(players.length>=8)return;const id=players.reduce((a,p)=>Math.max(a,p.id),-1)+1;players.push({id,name:rname(players.map(p=>p.name),true),bot:true,weapon:Math.random()<.5?'arc':'arbalete',color:COLORS[id%COLORS.length]});lobbyBroadcast()};
@@ -490,7 +493,7 @@ function clearAll(){scene.remove(world);world=new THREE.Group();scene.add(world)
  arrows.forEach(a=>scene.remove(a.mesh));arrows=[];orbs.forEach(o=>scene.remove(o.mesh));orbs=[];enemies=[];
  PT.forEach(s=>scene.remove(s));PT.length=0}
 function startGame(cfg){net.inLobby=false;ci=null;td=null;clearAll();S.drawStop();
- game={mode:cfg.mode,diff:cfg.diff||'normal',seed:cfg.seed,t:0,over:false,sendT:0,hudT:0,orbT:6};
+ hsMode(cfg.mode);game={mode:cfg.mode,diff:cfg.diff||'normal',seed:cfg.seed,t:0,over:false,sendT:0,hudT:0,orbT:6};
  lastCfg=cfg;
  players=cfg.pl.map((q,i)=>({id:q.id,name:q.name,bot:!!q.bot,weapon:q.weapon,color:q.color,score:0,kills:0,deaths:0,hp:100,dead:false,gone:false,
   pos:new V3(),np:new V3(),vel:new V3(),yaw:0,nyaw:0,pitch:0,drawing:false,drawT:0,reload:0,cool:0,bonus:null,poison:0,burn:0,lastBy:-1,respawn:0,aim:new V3(0,0,-1),ai:{t:0,wp:null,st:1,stT:0,want:0,think:0,tgt:null},mesh:null}));
@@ -790,6 +793,7 @@ function drawVR(){const g=vrC.getContext('2d');g.clearRect(0,0,1024,384);g.fillS
  g.font='34px sans-serif';g.fillStyle='#fff';g.textAlign='left';const r=[...players].filter(p=>!p.gone).sort((a,b)=>b.score-a.score).slice(0,4);
  r.forEach((p,i)=>{g.fillStyle=p===viewP?'#f2c230':'#fff';g.fillText(`${p.name}  ${scoreTxt(p)}`,40,120+i*46)});
  g.textAlign='right';g.fillStyle='#fff';if(viewP&&viewP.bonus)g.fillText(`${BONUS[viewP.bonus.k].ic} ${BONUS[viewP.bonus.k].name} ×${viewP.bonus.n}`,984,120);
+ g.textAlign='left';g.fillStyle='#f2c230';g.font='28px sans-serif';g.fillText($('rec').textContent.slice(0,60),40,310);g.font='34px sans-serif';g.textAlign='right';g.fillStyle='#fff';
  g.fillText(viewP.weapon==='arc'?'🏹 Arc (poignée = changer)':'⌖ Arbalète (poignée = changer)',984,220);
  if(game.mode==='fps')g.fillText(`Vie ${Math.max(0,Math.round(viewP.hp))}`,984,170);if(game.mode==='td')g.fillText(`Château ${Math.round(td.castle)}`,984,170);
  if(game.over){g.textAlign='center';g.fillStyle='#f2c230';g.font='bold 40px sans-serif';g.fillText($('endT').textContent+' · gâchette pour rejouer',512,350)}
@@ -814,7 +818,7 @@ function updHud(){if(!game)return;const list=players.filter(p=>!p.gone);const so
  let it='';if(game.mode==='cible'){const c=cur();it=`${DIST[Math.min(ci.di,4)]} m · flèche ${Math.min(3,4-ci.left)}/3 · ${c?c.name:''}`}
  else if(game.mode==='fps'){const t=Math.max(0,Math.ceil(game.time));it=`⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')} · premier à ${game.goal}`}
  else{it=`Vague ${td.wave||1} · château ${Math.round(td.castle)}/100`;$('castle').firstChild.style.width=td.castle+'%'}
- $('infoT').textContent=it;
+ $('infoT').textContent=it;if((game.t|0)!==game.recT){game.recT=game.t|0;updRec()}
  const p=viewP;$('pow').firstChild.style.width=(p.weapon==='arc'?Math.min(1,p.drawT)*(p.drawing?1:0):(1-Math.max(0,p.reload)/1.6))*100+'%';
  $('pow').firstChild.style.background=p.weapon==='arc'?(p.drawT>=1&&p.drawing?'#e63b2e':'#f2c230'):p.reload>0?'#888':'#4cd263';
  if(p.bonus){$('bonus').classList.remove('hide');$('bonus').textContent=`${BONUS[p.bonus.k].ic} ${BONUS[p.bonus.k].name} ×${p.bonus.n}`;$('bonus').style.color=BONUS[p.bonus.k].css}else $('bonus').classList.add('hide');
@@ -833,6 +837,7 @@ function endGame(m){if(game.over)return;game.over=true;S.drawStop();players.forE
  $('endT').textContent=t;$('endS').textContent=s;
  $('rank').innerHTML=list.map((p,i)=>`<div><span>${i+1}. ${esc(p.name)}${p.bot?' 🤖':''}</span><b>${game.mode==='fps'?`${p.kills} élim. · ${p.deaths} chutes`:p.score+' pts'+(game.mode==='td'?` · ${p.kills} ennemis`:'')}</b></div>`).join('');
  $('again').textContent=net.online&&!net.host?'En attente de l\'hôte…':'Rejouer';$('again').disabled=net.online&&!net.host;$('backLobby').classList.toggle('hide',!(net.online&&net.host));
+ if(!(m&&m.reason==='host'))hsSendAll(game.mode,players.filter(p=>!p.bot&&!p.gone&&ownsPlayer(p)));
  setTimeout(()=>{if(game&&game.over)$('end').classList.remove('hide')},1200);$('pause').classList.add('hide')}
 
 /* ================= BOUCLE ================= */
@@ -867,6 +872,22 @@ function step(dt){game.t+=dt;if(xrOn)xrTurn(dt);handleInput(dt);if(vrMsgT>0)vrMs
   if(!p.bot&&ownsPlayer(p))send({t:'st',i:p.id,p:[+p.pos.x.toFixed(2),+p.pos.y.toFixed(2),+p.pos.z.toFixed(2)],y:+yaw.toFixed(3),x:+pitch.toFixed(3),h:Math.round(p.hp),w:p.drawing?1:0});
   if(net.host){const b=players.filter(q=>q.bot&&!q.gone);if(b.length)send({t:'sb',a:b.map(q=>[q.id,+q.pos.x.toFixed(2),+q.pos.y.toFixed(2),+q.pos.z.toFixed(2),+q.yaw.toFixed(3),Math.round(q.hp),q.drawing?1:0])})}}
  game.hudT-=dt;if(game.hudT<=0){game.hudT=.12;updHud()}}
+/* ================= RECORDS EN LIGNE (scores.js → records.json) ================= */
+function hsMode(m){if(!HS||!HSM[m])return;if(hsCur===m)return;hsCur=m;
+ try{HS.init({jeu:'tir-a-l-arc',mode:HSM[m],titre:"Tir à l'arc",page:'tir-a-l-arc.html',unite:HSU[m],plusGrandEstMieux:true,position:'aucun'})}catch(e){}
+ setTimeout(updRec,300);setTimeout(updRec,2500)}
+const hsScore=(mode,p)=>mode==='fps'?p.kills:p.score;
+function recTxt(){if(!HS||!hsCur)return '';const r=HS.get();const u=HSU[hsCur];
+ return r?`🏆 Record ${HSM[hsCur]} : ${r.joueur} — ${HS.formatScore(r.score,u)} (${HS.formatDate(r.date)})`:`🏆 Pas encore de record en ${HSM[hsCur]}`}
+function updRec(){if(!HS)return;$('recMenu').textContent=recTxt();
+ if(!game){$('rec').textContent='';return}const r=HS.get();let best=null;
+ for(const p of players)if(!p.bot&&!p.gone){const v=hsScore(game.mode,p);if(v>0&&(!best||v>best.v))best={p,v}}
+ if(best&&(!r||best.v>r.score)){$('rec').textContent=`🏆 Nouveau record en cours : ${best.p.name} — ${best.v}${HSU[game.mode]}`;if(!game.recAnn){game.recAnn=1;pmsg('🏆 Record battu !','#f2c230');S.bonus()}}
+ else $('rec').textContent=recTxt()}
+async function hsSendAll(mode,list){if(!HS)return;if(hsCur!==mode)hsMode(mode);const msgs=[];
+ for(const p of list){const v=hsScore(mode,p);if(!(v>0))continue;try{const r=await HS.envoyer(p.name,v,HSM[mode]);if(r===1)msgs.push(`🏆 Nouveau record pour ${p.name} : ${v}${HSU[mode]} !`);else if(r>1)msgs.push(`${p.name} entre ${r}e au top 5 !`)}catch(e){}}
+ if(msgs.length){$('endS').textContent=(($('endS').textContent||'')+' '+msgs.join(' ')).trim();S.fanfare()}updRec()}
+hsMode(ui.mode);setInterval(()=>{if(HS&&hsCur&&document.visibilityState==='visible')HS.rafraichir().then(updRec).catch(()=>{})},45000);
 buildMenuScene();updMusBtns();
 renderer.setAnimationLoop(frame);
 addEventListener('pointerdown',()=>initAudio(),{once:true});
