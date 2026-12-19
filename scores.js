@@ -20,6 +20,10 @@
      HighScore.setMode("Difficile");                 // change le top 5 affiché
      HighScore.envoyer("Jonathan", 4200, "Facile");  // ou mode donné à l'envoi
 
+   Avec une remarque (texte libre affiché à côté du score, 80 caractères max) :
+     HighScore.envoyer("Jonathan", 4200, "Facile", "batte enflammée");
+     HighScore.envoyer("Jonathan", 4200, { mode: "Facile", remarque: "3 joueurs" });
+
    Options de init : jeu (obligatoire : minuscules, chiffres, - et _), mode, titre, unite,
      plusGrandEstMieux (true par défaut), decimales, position ("haut" | "bas" | "aucun"),
      cible (id d'un élément où afficher le record au lieu du badge flottant).
@@ -127,7 +131,8 @@
       html += "<table style='margin-top:6px;border-collapse:collapse;font-weight:500;color:#e2e8f0;width:100%'>";
       scores.forEach((s, i) => {
         html += "<tr><td style='padding:2px 8px 2px 0;text-align:center'>" + med[i] + "</td>" +
-          "<td style='padding:2px 10px 2px 0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>" + echapper(s.joueur) + "</td>" +
+          "<td style='padding:2px 10px 2px 0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>" + echapper(s.joueur) +
+            (s.remarque ? "<div style='font-size:11px;opacity:.6;overflow:hidden;text-overflow:ellipsis'>" + echapper(s.remarque) + "</div>" : "") + "</td>" +
           "<td style='padding:2px 10px 2px 0;text-align:right;color:#ffd84d'>" + echapper(formatScore(s.score, cfg.unite, cfg.decimales)) + "</td>" +
           "<td style='padding:2px 0;opacity:.6;font-size:12px'>" + formatDate(s.date) + "</td></tr>";
       });
@@ -198,7 +203,9 @@
 
     /** Envoie un score en fin de partie.
         Renvoie le rang obtenu (1 = nouveau record, 2 à 5 = dans le top 5, 0 = pas classé). */
-    async envoyer(joueur, score, mode) {
+    async envoyer(joueur, score, mode, remarque) {
+      if (mode && typeof mode === "object") { remarque = mode.remarque; mode = mode.mode; }
+      remarque = String(remarque == null ? "" : remarque).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 80);
       score = Number(score);
       if (!cfg.jeu || !isFinite(score)) return 0;
       if (mode !== undefined && nettoyerMode(mode) !== cfg.mode) await HighScore.setMode(mode);
@@ -212,7 +219,7 @@
           const rep = await fetch(WORKER_URL + "/score", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jeu: cfg.jeu, mode: cfg.mode, joueur, score, plusGrandEstMieux: cfg.plusGrandEstMieux,
+            body: JSON.stringify({ jeu: cfg.jeu, mode: cfg.mode, joueur, score, remarque, plusGrandEstMieux: cfg.plusGrandEstMieux,
                                    titre: cfg.titre, page: cfg.page, unite: cfg.unite })
           });
           const res = await rep.json();
@@ -228,7 +235,9 @@
                             plusGrandEstMieux: cfg.plusGrandEstMieux, scores: [] };
       const rang = rangPour(score, e);
       if (rang) {
-        e.scores.splice(rang - 1, 0, { joueur, score, date: maintenant() });
+        const ligne = { joueur, score, date: maintenant() };
+        if (remarque) ligne.remarque = remarque;
+        e.scores.splice(rang - 1, 0, ligne);
         e.scores = e.scores.slice(0, TAILLE_TOP);
         entree = e; enLigne = false; ecrireCache(e); afficher();
       }

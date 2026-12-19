@@ -15,7 +15,7 @@
    Adresses :
      GET  /records                       -> tous les jeux/modes avec leur top 5
      GET  /records?jeu=luge&mode=Petit   -> un jeu dans un mode (ou null)
-     POST /score  {jeu, mode, joueur, score, plusGrandEstMieux, titre, page, unite}
+     POST /score  {jeu, mode, joueur, score, remarque, plusGrandEstMieux, titre, page, unite}
                                 -> { rang: 1..5 (0 = pas dans le top 5),
                                      nouveauRecord: true/false, entree: {...} }
 
@@ -23,7 +23,9 @@
    [
      { "jeu": "yetisport", "mode": "Pingouin", "titre": "YetiSport", "page": "YetiSport.html",
        "unite": " m", "plusGrandEstMieux": true,
-       "scores": [ { "joueur": "Jonathan", "score": 1234, "date": "2026-12-18 18:58" }, ... ] }
+       "scores": [ { "joueur": "Jonathan", "score": 1234, "date": "2026-12-18 18:58",
+                     "remarque": "batte enflammée" }, ... ] }
+   Les anciens scores (sans mode ni remarque) restent valables : mode "" et pas de remarque.
    ]
    ===================================================================== */
 
@@ -85,9 +87,9 @@ export default {
           if (v.page) entree.page = v.page;
           if (v.unite !== null) entree.unite = v.unite;
 
-          entree.scores.splice(rang - 1, 0, {
-            joueur: v.joueur, score: v.score, date: maintenant()
-          });
+          const ligne = { joueur: v.joueur, score: v.score, date: maintenant() };
+          if (v.remarque) ligne.remarque = v.remarque;
+          entree.scores.splice(rang - 1, 0, ligne);
           entree.scores = entree.scores.slice(0, TAILLE_TOP);
 
           const ok = await ecrireFichier(env, records, sha,
@@ -154,11 +156,12 @@ function valider(c) {
   if (!Number.isFinite(score) || Math.abs(score) > 1e12) return { erreur: "Score invalide" };
   const plusGrandEstMieux = c.plusGrandEstMieux !== false;
   const mode = nettoyer(c.mode, 40);
+  const remarque = nettoyer(c.remarque, 80);
   const titre = nettoyer(c.titre, 50);
   let page = String(c.page || "").trim();
   if (!/^[A-Za-z0-9_.\-]{1,80}\.html$/.test(page)) page = "";
   const unite = c.unite == null ? null : String(c.unite).replace(/[\u0000-\u001f<>]/g, "").slice(0, 8);
-  return { jeu, mode, joueur, score, plusGrandEstMieux, titre, page, unite };
+  return { jeu, mode, joueur, score, remarque, plusGrandEstMieux, titre, page, unite };
 }
 
 /* ---------------- GitHub ---------------- */
