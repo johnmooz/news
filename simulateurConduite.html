@@ -156,7 +156,7 @@ body.touch .stats{display:none}
    <div><b>Casque VR</b>Gâchette droite : accélérer · gâchette gauche : freiner · joystick gauche : diriger, ou serre les deux poignées pour tenir le volant · <kbd>B</kbd>/<kbd>A</kbd> : vitesse + / − · <kbd>X</kbd> : klaxon · <kbd>Y</kbd> : recentrer la vue · clic du joystick gauche : autoradio · joystick droit : clignotants. Tourne la tête pour voir les rétros.</div>
    <div><b>Avion et hélicoptère</b>Avion : <kbd>Z</kbd>/<kbd>↑</kbd> plus de gaz, <kbd>S</kbd>/<kbd>↓</kbd> moins de gaz (et freins au sol), <kbd>Q</kbd><kbd>D</kbd> virer, <kbd>E</kbd> cabrer, <kbd>X</kbd> piquer. Décolle à 105 km/h. Hélicoptère : <kbd>E</kbd> monter, <kbd>X</kbd> descendre, <kbd>Z</kbd> avancer, <kbd>S</kbd> freiner/reculer, <kbd>Q</kbd><kbd>D</kbd> tourner. Téléphone : ▲ ▼. VR / manette : joystick droit haut-bas.</div>
    <div><b>🏆 Records</b>Ton score, c'est la distance parcourue pendant un trajet, avec un classement par véhicule. Il est envoyé quand tu termines le trajet (Pause → Terminer le trajet) : les 5 meilleurs vont au <a href="tableau-des-records.html" style="color:#ffd84d">tableau des records</a>.</div>
-   <div><b>Manette</b>RT accélérer · LT freiner · stick gauche diriger · RB / LB vitesses · A klaxon.</div>
+   <div><b>Manette Bluetooth (Xbox, PlayStation…)</b>Sur PC ou iPhone. <kbd>RT</kbd> accélérer · <kbd>LT</kbd> freiner / marche arrière · stick gauche : diriger · stick droit : regarder les rétros · <kbd>RB</kbd>/<kbd>LB</kbd> : vitesse + / − (avion et hélico : monter / descendre, ou stick droit) · <kbd>A</kbd> klaxon · <kbd>X</kbd>/<kbd>B</kbd> clignotants · <kbd>Y</kbd> vue · croix ↑ autoradio · <kbd>Menu</kbd> pause · <kbd>Vue</kbd> recentrer. Au menu : <kbd>A</kbd> ou <kbd>Menu</kbd> pour partir, croix ← → pour changer de véhicule, <kbd>Y</kbd> nom au hasard. Ça vibre aux accrochages si le navigateur le permet.<p id="padInfo" style="margin:6px 0 0;color:#ffd84d"></p></div>
   </div>
  </div>
  <div class="actionbar"><button class="go" id="play">Prendre la route</button><button class="go vr" id="playVR" hidden>Jouer en VR</button></div>
@@ -749,7 +749,34 @@ async function enableTilt(){if(tilt.on)return;try{if(typeof DeviceOrientationEve
 function shift(dir){const V=VEH[ME.key];if(V.air)return;if(V.cvt||S.gearbox==='auto'){if(dir<0&&Math.abs(ME.v)<1&&ME.gear>0){ME.gear=-1;toast('Marche arrière')}else if(dir>0&&ME.gear<=0){ME.gear=1;toast('Marche avant')}return}
  const n=V.gears.length;if(dir>0){if(ME.gear<n){ME.gear++;ME.shiftT=.25;beep(140,.05,.05,'triangle')}}else{if(ME.gear>1){const ng=ME.gear-1,vg=V.vmax/3.6*V.gears[ng-1]*1.08;if(ME.v/vg>1.08){toast('Surrégime ! Ralentis avant de rétrograder');beep(880,.12,.08);return}ME.gear=ng;ME.shiftT=.25;beep(120,.05,.05,'triangle')}else if(ME.gear===1){ME.gear=0}else if(ME.gear===0&&Math.abs(ME.v)<1){ME.gear=-1}}}
 function blink(d){ME.blink=ME.blink===d?0:d;ME.blinkD=ME.d;ME.blinkAuto=true;beep(1800,.02,.05)}
-const GPPREV={};let xrIn={steer:0,thr:0,brk:0,act:false,btn:{}};
+const GPPREV={};
+/* --- manettes Bluetooth / USB (Xbox, PlayStation, Switch Pro, MFi) : PC et iPhone --- */
+const GP0={prev:{},look:false,used:false,names:{}};
+const dz=(v,z=.15)=>Math.abs(v)<z?0:Math.sign(v)*(Math.abs(v)-z)/(1-z);
+function padList(){try{return navigator.getGamepads?[...navigator.getGamepads()].filter(p=>p&&p.connected!==false):[]}catch(e){return[]}}
+function padRead(dt){const out={st:0,thr:0,brk:0,pit:0,horn:false};let lx=0,ly=0,act=false;const V=VEH[ME.key];
+ for(const p of padList()){const B=i=>p.buttons[i]||{pressed:false,value:0},pr=GP0.prev[p.index]||[],down=i=>B(i).pressed&&!pr[i];
+  const ax=dz(p.axes[0]||0),rx=dz(p.axes[2]||0),ry=dz(p.axes[3]||0),rt=B(7).value||(B(7).pressed?1:0),lt=B(6).value||(B(6).pressed?1:0);
+  if(ax)out.st=Math.sign(ax)*Math.pow(Math.abs(ax),1.35);if(rt>.04)out.thr=Math.max(out.thr,rt);if(lt>.04)out.brk=Math.max(out.brk,lt);
+  if(V.air&&STATE!=='menu'){if(ry)out.pit=V.kind==='plane'?ry:-ry;if(B(5).pressed)out.pit=1;if(B(4).pressed)out.pit=-1;lx=rx}else{lx=rx;ly=ry}
+  if(B(0).pressed)out.horn=true;
+  const live=STATE==='drive'||STATE==='wait',inInput=document.activeElement&&document.activeElement.tagName==='INPUT';
+  if(live){if(!V.air){if(down(5))shift(1);if(down(4))shift(-1)}if(down(2)||down(14))blink(-1);if(down(1)||down(15))blink(1);if(down(3))toggleView();if(down(12))radioNext();if(down(9))pauseGame();if(down(8)||down(10)||down(11)){look.yaw=0;look.pitch=0;if(renderer.xr.isPresenting)vrRecenter()}}
+  else if(STATE==='pause'){if(down(9)||down(0))resume();else if(down(3)){toggleView();resume()}else if(down(8))endGame()}
+  else if(STATE==='menu'&&!inInput){if((down(9)||down(0))&&!$('#play').disabled)begin();
+   const vi=VKEYS.indexOf(S.veh);if(down(15)||down(13)){vehBox.children[(vi+1)%VKEYS.length].click()}if(down(14)||down(12)){vehBox.children[(vi+VKEYS.length-1)%VKEYS.length].click()}if(down(3))$('#dice').click()}
+  if(ax||rx||ry||rt>.04||lt>.04||p.buttons.some(b=>b.pressed))act=true;
+  GP0.prev[p.index]=p.buttons.map(b=>b.pressed)}
+ // regarder autour (rétros) avec le stick droit
+ if(STATE!=='menu'&&!renderer.xr.isPresenting){if(lx||ly){GP0.look=true;look.yaw+=(-lx*1.9-look.yaw)*Math.min(1,dt*9);look.pitch+=(-ly*.8-look.pitch)*Math.min(1,dt*9)}else if(GP0.look){look.yaw*=1-Math.min(1,dt*7);look.pitch*=1-Math.min(1,dt*7);if(Math.abs(look.yaw)<.01){look.yaw=look.pitch=0;GP0.look=false}}}
+ if(act&&!GP0.seen){GP0.seen=true;padInfo()}
+ if(act&&!GP0.used){GP0.used=true;if(TOUCH)$('#touch').hidden=true}
+ return out}
+function rumble(m=.8,ms=250){for(const p of padList()){try{const a=p.vibrationActuator;if(a&&a.playEffect)a.playEffect(a.type||'dual-rumble',{startDelay:0,duration:ms,strongMagnitude:m,weakMagnitude:Math.min(1,m*1.2)}).catch(()=>{});else if(p.hapticActuators&&p.hapticActuators[0])p.hapticActuators[0].pulse(m,ms)}catch(e){}}}
+function padInfo(){const L=padList(),el=$('#padInfo');if(el)el.textContent=L.length?'🎮 Manette connectée : '+L.map(p=>p.id.replace(/\(.*?\)/g,'').replace(/vendor.*$/i,'').trim().slice(0,40)).join(', '):'🎮 Aucune manette détectée : allume-la en Bluetooth puis appuie sur un bouton.'}
+addEventListener('gamepadconnected',e=>{padInfo();toast('🎮 Manette connectée',2200);rumble(.4,150)});
+addEventListener('gamepaddisconnected',()=>{padInfo();toast('🎮 Manette déconnectée',2200);GP0.used=false;if(TOUCH&&(STATE==='drive'||STATE==='wait')&&!renderer.xr.isPresenting)$('#touch').hidden=false});
+addEventListener('touchstart',()=>{if(GP0.used&&TOUCH&&(STATE==='drive'||STATE==='wait')&&!renderer.xr.isPresenting){GP0.used=false;$('#touch').hidden=false}},{passive:true});let xrIn={steer:0,thr:0,brk:0,act:false,btn:{}};
 function readInputs(dt){
  let st=0,thr=0,brk=0,analog=false;
  if(KEYS.has('arrowleft')||KEYS.has('q')||KEYS.has('a'))st-=1;if(KEYS.has('arrowright')||KEYS.has('d'))st+=1;
@@ -757,9 +784,9 @@ function readInputs(dt){
  if(TB.tLeft)st-=1;if(TB.tRight)st+=1;if(TB.tGas)thr=1;if(TB.tBrake)brk=1;
  let horn=KEYS.has('h')||TB.tHorn;
  if(S.steer==='tilt'&&tilt.on&&TOUCH){st=tilt.val;analog=true}
- const pads=navigator.getGamepads?navigator.getGamepads():[];for(const p of pads){if(!p||p.mapping!=='standard')continue;const ax=p.axes[0]||0;if(Math.abs(ax)>.12){st=ax;analog=true}const rt=p.buttons[7]?.value||0,lt=p.buttons[6]?.value||0;if(rt>.05)thr=rt;if(lt>.05)brk=lt;if(p.buttons[0]?.pressed)horn=true;const pr=GPPREV[p.index]||[];if(p.buttons[5]?.pressed&&!pr[5])shift(1);if(p.buttons[4]?.pressed&&!pr[4])shift(-1);GPPREV[p.index]=p.buttons.map(b=>b.pressed)}
+ const GPD=padRead(dt);if(GPD.st){st=GPD.st;analog=true}if(GPD.thr)thr=Math.max(thr,GPD.thr);if(GPD.brk)brk=Math.max(brk,GPD.brk);if(GPD.horn)horn=true;
  if(xrIn.act){if(Math.abs(xrIn.steer)>.02){st=xrIn.steer;analog=true}thr=Math.max(thr,xrIn.thr);brk=Math.max(brk,xrIn.brk);if(xrIn.horn)horn=true}
- let pit=0;if(KEYS.has('e')||KEYS.has('pageup')||TB.tUp)pit+=1;if(KEYS.has('x')||KEYS.has('pagedown')||TB.tDown)pit-=1;for(const p of pads){if(p&&p.mapping==='standard'&&Math.abs(p.axes[3]||0)>.15)pit=VEH[ME.key].kind==='plane'?p.axes[3]:-p.axes[3]}if(xrIn.act&&Math.abs(xrIn.pitch||0)>.12)pit=xrIn.pitch;
+ let pit=0;if(KEYS.has('e')||KEYS.has('pageup')||TB.tUp)pit+=1;if(KEYS.has('x')||KEYS.has('pagedown')||TB.tDown)pit-=1;if(GPD.pit)pit=GPD.pit;if(xrIn.act&&Math.abs(xrIn.pitch||0)>.12)pit=xrIn.pitch;
  INPUT.steer=clamp(st,-1,1);INPUT.thr=thr;INPUT.brk=brk;INPUT.pitch=clamp(pit,-1,1);INPUT.analog=analog;ME.horn=horn?1:0;
 }
 // manettes VR
@@ -813,7 +840,7 @@ function stepPlayer(dt){
  const[lo,hi]=limits(ME.s),hw=V.wid/2;let wall=0;
  if(ME.d-hw<lo){ME.d=lo+hw;wall=-1}else if(ME.d+hw>hi){ME.d=hi-hw;wall=1}
  if(ME.s<-418){ME.s=-418;if(ME.v<0)ME.v=0}
- if(wall){const tgt=Math.atan(dRampD(ME.s));if(Math.sign(ME.rel-tgt)===wall)ME.rel=lerp(ME.rel,tgt,.5);ME.v*=1-1.2*dt;if(Math.abs(ME.v)>5&&ME.cool<=0){ME.cool=1.2;ME.crash++;ME.shake=.6;burst(.35,900,.5,'bandpass');toast('Aïe, la glissière !')}}
+ if(wall){const tgt=Math.atan(dRampD(ME.s));if(Math.sign(ME.rel-tgt)===wall)ME.rel=lerp(ME.rel,tgt,.5);ME.v*=1-1.2*dt;if(Math.abs(ME.v)>5&&ME.cool<=0){ME.cool=1.2;ME.crash++;ME.shake=.6;burst(.35,900,.5,'bandpass');rumble(.6,250);toast('Aïe, la glissière !')}}
  // véhicules
  const others=REMOTE_TRAFFIC.size?[...REMOTE_TRAFFIC.values()]:TR.cars;
  for(const c of others)collide(c,V,!REMOTE_TRAFFIC.size);
@@ -824,7 +851,7 @@ function stepPlayer(dt){
  // bande d'arrêt d'urgence
  if(ME.s>320&&ME.d>12.1&&ME.v>8){ME.bauT+=dt;if(ME.bauT>2.5&&!ME.bauF){ME.bauF=1;ME.bau++;toast('⛔ Interdit de rouler sur la bande d\'arrêt d\'urgence')}}else{ME.bauT=0;if(ME.d<11.5)ME.bauF=0}
  // radars
- for(const r of RADARS){if(r>ME.lastRad&&ME.s>=r&&ME.s-v*dt<r){ME.lastRad=r;const lim=curLimit(),k=ME.v*3.6;if(k>lim+5){ME.flash++;flash();beep(2400,.08,.1,'sine');toast(`📸 Flashé à ${Math.round(k)} km/h (limite ${lim})`,4200)}}}
+ for(const r of RADARS){if(r>ME.lastRad&&ME.s>=r&&ME.s-v*dt<r){ME.lastRad=r;const lim=curLimit(),k=ME.v*3.6;if(k>lim+5){ME.flash++;flash();rumble(.3,120);beep(2400,.08,.1,'sine');toast(`📸 Flashé à ${Math.round(k)} km/h (limite ${lim})`,4200)}}}
  // évènements
  while(evIdx<EVENTS.length&&EVENTS[evIdx].s<ME.s){if(EVENTS[evIdx].s>ME.s-400)toast(EVENTS[evIdx].m,4200);evIdx++}
  const lim=curLimit();if(lim!==ME.lastLim){ME.lastLim=lim}
@@ -834,7 +861,7 @@ function stepPlayer(dt){
  if(ME.blink){ME.blinkT+=dt;if(ME.blinkT>.4){ME.blinkT=0;beep(ME.blinkS?1400:1100,.025,.05,'square');ME.blinkS=!ME.blinkS}if(Math.abs(ME.steer)<.05&&ME.blinkAuto&&Math.abs(ME.d-ME.blinkD)>3)ME.blink=0}
 }
 const groundAt=(s,d)=>Math.abs(d)<19?0:Math.max(0,terrY(s,d)+.14);
-function airCrash(m){ME.crash++;ME.shake=1;burst(.9,450,.9);burst(.4,2600,.3,'highpass');toast(m||'💥 Crash ! Retour sur la route',3800);
+function airCrash(m){ME.crash++;rumble(1,700);ME.shake=1;burst(.9,450,.9);burst(.4,2600,.3,'highpass');toast(m||'💥 Crash ! Retour sur la route',3800);
  if(ME.s<0){ME.s=Math.max(ME.s,-400);ME.d=dRamp(ME.s);ME.rel=Math.atan(dRampD(ME.s))}else{if(ME.d<-.5||ME.d>14)ME.d=9.75;ME.rel=0}
  for(const c of TR.cars)if(Math.abs(c.s-ME.s)<25&&Math.abs(c.d-ME.d)<3)c.s+=c.s>ME.s?20:-20;
  Object.assign(ME,{alt:0,vy:0,v:0,pitchA:0,bank:0,thrA:0,air:false,cool:1.5})}
@@ -876,14 +903,14 @@ function stepAir(dt,V){
  // au sol sur la route : glissières
  if(ME.alt<.8&&(ME.s<320||(ME.d>-1.2&&ME.d<15))){const[lo,hi]=limits(ME.s),hw=V.wid/2;if(ME.d-hw<lo){ME.d=lo+hw;ME.v*=1-1.5*dt}else if(ME.d+hw>hi){ME.d=hi-hw;ME.v*=1-1.5*dt}}
  if(ME.alt<1.6){const others=REMOTE_TRAFFIC.size?[...REMOTE_TRAFFIC.values()]:TR.cars;for(const c of others)collide(c,V,!REMOTE_TRAFFIC.size);for(const p of NET.peers.values())if(p.obj&&(p.alt||0)<1.6)collide(p,V,false,p.name)}
- if(ME.alt<2)for(const r of RADARS){if(r>ME.lastRad&&ME.s>=r&&ME.s-vh*dt<r){ME.lastRad=r;const lim=curLimit(),k=ME.v*3.6;if(k>lim+5){ME.flash++;flash();beep(2400,.08,.1,'sine');toast(`📸 Flashé à ${Math.round(k)} km/h… en ${heli?'hélicoptère':'avion'} !`,4200)}}}
+ if(ME.alt<2)for(const r of RADARS){if(r>ME.lastRad&&ME.s>=r&&ME.s-vh*dt<r){ME.lastRad=r;const lim=curLimit(),k=ME.v*3.6;if(k>lim+5){ME.flash++;flash();rumble(.3,120);beep(2400,.08,.1,'sine');toast(`📸 Flashé à ${Math.round(k)} km/h… en ${heli?'hélicoptère':'avion'} !`,4200)}}}
  while(evIdx<EVENTS.length&&EVENTS[evIdx].s<ME.s){if(EVENTS[evIdx].s>ME.s-400&&ME.alt<30)toast(EVENTS[evIdx].m,4200);evIdx++}
  if(vh>0)ME.dist+=vh*Math.cos(ME.rel)*dt;ME.time+=dt;ME.maxV=Math.max(ME.maxV,ME.v);ME.cool-=dt;ME.shake=Math.max(0,ME.shake-dt*2);ME.brakeOn=0;ME.lean=0;ME.blink=0;
 }
 function collide(c,V,canPush,name){const dx=c.s-ME.s;if(Math.abs(dx)>25)return;const dy=c.d-ME.d,ox=(c.len+V.len)/2-Math.abs(dx),oy=(c.wid+V.wid)/2-Math.abs(dy);if(ox<=0||oy<=0)return;let imp=0;
  if(ox<oy){if(dx>0){ME.s-=ox;if(ME.v>c.v){imp=ME.v-c.v;ME.v=c.v-.6;if(canPush)c.v+=imp*.25}}else{ME.s+=ox;if(c.v>ME.v){imp=c.v-ME.v;ME.v=c.v+.6;if(canPush)c.v-=imp*.3}}}
  else{ME.d-=Math.sign(dy)*oy;imp=Math.abs(ME.v*Math.sin(ME.rel))+1.6;ME.rel*=.4;ME.v*=.97}
- if(imp>1.5&&ME.cool<=0){ME.cool=1.2;ME.crash++;ME.shake=.8;burst(.5,700,.8);burst(.25,3000,.25,'highpass');toast(name?`💥 Accrochage avec ${name} !`:'💥 Accrochage !')}}
+ if(imp>1.5&&ME.cool<=0){ME.cool=1.2;ME.crash++;ME.shake=.8;burst(.5,700,.8);burst(.25,3000,.25,'highpass');rumble(1,400);toast(name?`💥 Accrochage avec ${name} !`:'💥 Accrochage !')}}
 
 /* ================= placement des objets ================= */
 const _v=new THREE.Vector3();
@@ -978,7 +1005,7 @@ function startGame(cfg,slot){
  ORG.x=ORG.y=ORG.z=0;rebase(ME.s);updateChunks(ME.s,true);
  STATE=NET.tr&&!NET.host&&!cfg?'wait':'drive';
  if(!NET.tr||NET.host)manageTraffic(players(),true);
- $('#menu').hidden=true;$('#pause').hidden=true;$('#hud').hidden=renderer.xr.isPresenting;$('#touch').hidden=!TOUCH||renderer.xr.isPresenting;
+ $('#menu').hidden=true;$('#pause').hidden=true;$('#hud').hidden=renderer.xr.isPresenting;$('#touch').hidden=!TOUCH||renderer.xr.isPresenting||GP0.used;
  $('#tLeft').hidden=$('#tRight').hidden=S.steer==='tilt';$('#tUp').hidden=$('#tDown').hidden=!V.air&&(V.cvt||S.gearbox==='auto');$('#tUp').textContent=V.air?'▲':'+';$('#tDown').textContent=V.air?'▼':'−';
  hsBeat=false;hsT=0;if(HS&&HS.getMode()!==V.n)hsMode(key);else recShow();
  tilt.b0=null;MU.on=S.radio==='on';MU.ti=(Math.random()*TRACKS.length)|0;MU.step=0;if(MU.on)setTimeout(()=>toast('📻 '+TRACKS[MU.ti].n+' (touche R pour changer)',2500),9500);if(TOUCH&&innerHeight>innerWidth)setTimeout(()=>toast('📱 Tourne ton téléphone à l\'horizontale pour mieux voir la route',4000),5200);
@@ -1031,7 +1058,7 @@ $('#playVR').onclick=()=>{if(!navigator.xr)return;const p=navigator.xr.requestSe
 $('#hPause').onclick=pauseGame;$('#hView').onclick=toggleView;$('#pResume').onclick=resume;$('#pView').onclick=()=>{toggleView();resume()};$('#pQuit').onclick=endGame;
 $('#pSound').onclick=()=>{S.sound=!S.sound;save();if(AU.m)AU.m.gain.value=S.sound?.9:0;$('#pSound').textContent='Son : '+(S.sound?'activé':'coupé')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&STATE==='drive'&&!NET.tr)pauseGame()});
-paintSegs();paintVeh();paintCol();lobbyRender();
+paintSegs();paintVeh();paintCol();lobbyRender();padInfo();
 
 /* ================= boucle ================= */
 function boot(){TEX.clear();genWorld({seed:(Math.random()*1e9)|0,works:1});S.cfgTraffic=1;setCam('demo');rebase(demo.s);updateChunks(demo.s,true);manageTraffic(players(),true);renderer.setAnimationLoop(loop)}
