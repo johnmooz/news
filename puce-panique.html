@@ -39,6 +39,8 @@ body{background:
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #8a6400}
 .btn.alt{background:linear-gradient(#bde9c8,#6fbf87);box-shadow:0 4px 0 #2f6b41}
 .btn.sel{outline:3px solid #fff}
+.gpsel{outline:4px solid #7fe8ff !important;outline-offset:2px;box-shadow:0 0 14px #7fe8ff !important}
+#gpToast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#0a140ef0;border:2px solid #7fe8ff;color:#eaf5ec;padding:8px 14px;border-radius:12px;font-weight:bold;z-index:20;display:none}
 #lvgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}
 #lvgrid button{padding:8px 0;font-size:15px;font-weight:bold;border-radius:8px;border:2px solid #3d6b4c;background:#22382a;color:var(--txt);cursor:pointer}
 #lvgrid button:disabled{opacity:.35}
@@ -774,7 +776,7 @@ const SFX={
 
 // ---------- entrées ----------
 const inputs=[{keys:[],pad:null,pending:null},{keys:[],pad:null,pending:null}];
-function getInput(id){const i=inputs[id];const d=i.pad||i.keys[i.keys.length-1]||i.pending;i.pending=null;return d;}
+function getInput(id){const i=inputs[id];const d=i.pad||i.gp||i.keys[i.keys.length-1]||i.pending;i.pending=null;return d;}
 const KMAP={ArrowUp:[0,'up'],ArrowDown:[0,'down'],ArrowLeft:[0,'left'],ArrowRight:[0,'right'],
   KeyW:[1,'up'],KeyS:[1,'down'],KeyA:[1,'left'],KeyD:[1,'right']};
 addEventListener('keydown',e=>{
@@ -814,8 +816,9 @@ function makePad(id,solo){
 function buildControls(){
   const c=$('controls');c.innerHTML='';
   if(coarse){if(mode!==2)c.appendChild(makePad(0,true));else{c.appendChild(makePad(1));c.appendChild(makePad(0));}}
-  $('help').innerHTML=coarse?'':(mode!==2?'Flèches ou ZQSD pour bouger · R pour recommencer':
-    `<span class="who" style="background:${PCOL[0]}"></span>J1 : flèches &nbsp; <span class="who" style="background:${PCOL[1]}"></span>J2 : ZQSD (WASD) · R pour recommencer`);
+  const gpTxt=gpList().length?' · 🎮 manette : A valider, B menu, Y recommencer':' · 🎮 manette Bluetooth acceptée';
+  $('help').innerHTML=(coarse?'':(mode!==2?'Flèches ou ZQSD pour bouger · R pour recommencer':
+    `<span class="who" style="background:${PCOL[0]}"></span>J1 : flèches &nbsp; <span class="who" style="background:${PCOL[1]}"></span>J2 : ZQSD (WASD) · R pour recommencer`))+(mode===2?' · 2 manettes : une par joueur':'')+gpTxt;
 }
 
 // ---------- HUD ----------
@@ -960,7 +963,7 @@ let names=[save.n0||randName(),save.n1||randName()];
 let run={score:0,lives:3,sent:true};
 const HS=window.HighScore||null;
 const isGuest=()=>mode===3&&NET.on&&!NET.host;
-function show(html){overlay.classList.remove('peek');overlay.innerHTML=`<div class="card">${html}</div>`;overlay.classList.add('on');}
+function show(html){overlay.classList.remove('peek');overlay.innerHTML=`<div class="card">${html}</div>`;overlay.classList.add('on');gpReset();}
 function hide(){overlay.classList.remove('on','peek');hintShown=false;}
 function hideHintCard(){if(hintShown){hide();}}
 function readNames(){const a=$('nm0'),b=$('nm1');if(a)names[0]=cleanName(a.value)||randName();if(b)names[1]=cleanName(b.value)||randName();save.n0=names[0];save.n1=names[1];persist();}
@@ -1023,16 +1026,17 @@ function handleEvents(t,evs){
         effects.push({type:'spark',x:q.x,y:q.y,t0:t+k*.18,dur:.6,col:k%2?'#ffffff':'#ffd84a'});}
       effects.push({type:'flash',t0:t,dur:.5});
     }
+    if(e.type==='unlock')gpRumble(.5,200);
     if(e.type==='exit')effects.push({type:'spark',x:e.x,y:e.y,t0:t,dur:.6,col:'#ffd84a'});
     if(e.type==='hint'&&!hintShown){show(`<h2>💡 Indice</h2><p>${S.hint}</p>`);overlay.classList.add('peek');hintShown=true;setTimeout(()=>{if(hintShown)hide();},4000);}
-    if(e.type==='death'){
+    if(e.type==='death'){gpRumble(1,350);
       const cause=e.cause;
       if(!isGuest())run.lives--;
       const left=run.lives;
       setTimeout(()=>{running=false;
         if(left<=0){if(!isGuest())gameOver();else show(`<h2>Partie terminée</h2><p>Score final : <b style="color:var(--gold);font-size:22px">${run.score.toLocaleString('fr-FR')}</b></p><p id="rk"></p><p style="font-size:13px;opacity:.8">L'hôte choisit la suite…</p><button class="btn" data-act="newgame" data-arg="">Rejouer ce niveau</button>`);}
         else show(`<h2>Oups !</h2><p>${DEATH[cause]}</p><p>Il reste ${'❤️'.repeat(left)}</p><button class="btn" data-act="restart" data-arg="">Recommencer ⟲</button><button class="btn alt" data-act="menu" data-arg="">Menu</button>`);},700);}
-    if(e.type==='win'){
+    if(e.type==='win'){gpRumble(.4,150);
       const lv=curLevel,tl=S.time,gain=500+tl*10;
       if(!isGuest())run.score+=gain;
       if(!save.done.includes(lv))save.done.push(lv);save.unlocked=Math.max(save.unlocked,Math.min(LEVELS.length,lv+2));persist();
@@ -1042,9 +1046,59 @@ function handleEvents(t,evs){
           submitRun().then(r=>{const el=$('rk');if(el)el.textContent=rankText(r);if(NET.on&&NET.host)NET.send({t:'rank',r});});}},500);}
   }
 }
+// ---------- manettes Bluetooth (Xbox, PlayStation, Switch Pro, MFi…) : API Gamepad ----------
+// Croix ou stick gauche : bouger / choisir dans les menus · A (✕) : valider · B (◯) : retour au menu
+// Y (△) : recommencer le niveau · Start / Menu : menu · en mode 2 joueurs : manette 1 = J1, manette 2 = J2
+const GP={prev:{},sel:-1,active:false};
+function gpToast(t){let el=$('gpToast');if(!el){el=document.createElement('div');el.id='gpToast';document.body.appendChild(el);}
+  el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2500);}
+addEventListener('gamepadconnected',e=>{GP.active=true;gpToast('🎮 Manette connectée');buildControls();gpReset();});
+addEventListener('gamepaddisconnected',()=>{gpToast('🎮 Manette déconnectée');inputs.forEach(i=>i.gp=null);});
+function gpList(){try{return [...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected!==false);}catch(e){return [];}}
+function gpButtons(){return [...overlay.querySelectorAll('[data-act]')].filter(b=>!b.disabled&&b.offsetParent!==null);}
+function gpMark(){const L=gpButtons();L.forEach(b=>b.classList.remove('gpsel'));if(!GP.active||!L.length)return;
+  if(GP.sel<0||GP.sel>=L.length){const d=L.findIndex(b=>b.classList.contains('btn')&&!b.classList.contains('alt'));GP.sel=d>=0?d:0;}
+  L[GP.sel].classList.add('gpsel');L[GP.sel].scrollIntoView({block:'nearest'});}
+function gpReset(){GP.sel=-1;gpMark();}
+function gpMove(dir){const L=gpButtons();if(!L.length)return;if(GP.sel<0){gpMark();return;}
+  const cur=L[GP.sel],inGrid=cur&&cur.closest('#lvgrid');
+  if(inGrid&&(dir==='up'||dir==='down')){const G=L.filter(b=>b.closest('#lvgrid')),gi=G.indexOf(cur),cols=6,ni=gi+(dir==='down'?cols:-cols);
+    if(ni>=0&&ni<G.length){GP.sel=L.indexOf(G[ni]);gpMark();return;}}
+  GP.sel=(GP.sel+(dir==='left'||dir==='up'?-1:1)+L.length)%L.length;gpMark();beep(500,.03,'square',.02);}
+function gpClick(){const L=gpButtons();if(GP.sel<0){gpMark();return;}const b=L[GP.sel];if(b){unlockAudio();b.click();}}
+function gpBack(){const b=gpButtons().find(x=>['menu','leave'].includes(x.dataset.act));if(b)b.click();}
+function gpRumble(strong,ms){for(const g of gpList()){try{const a=g.vibrationActuator||(g.hapticActuators&&g.hapticActuators[0]);
+  if(a&&a.playEffect)a.playEffect('dual-rumble',{duration:ms,strongMagnitude:strong,weakMagnitude:strong*.6});else if(a&&a.pulse)a.pulse(strong,ms);}catch(e){}}}
+function gpDir(g){const b=i=>g.buttons[i]&&g.buttons[i].pressed;
+  if(b(12))return'up';if(b(13))return'down';if(b(14))return'left';if(b(15))return'right';
+  const x=g.axes[0]||0,y=g.axes[1]||0;if(Math.max(Math.abs(x),Math.abs(y))<.5)return null;
+  return Math.abs(x)>Math.abs(y)?(x>0?'right':'left'):(y>0?'down':'up');}
+function pollGamepads(now){
+  const list=gpList();if(!list.length)return;
+  const menuOpen=overlay.classList.contains('on')&&!overlay.classList.contains('peek');
+  list.forEach((g,k)=>{
+    const prev=GP.prev[g.index]||{dir:null,btn:[],rep:0};
+    const dir=gpDir(g),pressed=i=>!!(g.buttons[i]&&g.buttons[i].pressed),just=i=>pressed(i)&&!prev.btn[i];
+    const anyNew=dir&&dir!==prev.dir||g.buttons.some((x,i)=>x.pressed&&!prev.btn[i]);
+    if(anyNew){if(!GP.active){GP.active=true;gpMark();}unlockAudio();}
+    const slot=mode===2?Math.min(k,1):0;
+    if(menuOpen){
+      inputs[slot].gp=null;
+      if(dir&&(dir!==prev.dir||now-prev.rep>260)){gpMove(dir);prev.rep=now;}
+      if(just(0)||just(9))gpClick();else if(just(1))gpBack();
+    }else{
+      inputs[slot].gp=dir;if(dir&&dir!==prev.dir)inputs[slot].pending=dir;
+      if(dir&&hintShown&&running)hideHintCard();
+      if(just(3))$('bRestart').click();
+      if(just(9)||just(8))ACTS.menu();
+    }
+    GP.prev[g.index]={dir,btn:g.buttons.map(x=>x.pressed),rep:prev.rep};
+  });
+}
 let lastSnap=0;
 function frame(now){
   const t=now/1000;
+  pollGamepads(now);
   if(isGuest()){
     sendGuestInput();
     render(S&&S.status==='play'?Math.min(1,(now-lastSnap)/TICK_MS):1,t);
@@ -1097,7 +1151,7 @@ async function joinGame(){readNames();const el=$('codeIn'),code=(el?el.value:'')
   try{NET.tr=await netOpen(code,false)}catch(e){return netFail(e)}
   Object.assign(NET,{on:true,host:false});const hello=()=>NET.send({t:'hello',name:names[0]});hello();
   NET.hb=setInterval(()=>{if(!NET.lobby.some(p=>p.id===NET.id))hello()},1500);buildControls();lobbyShow();}
-function sendGuestInput(){const i=inputs[0],d=i.pad||i.keys[i.keys.length-1]||null,p=i.pending;
+function sendGuestInput(){const i=inputs[0],d=i.pad||i.gp||i.keys[i.keys.length-1]||null,p=i.pending;
   const k=(d||'')+'|'+(p||'');if(p||k!==NET.sentIn){NET.send({t:'in',d,p});NET.sentIn=(d||'')+'|';i.pending=null;}}
 function netRecv(m){
   if(NET.host){
