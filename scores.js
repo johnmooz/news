@@ -119,7 +119,7 @@
     if (!badge) return;
     const scores = (entree && entree.scores) || [];
     const hl = enLigne ? "" : " <span style='opacity:.6;font-weight:400'>· hors ligne</span>";
-    const lm = cfg.mode ? " <span style='opacity:.75;font-weight:400'>(" + echapper(cfg.mode) + ")</span>" : "";
+    const lm = cfg.mode ? " <span style='color:#a5b4fc;font-weight:700'>[" + echapper(cfg.mode) + "]</span>" : "";
     if (!scores.length) { badge.innerHTML = "🏆 Pas encore de record" + lm + hl; return; }
     const r = scores[0];
     let html = "<div style='white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>🏆 Record" + lm + " : <b>" +
