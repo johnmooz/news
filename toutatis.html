@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Toutatis – Grand huit 3D / VR</title>
-<meta name="claude:search" content="Simulateur 3D de grand huit à lancements multiples inspiré de Toutatis : spike arrière, top hat de 51 m, chute à 101°, zero-g stall, heartline roll et bosses d'airtime. On embarque au premier ou au dernier rang, en vue poursuite ou en caméras TV, sur PC, téléphone ou casque VR, avec bruitages, cris, annonces et musique celtique dans un décor de village gaulois.">
+<meta name="claude:search" content="Simulateur 3D de grand huit à lancements multiples inspiré de Toutatis : spike arrière, top hat de 51 m, chute à 101°, zero-g stall, heartline roll et bosses d'airtime. On embarque au premier ou au dernier rang, en vue poursuite ou en caméras TV, sur PC, téléphone ou casque VR, avec bruitages, cris, annonces et musique celtique dans un décor de village gaulois, avec départ et arrivée dans une gare-grotte aux néons verts et bleus.">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:'Trebuchet MS',system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -463,19 +463,223 @@ const stoneMat = new THREE.MeshLambertMaterial({ color: 0x9a9a92 });
 function signTex(text, w = 1024, h = 256, bg = '#7a3d14', fg = '#ffd75e') {
   return canvasTex(w, h, (x) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = fg; x.lineWidth = 14; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = fg; x.font = `bold ${h * 0.55}px Georgia, serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + 6); });
 }
-{ // gare surélevée
+let caveAnim = null;
+{ // gare dans une grotte : départ et arrivée à l'intérieur (rochers, néons, visages sculptés, jeu de lumière)
   const fr = C.frameAt(C.sStation - 6, false); const p = fr.p, f = fr.f; const ang = Math.atan2(f.x, f.z); const H = p.y;
   const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = ang; scene.add(g);
-  const pm = new THREE.MeshLambertMaterial({ color: 0xb59a74 });
+  const pm = new THREE.MeshLambertMaterial({ color: 0x8f8a80 });
+  // quais (piliers) et escalier d'accès
   for (const sx of [-2.7, 2.7]) { const pl = new THREE.Mesh(new THREE.BoxGeometry(3.4, H, 28), pm); pl.position.set(sx, H / 2, 0); g.add(pl); }
-  const st = new THREE.Mesh(new THREE.BoxGeometry(2.6, H, 9), pm); st.position.set(-5.7, H / 2 - 0.4, -12); st.rotation.x = 0.45; g.add(st);
-  for (let z = -13; z <= 13; z += 6.5) for (const sx of [-4.2, 4.2]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 6.5, 8), woodMat); post.position.set(sx, H + 3.2, z); g.add(post); }
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 7.5, 4.5, 4, 1), strawMat); roof.scale.set(1, 1, 2.3); roof.rotation.y = Math.PI / 4; roof.position.y = H + 8.6; g.add(roof);
+  const Z0 = -21, Z1 = 21, R = 7.4, CY = H + 0.3;
+  // fond de la voie (on ne voit plus le sol du parc sous les rails)
+  { const bed = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.3, Z1 - Z0 + 2), new THREE.MeshLambertMaterial({ color: 0x3b3d3e })); bed.position.set(0, H - 1.05, 0); g.add(bed);
+    for (const sx of [-1.15, 1.15]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.0, Z1 - Z0 + 2), new THREE.MeshLambertMaterial({ color: 0x55575a })); w.position.set(sx, H - 0.6, 0); g.add(w); } }
+  const rr = (a, b) => a + Math.random() * (b - a);
+
+  // ---- sol du quai : béton estampé gris avec ligne jaune de sécurité ----
+  const floorTex = canvasTex(512, 512, (x, w, h) => {
+    x.fillStyle = '#6f716f'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '60,62,60' : '190,190,185'},${rr(.05, .14)})`; x.fillRect(rr(0, w), rr(0, h), rr(2, 10), rr(2, 10)); }
+    x.strokeStyle = 'rgba(60,60,58,.45)'; x.lineWidth = 3;
+    for (let k = 0; k < 18; k++) { x.beginPath(); let px = rr(0, w), py = rr(0, h); x.moveTo(px, py); for (let j = 0; j < 4; j++) { px += rr(-60, 60); py += rr(-60, 60); x.lineTo(px, py); } x.stroke(); }
+  }, 1);
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(1, 6);
+  const floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
+  for (const sx of [-1, 1]) {
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.3, Z1 - Z0), floorMat); fl.position.set(sx * 3.95, H - 0.12, 0); g.add(fl);
+    const yl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, Z1 - Z0), new THREE.MeshBasicMaterial({ color: 0xe8c547 })); yl.position.set(sx * 1.25, H + 0.04, 0); g.add(yl);
+    const ed = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, Z1 - Z0), new THREE.MeshBasicMaterial({ color: 0x2a2620 })); ed.position.set(sx * 1.4, H + 0.04, 0); g.add(ed);
+  }
+
+  // ---- voûte de rochers (gros blocs arrondis gris-bleu empilés) ----
+  // bloc arrondi et bosselé (sphère déformée de façon régulière : pas de faces qui se séparent)
+  const rockGeo = new THREE.SphereGeometry(1, 18, 12);
+  { const pos = rockGeo.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const k = 1 + 0.09 * Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.6 - y * 2.2) + 0.05 * Math.sin(x * 7 + z * 5); const fl = y < -0.55 ? 0.85 : 1;
+      pos.setXYZ(i, x * k, y * k * fl, z * k); } rockGeo.computeVertexNormals(); }
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
+  const rocks = [];
+  const tones = [0x6a747a, 0x737d82, 0x626c73, 0x7b8487, 0x687379, 0x5c666d];
+  let ring = 0;
+  for (let z = Z0; z <= Z1 + 0.01; z += 1.55, ring++) {
+    const n = 15, off = (ring % 2) * 0.5;
+    for (let k = 0; k <= n; k++) {
+      const th = Math.min(Math.PI, Math.max(0, (k + off) / n * Math.PI));
+      rocks.push([Math.cos(th) * R, CY + Math.sin(th) * R * 0.82, z + rr(-.25, .25), rr(1.0, 1.4), rr(.72, .92)]);
+    }
+    for (const sx of [-1, 1]) for (let y = 0.7; y < H + 0.3; y += 1.5) rocks.push([sx * R * 1.02, y, z + rr(-.3, .3), rr(1.05, 1.35), .9]);
+    for (let k = 0; k < 7; k++) { const th = (k + 0.5) / 7 * Math.PI; rocks.push([Math.cos(th) * (R + 1.7), CY + Math.sin(th) * (R * 0.82 + 1.8), z + rr(-.5, .5), rr(1.6, 2.3), rr(.8, 1)]); }
+  }
+  // dos de la colline : gros rochers qui arrondissent le dessus et les flancs
+  for (let z = Z0 + 1; z <= Z1 - 1; z += 2.6) {
+    for (let k = 0; k < 5; k++) { const th = (k + 0.5) / 5 * Math.PI; const rad = R * 0.82 + 3.6 + Math.sin(th) * 1.6; rocks.push([Math.cos(th) * (R + 3.4), CY + Math.sin(th) * rad, z + rr(-.8, .8), rr(2.4, 3.3), rr(.75, .95)]); }
+    for (const sx of [-1, 1]) { rocks.push([sx * (R + 3.2), rr(1.2, 2.5), z + rr(-.8, .8), rr(2.2, 3), .8]); rocks.push([sx * (R + 5.2), 0.6, z + rr(-.8, .8), rr(1.6, 2.2), .7]); }
+  }
+  // façades des deux entrées (au-dessus des tunnels)
+  for (const zz of [Z0 - 0.6, Z1 + 0.6]) for (let x = -10; x <= 10; x += 1.7) for (let y = CY + 5.2; y < CY + 10.5; y += 1.6) {
+    if (Math.hypot(x, (y - CY) / 0.82) < R + 0.5) continue;
+    rocks.push([x + rr(-.3, .3), y, zz + rr(-.4, .4), rr(1.3, 1.9), rr(.8, 1)]);
+  }
+  const rim = new THREE.InstancedMesh(rockGeo, rockMat, rocks.length);
+  { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+    rocks.forEach(([x, y, z, s, sy], i) => { e.set(rr(0, 6), rr(0, 6), rr(0, 6)); q.setFromEuler(e); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * sy, s)); rim.setMatrixAt(i, m4); rim.setColorAt(i, col.set(tones[(Math.random() * tones.length) | 0])); }); }
+  g.add(rim);
+
+  // ---- végétation : touffes sur la colline et lianes qui pendent dans la grotte ----
+  { const leaf = new THREE.MeshLambertMaterial({ color: 0x3e7d34 }); const leaf2 = new THREE.MeshLambertMaterial({ color: 0x2f5e2a });
+    const bushGeo = new THREE.IcosahedronGeometry(1, 1);
+    const bushes = new THREE.InstancedMesh(bushGeo, leaf, 70); const m4 = new THREE.Matrix4(); let c = 0;
+    for (let i = 0; i < 70; i++) { const th = rr(0.15, 0.85) * Math.PI, z = rr(Z0, Z1); const rad = R + rr(3.4, 5.6);
+      m4.compose(new THREE.Vector3(Math.cos(th) * rad, CY + Math.sin(th) * (R * 0.82 + rr(4.2, 6)), z), new THREE.Quaternion(), new THREE.Vector3(1, 0.7, 1).multiplyScalar(rr(0.8, 1.6))); bushes.setMatrixAt(c++, m4); }
+    g.add(bushes);
+    const vineGeo = new THREE.CylinderGeometry(0.025, 0.012, 1, 5); vineGeo.translate(0, -0.5, 0);
+    const vines = new THREE.InstancedMesh(vineGeo, leaf2, 45); c = 0;
+    for (let i = 0; i < 45; i++) { const zz = Math.random() < 0.6 ? (Math.random() < .5 ? rr(Z0, Z0 + 3) : rr(Z1 - 3, Z1)) : rr(Z0, Z1); const th = rr(0.25, 0.75) * Math.PI; const len = rr(0.6, 2.2);
+      if (Math.abs(Math.cos(th) * R) < 2.2 && len > 1.2) continue;  // ne gêne pas le passage du train
+      m4.compose(new THREE.Vector3(Math.cos(th) * (R - 1.1), CY + Math.sin(th) * (R - 1.1) * 0.82, zz), new THREE.Quaternion(), new THREE.Vector3(1, len, 1)); vines.setMatrixAt(c++, m4); }
+    vines.count = c; g.add(vines); }
+
+  // ---- textures sculptées : visage celte et pierres à spirales (motifs originaux) ----
+  function carvedFace(x, w, h, neon) {
+    const cx = w / 2, cy = h / 2, r = w * 0.46;
+    if (!neon) {
+      const gr = x.createRadialGradient(cx - r * .3, cy - r * .3, r * .1, cx, cy, r); gr.addColorStop(0, '#b9c1c3'); gr.addColorStop(1, '#6c767c');
+      x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+    }
+    const line = (wd, col) => { x.lineWidth = wd; x.strokeStyle = col; x.lineCap = 'round'; };
+    const strokeSet = (draw) => {
+      if (neon) { line(w * .022, 'rgba(80,255,170,1)'); draw(); }
+      else { line(w * .03, 'rgba(40,46,52,.55)'); x.save(); x.translate(2, 3); draw(); x.restore(); line(w * .018, 'rgba(225,230,230,.5)'); draw(); }
+    };
+    strokeSet(() => { // mèches en spirales autour du visage
+      for (let k = 0; k < 10; k++) { const a = -Math.PI * .95 + k / 9 * Math.PI * 1.9 - Math.PI / 2; const px = cx + Math.cos(a) * r * .78, py = cy + Math.sin(a) * r * .78;
+        x.beginPath(); for (let t = 0; t < 4.2 * Math.PI; t += .2) { const rad = r * .14 * (1 - t / (4.4 * Math.PI)); const X = px + Math.cos(t + a) * rad, Y = py + Math.sin(t + a) * rad; t ? x.lineTo(X, Y) : x.moveTo(X, Y); } x.stroke(); }
+    });
+    strokeSet(() => { // contour du visage, yeux, nez, bouche, moustache
+      x.beginPath(); x.ellipse(cx, cy + r * .05, r * .42, r * .52, 0, 0, Math.PI * 2); x.stroke();
+      for (const sx of [-1, 1]) { x.beginPath(); x.ellipse(cx + sx * r * .17, cy - r * .1, r * .1, r * .055, sx * .2, 0, Math.PI * 2); x.stroke();
+        x.beginPath(); x.arc(cx + sx * r * .17, cy - r * .1, r * .025, 0, Math.PI * 2); x.stroke();
+        x.beginPath(); x.moveTo(cx + sx * r * .05, cy - r * .27); x.quadraticCurveTo(cx + sx * r * .18, cy - r * .33, cx + sx * r * .3, cy - r * .24); x.stroke(); }
+      x.beginPath(); x.moveTo(cx, cy - r * .08); x.quadraticCurveTo(cx - r * .07, cy + r * .1, cx, cy + r * .13); x.stroke();
+      x.beginPath(); x.moveTo(cx - r * .02, cy + r * .2); x.bezierCurveTo(cx - r * .2, cy + r * .16, cx - r * .3, cy + r * .3, cx - r * .36, cy + r * .2); x.stroke();
+      x.beginPath(); x.moveTo(cx + r * .02, cy + r * .2); x.bezierCurveTo(cx + r * .2, cy + r * .16, cx + r * .3, cy + r * .3, cx + r * .36, cy + r * .2); x.stroke();
+      x.beginPath(); x.moveTo(cx - r * .1, cy + r * .33); x.quadraticCurveTo(cx, cy + r * .38, cx + r * .1, cy + r * .33); x.stroke();
+    });
+  }
+  function spiralStone(x, w, h) {
+    const cx = w / 2, cy = h / 2, r = w * .46;
+    const gr = x.createRadialGradient(cx - r * .3, cy - r * .3, 2, cx, cy, r); gr.addColorStop(0, '#aab3b6'); gr.addColorStop(1, '#68737a');
+    x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+    const sp = () => { x.beginPath(); for (let t = 0; t < 6 * Math.PI; t += .1) { const rad = r * .88 * (1 - t / (6.2 * Math.PI)); const X = cx + Math.cos(t) * rad, Y = cy + Math.sin(t) * rad; t ? x.lineTo(X, Y) : x.moveTo(X, Y); } x.stroke(); };
+    x.lineCap = 'round'; x.lineWidth = w * .04; x.strokeStyle = 'rgba(35,40,46,.55)'; x.save(); x.translate(2, 3); sp(); x.restore();
+    x.lineWidth = w * .022; x.strokeStyle = 'rgba(220,226,226,.45)'; sp();
+  }
+  const faceTex = canvasTex(512, 512, (x, w, h) => carvedFace(x, w, h, false));
+  const neonTex = canvasTex(512, 512, (x, w, h) => carvedFace(x, w, h, true));
+  const spiralTex = canvasTex(256, 256, spiralStone);
+  const neonFaces = [];
+  function addFace(th, z, size) {
+    const d = new THREE.Mesh(new THREE.CircleGeometry(size, 48), new THREE.MeshLambertMaterial({ map: faceTex }));
+    const n = new THREE.Mesh(new THREE.CircleGeometry(size, 48), new THREE.MeshBasicMaterial({ map: neonTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0x55ffaa }));
+    const holder = new THREE.Group(); holder.add(d); n.position.z = 0.02; holder.add(n);
+    const x = Math.cos(th) * (R - 1.05), y = CY + Math.sin(th) * (R - 1.05) * 0.82; holder.position.set(x, y, z);
+    holder.lookAt(0, CY + 0.8, z); g.add(holder); neonFaces.push(n.material);
+  }
+  addFace(Math.PI * 0.72, -2, 2.0); addFace(Math.PI * 0.26, 9, 1.6); addFace(Math.PI * 0.5, 15.5, 1.7);
+  // grand visage au fond, au-dessus de la sortie (vu en arrivant)
+  { const d = new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), new THREE.MeshLambertMaterial({ map: faceTex })); const n = new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), new THREE.MeshBasicMaterial({ map: neonTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0x55ffaa }));
+    const hd = new THREE.Group(); hd.add(d); n.position.z = 0.02; hd.add(n); hd.position.set(0, CY + 6.3, Z1 - 0.2); hd.rotation.y = Math.PI; g.add(hd); neonFaces.push(n.material); }
+  for (const [th, z, s] of [[0.83, -12, .8], [0.12, -8, .7], [0.88, 5, .75], [0.15, 2, .6], [0.6, -16, .7], [0.35, 13, .65], [0.9, 18, .7]]) {
+    const d = new THREE.Mesh(new THREE.CircleGeometry(s, 32), new THREE.MeshLambertMaterial({ map: spiralTex }));
+    d.position.set(Math.cos(th * Math.PI) * (R - 1.05), CY + Math.sin(th * Math.PI) * (R - 1.05) * 0.82, z); d.lookAt(0, CY + 0.8, z); g.add(d);
+  }
+
+  // ---- fissures au néon (vert et bleu) entre les rochers ----
+  const cracks = [];
+  for (let k = 0; k < 16; k++) {
+    const pts = []; let th = rr(0.12, 0.88) * Math.PI, z = rr(Z0 + 2, Z1 - 2);
+    for (let j = 0; j < 9; j++) { pts.push(new THREE.Vector3(Math.cos(th) * (R - 1.12), CY + Math.sin(th) * (R - 1.12) * 0.82, z)); th += rr(-0.1, 0.1); z += rr(-0.9, 0.9); th = Math.min(Math.PI * .95, Math.max(Math.PI * .05, th)); }
+    const blue = k % 2 === 1;
+    const mat = new THREE.MeshBasicMaterial({ color: blue ? 0x3a8bff : 0x33ff99, toneMapped: false });
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.035, 5, false), mat); g.add(tube);
+    cracks.push({ mat, blue, z: pts[4].z, ph: rr(0, 6) });
+  }
+
+  // ---- lumières de la grotte ----
+  const lights = [];
+  for (const [z, col] of [[-16, 0x33ff99], [-7, 0x3a8bff], [2, 0x33ff99], [11, 0x3a8bff], [18, 0x33ff99]]) {
+    const L = new THREE.PointLight(col, 9, 16, 1.7); L.position.set(rr(-1.5, 1.5), CY + 4.4, z); g.add(L); lights.push({ L, base: new THREE.Color(col), z });
+  }
+  const warm = new THREE.PointLight(0xffb060, 6, 8, 1.7); warm.position.set(-5.2, H + 2.6, 9); g.add(warm);
+  const warm2 = new THREE.PointLight(0xffa040, 4, 6, 1.8); warm2.position.set(-5.6, H + 2.8, -6); g.add(warm2);
+
+  // ---- cabine d'opérateur (comptoir en bois, écrans, opératrice) ----
+  const plank = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#7a4a26'; x.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#6c4020' : '#86522b'; x.fillRect(i * w / 8, 0, w / 8 - 3, h); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(i * w / 8 + w / 8 - 3, 0, 3, h); } for (let k = 0; k < 60; k++) { x.strokeStyle = 'rgba(40,20,8,.25)'; x.beginPath(); const px = rr(0, w); x.moveTo(px, rr(0, h)); x.lineTo(px + rr(-4, 4), rr(0, h)); x.stroke(); } });
+  const plankMat = new THREE.MeshLambertMaterial({ map: plank });
+  const darkWood = new THREE.MeshLambertMaterial({ color: 0x4a2c16 });
+  { const b = new THREE.Group(); b.position.set(-5.4, H, 9.5); g.add(b);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.15, 3.2), plankMat); counter.position.y = 0.58; b.add(counter);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 3.4), darkWood); top.position.y = 1.18; b.add(top);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3, 3.4), plankMat); back.position.set(-0.75, 1.5, 0); b.add(back);
+    const screenMat = new THREE.MeshBasicMaterial({ color: 0x66c8ff, toneMapped: false });
+    for (const dz of [-0.9, 0, 0.9]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.7), screenMat); s.position.set(-0.62, 2.1, dz); b.add(s); }
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 1.2), new THREE.MeshBasicMaterial({ color: 0x2bd46a, toneMapped: false })); panel.position.set(0.1, 1.24, 0); b.add(panel);
+    // opératrice (t-shirt rouge)
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.7, 4, 8), new THREE.MeshLambertMaterial({ color: 0xd8262a })); body.position.set(-0.35, 1.45, 0.3); b.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), new THREE.MeshLambertMaterial({ color: 0xe8b894 })); head.position.set(-0.35, 2.12, 0.3); b.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3a2414 })); hair.position.copy(head.position); b.add(hair);
+  }
+  // porte en bois au cadre sculpté
+  { const d = new THREE.Group(); d.position.set(-6.55, H, -6); g.add(d);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.6, 1.5), plankMat); door.position.y = 1.3; d.add(door);
+    for (const dz of [-0.85, 0.85]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3, 0.22), darkWood); post.position.set(0.05, 1.5, dz); d.add(post); }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 2.1), darkWood); lintel.position.set(0.05, 3.05, 0); d.add(lintel);
+    for (let k = 0; k < 6; k++) { const knot = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 14), darkWood); knot.position.set(0.17, 0.5 + k * 0.45, 0.85); knot.rotation.y = Math.PI / 2; d.add(knot); const k2 = knot.clone(); k2.position.z = -0.85; d.add(k2); }
+    const steps = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 1.6), darkWood); steps.position.set(0.4, 0.09, 0); d.add(steps);
+  }
+  // amphores et poteries
+  { const prof = []; for (let i = 0; i <= 12; i++) { const t = i / 12; prof.push(new THREE.Vector2(0.05 + Math.sin(t * Math.PI) * 0.28 + (t > .8 ? (t - .8) * .6 : 0), t * 0.9)); }
+    const potGeo = new THREE.LatheGeometry(prof, 14); const potMat = new THREE.MeshLambertMaterial({ color: 0x9a6a40 }); const potMat2 = new THREE.MeshLambertMaterial({ color: 0x3f6f6a });
+    for (const [x, z, s, m] of [[-6.2, 7.2, 1, potMat], [-6.4, 6.4, .8, potMat2], [-5.9, 12, .9, potMat], [6.1, -10, 1, potMat2], [6.3, -9.2, .7, potMat]]) { const pot = new THREE.Mesh(potGeo, m); pot.position.set(x, H, z); pot.scale.setScalar(s); g.add(pot); } }
+  // palissade de piquets (côté sortie) et barrières en bois du quai
+  { const pk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.07, 1.6, 6), new THREE.MeshLambertMaterial({ color: 0xb08a5a }), 60); const m4 = new THREE.Matrix4(); let c = 0;
+    for (let z = 11; z < 20.5 && c < 60; z += 0.18) { m4.makeTranslation(6.6, H + 0.8 + rr(-.05, .05), z); pk.setMatrixAt(c++, m4); } pk.count = c; g.add(pk);
+    for (const yy of [0.5, 1.2]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 9.5), darkWood); r.position.set(6.55, H + yy, 15.75); g.add(r); } }
+  for (const sx of [-1, 1]) { const rx = sx * 4.6;
+    for (let z = -19; z <= 19; z += 2) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, 0.12), darkWood); post.position.set(rx, H + 0.55, z); g.add(post); }
+    for (const yy of [0.55, 1.05]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 38), darkWood); r.position.set(rx, H + yy, 0); g.add(r); } }
+  // panneaux TOUTATIS au-dessus des deux entrées
   const stx = new THREE.MeshBasicMaterial({ map: signTex('TOUTATIS') });
-  const sg = new THREE.Mesh(new THREE.BoxGeometry(9, 2.25, 0.25), [woodMat, woodMat, woodMat, woodMat, stx, stx]);
-  sg.position.set(0, H + 5.6, 14.3); g.add(sg); const sg2 = sg.clone(); sg2.position.z = -14.3; g.add(sg2);
-  // rambarde
-  for (const sx of [-4.3, 4.3]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 28), woodMat); r.position.set(sx, H + 1.0, 0); g.add(r); }
+  for (const zz of [Z0 - 1.6, Z1 + 1.6]) { const sg = new THREE.Mesh(new THREE.BoxGeometry(9, 2.25, 0.25), [woodMat, woodMat, woodMat, woodMat, stx, stx]); sg.position.set(0, CY + 7.4, zz); g.add(sg); }
+
+  // ---- jeu de lumière ----
+  const zOf = s => { let d = s - (C.sStation - 6); const L = M.L; d = ((d % L) + L) % L; if (d > L / 2) d -= L; return d; };
+  let t = 0;
+  const hsl = new THREE.Color();
+  window.caveShowT = 0;   // > 0 : grand spectacle (départ / arrivée)
+  window.trainInCave = () => { const zf = zOf(train.s); return zf > Z0 - 2 && zf - train.cars * train.carLen < Z1 + 2; };
+  caveAnim = (dt => {
+    t += dt; if (window.caveShowT > 0) window.caveShowT -= dt;
+    const show = Math.max(0, Math.min(1, window.caveShowT / 1.5));
+    const beat = Math.exp(-((t * 1.6) % 1) * 5);                       // pulsation au rythme de la musique (96 bpm)
+    const chase = (t * 9) % 26 - 3;                                    // vague de lumière qui parcourt la grotte
+    cracks.forEach((c, i) => {
+      const wave = Math.exp(-Math.pow((c.z - Z0) * 0.6 - chase * 1.6, 2) / 6);
+      let k = 0.55 + 0.25 * Math.sin(t * 1.3 + c.ph) + 0.25 * beat;
+      k = k * (1 - show) + show * (0.25 + 1.2 * wave + 0.4 * beat * (i % 2));
+      if (Math.random() < 0.004) k *= 0.2;                              // petit grésillement de néon
+      const hue = show > 0 ? (c.blue ? 0.6 : 0.4) + Math.sin(t * 0.8 + i) * 0.08 : (c.blue ? 0.6 : 0.4);
+      c.mat.color.setHSL(hue, 1, Math.min(0.75, 0.18 + 0.4 * k));
+    });
+    lights.forEach((l, i) => {
+      const wave = Math.exp(-Math.pow((l.z - Z0) * 0.6 - chase * 1.6, 2) / 10);
+      const base = 7 + 3 * Math.sin(t * 0.9 + i * 1.7) + 4 * beat;
+      l.L.intensity = base * (1 - show) + show * (3 + 24 * wave + 8 * beat);
+      if (show > 0) { hsl.setHSL(0.45 + 0.15 * Math.sin(t * 1.2 + i), 1, 0.5); l.L.color.copy(hsl); } else l.L.color.copy(l.base);
+    });
+    neonFaces.forEach((m, i) => { m.opacity = 0.35 + 0.35 * Math.sin(t * 1.1 + i * 2) + 0.3 * beat + show * 0.4; m.color.setHSL(show > 0 ? (0.45 + 0.13 * Math.sin(t * 2 + i)) : 0.42, 1, 0.55); });
+    warm.intensity = 5.5 + Math.sin(t * 7.3) * 0.6 + Math.sin(t * 13.1) * 0.4;       // lumière chaude qui vacille
+  });
 }
 // huttes gauloises, menhirs, arbres, palissades
 function hut(x, z, r) {
@@ -506,6 +710,7 @@ while (trees.length < 420 && tries++ < 8000) {
 for (let k = 0, t = 0; k < 24 && t < 2000; t++) { const x = -330 + Math.random() * 600, z = -220 + Math.random() * 480; if (freeSpot(x, z, 6)) { menhir(x, z, 3 + Math.random() * 4); k++; } }
 // ================= DÉCOR ÉTENDU =================
 const decorAnim = [];
+if (caveAnim) decorAnim.push(caveAnim);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.random() * a.length | 0];
 const occupied = [];
@@ -513,6 +718,7 @@ function spotOK(x, z, r, rTrack = r) {
   if (!freeSpot(x, z, rTrack)) return false;
   if (Math.hypot(x + 60, z - 40) < 30 + r) return false;
   if (Math.hypot(x - 0, z - 0) < 22 + r && Math.abs(z) < 25) return false;
+  if (x > -50 - r && x < 14 + r && Math.abs(z) < 18 + r) return false; // grotte de la gare
   for (const o of occupied) if (Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return false;
   return true;
 }
@@ -872,6 +1078,7 @@ function initAudio() {
   { const s = loopNoise(); const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 1.2; const g = AC.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(sfxGain); A.brake = g;
     const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 110; const og = AC.createGain(); og.gain.value = 0; o.connect(og).connect(sfxGain); o.start(); A.brakeO = o; A.brakeHum = og; }
   startMusic();
+  startCaveMusic();
 }
 function ramp(param, v, t = 0.08) { if (!AC) return; param.setTargetAtTime(v, AC.currentTime, t); }
 function sfxBurst({ type = 'noise', f = 1000, q = 1, dur = 0.4, vol = 0.5, f2 = null, filt = 'bandpass', attack = 0.005 }) {
@@ -945,7 +1152,42 @@ function startMusic() {
     }
   }, 60);
 }
-function updateMusicLevel() { if (!AC) return; const riding = train.state !== 'gare'; ramp(musicGain.gain, musicOn ? (riding ? 0.22 : 0.5) : 0, 0.5); ramp(sfxGain.gain, sfxOn ? 1 : 0, 0.1); }
+
+// ---- Musique de la grotte (gare) : bourdon mystérieux, tambours, flûte et carillons avec écho ----
+let caveGain = null, caveTimer = null;
+function startCaveMusic() {
+  caveGain = AC.createGain(); caveGain.gain.value = 0; 
+  // réverbération de grotte (réponse impulsionnelle générée)
+  const len = AC.sampleRate * 3.2, ir = AC.createBuffer(2, len, AC.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+  const verb = AC.createConvolver(); verb.buffer = ir;
+  const wet = AC.createGain(); wet.gain.value = 0.55; const dry = AC.createGain(); dry.gain.value = 0.7;
+  const bus = AC.createGain(); bus.connect(dry).connect(caveGain); bus.connect(verb).connect(wet).connect(caveGain); caveGain.connect(master);
+  // bourdon ré-la qui respire
+  const df = AC.createBiquadFilter(); df.type = 'lowpass'; df.frequency.value = 520; const dg = AC.createGain(); dg.gain.value = 0.11; df.connect(dg).connect(bus);
+  [38, 45, 50, 38.07].forEach((m, i) => { const o = AC.createOscillator(); o.type = i === 2 ? 'sine' : 'triangle'; o.frequency.value = mtof(m); o.connect(df); o.start(); });
+  const lfo = AC.createOscillator(); lfo.frequency.value = 0.09; const lg = AC.createGain(); lg.gain.value = 260; lfo.connect(lg).connect(df.frequency); lfo.start();
+  // souffle de la grotte
+  { const s = AC.createBufferSource(); s.buffer = A.noise; s.loop = true; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 380; f.Q.value = 0.7; const g = AC.createGain(); g.gain.value = 0.035; s.connect(f).connect(g).connect(bus); s.start(); }
+  const BEAT = 60 / 96; const SCALE = [62, 65, 67, 69, 72, 74, 77, 79]; // ré mineur pentatonique
+  let t0 = AC.currentTime + 0.1, beatN = 0, deg = 2;
+  const tom = (t, f0, v) => { const o = AC.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.42, t + 0.35); const g = AC.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g).connect(bus); o.start(t); o.stop(t + 0.55); };
+  const shaker = t => { const s = AC.createBufferSource(); s.buffer = A.noise; const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000; const g = AC.createGain(); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07); s.connect(f).connect(g).connect(bus); s.start(t, Math.random()); s.stop(t + 0.08); };
+  caveTimer = setInterval(() => {
+    if (!caveGain || caveGain.gain.value < 0.005) { t0 = Math.max(t0, AC.currentTime + 0.05); }
+    while (t0 < AC.currentTime + 0.5) {
+      const b = beatN % 16;
+      if (b % 4 === 0) tom(t0, 110, 0.5); if (b % 8 === 6) tom(t0, 90, 0.35); if (b % 4 === 3) tom(t0 + BEAT / 2, 140, 0.22);
+      shaker(t0 + BEAT / 2);
+      // flûte : petite phrase qui erre sur la gamme, avec vibrato
+      if (Math.random() < 0.55) { deg = Math.max(0, Math.min(SCALE.length - 1, deg + [-2, -1, -1, 1, 1, 2, 0][(Math.random() * 7) | 0])); note('sine', mtof(SCALE[deg]), t0, BEAT * (Math.random() < .3 ? 1.8 : 0.9), 0.085, bus, 0.012); note('triangle', mtof(SCALE[deg] + 12), t0, BEAT * 0.6, 0.012, bus); }
+      // carillons scintillants
+      if (b % 8 === 0) [0, 0.18, 0.36].forEach((d, k) => note('sine', mtof(SCALE[(deg + k * 2) % SCALE.length] + 12), t0 + d, 1.6, 0.03, bus));
+      t0 += BEAT; beatN++;
+    }
+  }, 100);
+}
+function updateMusicLevel() { if (!AC) return; const inCave = window.trainInCave ? window.trainInCave() : train.state === 'gare'; ramp(musicGain.gain, musicOn && !inCave ? 0.22 : 0, inCave ? 0.4 : 1.2); if (caveGain) ramp(caveGain.gain, musicOn && inCave ? 0.6 : 0, inCave ? 0.6 : 1.5); ramp(sfxGain.gain, sfxOn ? 1 : 0, 0.1); }
 
 // ================= VUES / CONTRÔLES =================
 const VIEWS = ['avant', 'arriere', 'poursuite', 'tele', 'libre'];
@@ -1002,7 +1244,7 @@ function doDispatch() {
   if (train.state !== 'gare' || dispatching) return;
   dispatching = true; stationTimer = -999;
   if (!barsClosed) { closeBars(); setTimeout(() => { dispatching = false; doDispatch(); }, 1600); return; }
-  sndBell(); say('Par Toutatis ! Accrochez-vous, c\'est parti !');
+  sndBell(); window.caveShowT = 8; say('Par Toutatis ! Accrochez-vous, c\'est parti !');
   setTimeout(() => { C.dispatch(); sndAir(); Gmax = 1; Gmin = 1; airtimes = 0; rideT = 0; dispatching = false; $('end').classList.remove('show'); }, 900);
 }
 function closeBars() { if (barsClosed) return; barsClosed = true; sndClick(); setTimeout(sndAir, 500); }
@@ -1019,7 +1261,7 @@ function simulate(dt) {
   if (train.state !== 'gare') rideT += dt;
 }
 function onArrive() {
-  openBars(); stationTimer = 0; lastMsg = '';
+  openBars(); stationTimer = 0; lastMsg = ''; window.caveShowT = 7;
   $('eSpeed').textContent = Math.round(train.maxV * 3.6) + ' km/h'; $('eG').textContent = Gmax.toFixed(1) + ' G / ' + Gmin.toFixed(1) + ' G';
   $('eAir').textContent = airtimes; $('eTime').textContent = Math.floor(rideT / 60) + ':' + String(Math.floor(rideT % 60)).padStart(2, '0');
   $('end').classList.add('show');
@@ -1215,7 +1457,7 @@ renderer.setAnimationLoop(() => {
   if (overlayHidden) { updateHUD(dt); updateSound(); updateMusicLevel(); orbit.autoRotate = false; }
   renderer.render(scene, camera);
 });
-window.__tt = { placeCars, updateCameraXR, orbit, updateSwitch, C, train, setView, simulate, scene, camera, renderer };
+window.__tt = { placeCars, updateCameraXR, orbit, updateSwitch, updateDecor, initAudio, updateMusicLevel, C, train, setView, simulate, scene, camera, renderer };
 
 </script>
 </body>
