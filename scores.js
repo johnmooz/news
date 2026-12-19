@@ -251,6 +251,13 @@
       return rafraichir();
     },
 
+    /** Change l'unité, le sens du classement, les décimales et/ou le mode (ex. un jeu avec des modes au chrono et d'autres à la distance) */
+    async regler(options) {
+      const o = options || {};
+      ["unite", "plusGrandEstMieux", "decimales"].forEach(k => { if (k in o) cfg[k] = o[k]; });
+      return HighScore.setMode(o.mode !== undefined ? o.mode : cfg.mode);
+    },
+
     /** Le mode actuel ("" = sans mode) */
     getMode() { return cfg.mode; },
 

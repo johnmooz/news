@@ -11,7 +11,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);
 canvas{display:block}
 .ov{position:fixed;inset:0;overflow:auto;background:linear-gradient(160deg,rgba(16,22,31,.93),rgba(40,20,20,.88));display:none;z-index:10;touch-action:pan-y}
 .ov.on{display:block}
-.box{max-width:1000px;margin:0 auto;padding:18px 16px 90px}
+.box{max-width:1000px;margin:0 auto;padding:52px 16px 90px}
 h1{font-size:clamp(28px,6vw,48px);margin:6px 0 2px;letter-spacing:-1px}
 h1 span{color:var(--acc)}
 h2{font-size:18px;margin:18px 0 8px;color:var(--acc2)}
@@ -62,6 +62,7 @@ button.alt{background:#1f7a4d}
 #VRButton{z-index:20!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="scores.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -133,6 +134,24 @@ function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a
 const fmtT=t=>t.toFixed(2)+' s', fmtD=d=>Math.floor(d)+' m';
 const scoreTxt=(m,p)=>m.race?(p.st==='fin'?fmtT(p.sc):fmtD(p.d)+' (non fini)'):fmtD(p.sc||p.d);
 function bestTxt(m){const b=ls('sdh_best_'+m.id);return b?('Record : '+(m.race?fmtT(+b):fmtD(+b))):'Pas encore de record';}
+/* ---- Records en ligne (scores.js -> tableau des records) ---- */
+const HS=window.HighScore||null;let hsInit=false,hsMode=null;
+const HSMODE={haies:'110 m haies',sprint:'100 m sans haies',ville:'En ville (obstacles)',toits:'Sur les toits',police:'Poursuite police',chien:'Poursuite chien',routes:'Traversées de routes'};
+function hsSet(id){
+ if(!HS||hsMode===id)return;hsMode=id;const m=MODE(id);
+ const o={mode:HSMODE[id],unite:m.race?' s':' m',plusGrandEstMieux:!m.race,decimales:m.race?2:0};
+ try{if(!hsInit){HS.init(Object.assign({jeu:'saut-de-haie',titre:'Saut de haie',page:'saut-de-haie.html'},o));hsInit=true;}else HS.regler(o).catch(()=>{});}catch(e){}
+}
+function hsDevice(){return renderer.xr.isPresenting?'Casque VR':isTouch?'Téléphone':'PC';}
+function hsSubmit(){
+ const me=G.me,m=G.m;G.hsRank=null;if(!HS||!hsInit)return;
+ if(m.race&&me.st!=='fin')return;
+ const sc=m.race?+(+me.sc).toFixed(2):Math.floor(me.d);if(!(sc>0))return;
+ const g=G;
+ HS.envoyer(myName,sc,{mode:HSMODE[m.id],remarque:hsDevice()+(G.n>1?' · multijoueur '+G.n+' joueurs':'')}).then(r=>{g.hsRank=r;const e=document.getElementById('hsr');if(e&&G===g)e.textContent=hsRankTxt(r);}).catch(()=>{});
+}
+function hsRankTxt(r){return r===1?'🏆 Nouveau record du tableau des records !':r>1?'🎉 Vous entrez dans le top 5 en ligne : '+r+'e !':r===0?'Pas dans le top 5 en ligne cette fois.':'';}
+function hsLine(){const r=HS&&hsInit?HS.get():null;return r?'Record en ligne : '+r.joueur+' — '+HS.formatScore(r.score,MODE(hsMode).race?' s':' m',MODE(hsMode).race?2:0):'';}
 function saveBest(m,sc){const b=ls('sdh_best_'+m.id);let better=!b||(m.race?sc<+b:sc>+b);if(better)ls('sdh_best_'+m.id,String(sc));return better;}
 
 /* ================= AUDIO ================= */
@@ -312,6 +331,7 @@ function setupGame(modeId,seed,players,myId,preview){
   if(m.chaser){p.chaser=m.chaser==='chien'?makeDog():makeRunner(0,'police');world.add(p.chaser);}
  });
  G.me=G.players.find(p=>p.id===myId);
+ hsSet(modeId);
  Object.assign(G.me,{vy:0,ground:true,lives:m.lives||0,stun:0,lastKey:null,falling:false,nextMark:50,brake:false,cs:0});
  genAhead();
 }
@@ -483,6 +503,7 @@ function endLocal(st,reason){
  state='done';
  const better=!G.m.race||st==='fin'?saveBest(G.m,me.sc):false;me.record=better;
  sendState(true);
+ hsSubmit();
  if(!NET.on){setTimeout(()=>{if(state==='done')showResults(ranking(G.players));},1800);}
  else showMsg(st==='fin'?'Arrivé ! '+fmtT(me.sc):reason,2500,'En attente des autres joueurs…');
 }
@@ -607,10 +628,10 @@ function showResults(list){
  const m=G.m,me=G.me;let h=`<h1>${m.ico} <span>Résultats</span></h1><p class="sub">${m.nom}</p>`;
  if(!NET.on){
   h+=`<div class="pl" style="font-size:24px">${me.st==='fin'?'🏁 Chrono : <b>'+fmtT(me.sc)+'</b>':(me.reason?esc(me.reason)+' — ':'')+'Distance : <b>'+fmtD(me.sc||me.d)+'</b>'}</div>`;
-  h+=`<p>${me.record?'🏆 Nouveau record !':bestTxt(m)}</p><div class="row"><button class="big" id="again">↻ Rejouer</button><button id="tomenu">Changer de parcours</button></div>`;
+  h+=`<p>${me.record?'🏆 Nouveau record sur cet appareil !':bestTxt(m)}</p><p id="hsr" style="color:var(--acc2)">${G.hsRank!=null?hsRankTxt(G.hsRank):''}</p><div class="row"><button class="big" id="again">↻ Rejouer</button><button id="tomenu">Changer de parcours</button></div>`;
  } else {
   h+=list.map((p,i)=>`<div class="pl"><b style="width:34px">${['🥇','🥈','🥉'][i]||(i+1)+'.'}</b><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.id===NET.id?' (vous)':''}<span style="margin-left:auto">${m.race?(p.st==='fin'?fmtT(p.sc):fmtD(p.d)+' – non fini'):fmtD(p.sc||p.d)}${p.left?' (parti)':''}</span></div>`).join('');
-  h+=`<div class="row" style="margin-top:14px">${NET.host?'<button class="big" id="again">↻ Rejouer</button><button id="tolobby">Retour au salon</button>':'<p class="sub">L\'hôte peut relancer une course.</p>'}<button id="tomenu">Quitter</button></div>`;
+  h+=`<p id="hsr" style="color:var(--acc2)">${G.hsRank!=null?hsRankTxt(G.hsRank):''}</p><div class="row" style="margin-top:14px">${NET.host?'<button class="big" id="again">↻ Rejouer</button><button id="tolobby">Retour au salon</button>':'<p class="sub">L\'hôte peut relancer une course.</p>'}<button id="tomenu">Quitter</button></div>`;
  }
  $('#resbox').innerHTML=h;showOverlay('result');
  const a=$('#again');if(a)a.onclick=()=>NET.on?hostStart():startSolo();
@@ -724,6 +745,8 @@ const vrCan=document.createElement('canvas');vrCan.width=1024;vrCan.height=512;c
 const vrTex=new THREE.CanvasTexture(vrCan);vrTex.colorSpace=THREE.SRGBColorSpace;
 const vrPanel=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.8),new THREE.MeshBasicMaterial({map:vrTex,transparent:true,depthTest:false}));
 vrPanel.renderOrder=999;camera.add(vrPanel);vrPanel.visible=false;
+renderer.xr.addEventListener('sessionstart',()=>{if(HS&&hsInit)HS.afficherBadge(false)});
+renderer.xr.addEventListener('sessionend',()=>{if(HS&&hsInit)HS.afficherBadge(true)});
 const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i);rig.add(c);
  const hand=new THREE.Mesh(new THREE.BoxGeometry(.05,.05,.14),new THREE.MeshLambertMaterial({color:i?0x1e88e5:0xe53935}));c.add(hand);
  c.addEventListener('selectstart',vrTrigger);c.addEventListener('squeezestart',vrSqueeze);c.userData.prev=null;return c;});
@@ -758,10 +781,10 @@ function drawVR(){
  x.fillStyle='#fff';x.textAlign='center';
  const L=(t,y,s,c)=>{x.fillStyle=c||'#fff';x.font=`bold ${s}px system-ui`;x.fillText(t,W/2,y);};
  const m=G?G.m:MODE(selMode);
- if(state==='menu'){L('SAUT DE HAIE',90,70,'#ff5a36');L(m.ico+' '+m.nom,190,46,'#ffd23f');L(m.txt,250,32);L('Stick ◀ ▶ : changer de parcours',330,34,'#9fb0c4');L('Gâchette : JOUER',400,44);L('Balancez les bras pour courir · gâchette = sauter',470,28,'#9fb0c4');}
+ if(state==='menu'){L('SAUT DE HAIE',90,70,'#ff5a36');L(m.ico+' '+m.nom,190,46,'#ffd23f');L(m.txt,250,32);L('Stick ◀ ▶ : changer de parcours',330,34,'#9fb0c4');L('Gâchette : JOUER',400,44);if(hsLine())L('🏆 '+hsLine(),140,30,'#ffd23f');L('Balancez les bras pour courir · gâchette = sauter',470,28,'#9fb0c4');}
  else if(state==='lobby'){L('Salon '+NET.code,90,64,'#ffd23f');L(NET.players.length+' joueur(s) : '+NET.players.map(p=>p.name).join(', '),170,30);L(MODE(NET.mode).ico+' '+MODE(NET.mode).nom,250,42);L(NET.host?'Stick ◀ ▶ : parcours · Gâchette : LANCER':'En attente de l\'hôte…',340,36);}
  else if(state==='results'){const r=G.lastResults||[];L('Résultats',80,60,'#ff5a36');
-  if(!NET.on){const me=G.me;L(me.st==='fin'?'Chrono : '+fmtT(me.sc):'Distance : '+fmtD(me.sc||me.d),190,56,'#ffd23f');L(me.record?'🏆 Nouveau record !':bestTxt(m),260,34);}
+  if(!NET.on){const me=G.me;L(me.st==='fin'?'Chrono : '+fmtT(me.sc):'Distance : '+fmtD(me.sc||me.d),190,56,'#ffd23f');L(me.record?'🏆 Nouveau record sur cet appareil !':bestTxt(m),260,34);if(G.hsRank!=null)L(hsRankTxt(G.hsRank),330,30,'#ffd23f');}
   else r.slice(0,5).forEach((p,i)=>L(`${i+1}. ${p.name} — ${m.race?(p.st==='fin'?fmtT(p.sc):fmtD(p.d)):fmtD(p.sc||p.d)}`,160+i*50,36,i?'#fff':'#ffd23f'));
   L((!NET.on||NET.host)?'Gâchette : rejouer · Grip : menu':'Grip : menu',460,34,'#9fb0c4');}
  else if(G){const me=G.me;const rt=state==='count'?0:(me.st==='fin'?me.sc:G.t-G.goT);
