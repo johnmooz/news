@@ -85,6 +85,10 @@
   .player .pname { font-size: .95rem; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .player .ptotal { font-size: 1.5rem; font-weight: bold; color: #f5d76e; }
   .player .pnote { font-size: .7rem; opacity: .65; }
+  .rec-line { margin: 4px auto 2px; max-width: 94vw; padding: 6px 14px; border-radius: 16px; background: rgba(0,0,0,.3);
+    border: 1px solid rgba(245,215,110,.3); color: #f5d76e; font-size: .9rem; text-align: center; }
+  .rec-line:empty { display: none; }
+  .rec-msg { color: #a8f0b8; font-weight: bold; }
   .player.current { border-color: #f5d76e; background: rgba(245,215,110,.15); transform: scale(1.06); }
 
   .turn-banner { font-weight: bold; color: #a8f0b8; min-height: 1.3em; margin-top: 6px; font-size: 1.1rem; }
@@ -192,6 +196,7 @@
 <body>
   <button class="sound-btn" id="soundBtn" type="button" aria-pressed="true">🔊 Son</button>
   <h1>Jeu du 5000</h1>
+  <div class="rec-line" id="hRec" title="Voir le top 5"></div>
   <div class="net-status" id="netStatus"></div>
 
   <!-- ================= Configuration ================= -->
@@ -306,6 +311,7 @@
     <div class="big" id="winnerName"></div>
     <ol class="ranking" id="ranking"></ol>
     <p class="lobby-info" id="victoryInfo"></p>
+    <p class="lobby-info rec-msg" id="recMsg"></p>
     <div class="controls">
       <button class="action" id="replayBtn">Rejouer avec les mêmes joueurs</button>
       <button class="action secondary" id="backBtn">Changer les joueurs</button>
@@ -331,6 +337,7 @@
     </ul>
   </div>
 
+<script src="scores.js"></script>
 <script>
   const OPENING = 600;
   const TARGET = 5000;
@@ -415,6 +422,7 @@
   const setMsg = (G, text, kind = '') => { G.msg = { text, kind }; };
 
   function beginTurn(G) {
+    curP(G).turns = (curP(G).turns || 0) + 1;   // nombre de coups (tours) joués
     G.dice.forEach(d => { d.kept = false; d.selected = false; });
     G.turnScore = 0; G.turnParts = [];
     G.phase = 'start';
@@ -764,7 +772,7 @@
   $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); });
 
   const modePicker = $('modePicker'), countPicker = $('countPicker'), namesBox = $('names');
-  modePicker.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { saveSetupInputs(); prefs.mode = b.dataset.mode; renderSetup(); }));
+  modePicker.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { saveSetupInputs(); prefs.mode = b.dataset.mode; renderSetup(); syncRecMode(); }));
   for (let n = 1; n <= 6; n++) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = n;
@@ -879,6 +887,8 @@
   function beginGame(g) {
     clearTimeout(cpuTimer); cpuQueue = [];
     G = g;
+    $('recMsg').textContent = '';
+    syncRecMode();
     lastAnim = null; prevSnap = null;
     show('game');
     renderGame();
@@ -1093,6 +1103,7 @@
       if (!Array.isArray(g.players) || !Array.isArray(g.dice) || g.dice.length !== 6 || !g.anim) return;
       g.players.forEach(p => { p.name = cleanName(p.name) || 'Joueur'; });
       G = g;
+      syncRecMode();
       if (G.phase !== 'over' && $('game').classList.contains('hidden')) {
         lastAnim = null; prevSnap = null;
         show('game');
@@ -1161,7 +1172,7 @@
     const snap = JSON.parse(JSON.stringify(G));
     const sounds = diffSounds(prevSnap, snap);
     prevSnap = snap;
-    if (G.phase === 'over') { sounds.forEach(play); setTimeout(showVictory, curP(G).cpu ? 900 : 0); draw(); return; }
+    if (G.phase === 'over') { sounds.forEach(play); submitRecord(); setTimeout(showVictory, curP(G).cpu ? 900 : 0); draw(); return; }
     const a = G.anim;
     if (lastAnim !== null && a.id !== lastAnim && a.idx.length) {
       lastAnim = a.id;
@@ -1208,7 +1219,7 @@
       return `<div class="player${i === G.current ? ' current' : ''}${away ? ' away' : ''}">
         <div class="pname">${p.cpu ? '🤖 ' : ''}${esc(p.name)}${you ? '<span class="you-tag">vous</span>' : ''}</div>
         <div class="ptotal">${Number(p.total) || 0}</div>
-        <div class="pnote">${away ? 'déconnecté' : (!p.total ? `ouvre à ${OPENING}` : '&nbsp;')}</div>
+        <div class="pnote">${away ? 'déconnecté' : (!p.total ? `ouvre à ${OPENING}` : `${p.turns || 0} coup${(p.turns || 0) > 1 ? 's' : ''}`)}</div>
       </div>`;
     }).join('');
 
@@ -1390,6 +1401,46 @@
     if (G) drawProba(info(G));
   });
 
+
+  // =====================================================================
+  // Records en ligne (scores.js → records.json sur GitHub, tableau des records)
+  // Classement : le moins de coups (tours) pour atteindre 5000 ; le score final
+  // est affiché à côté du nom. Un top 5 par mode de jeu (dés à l'écran / vrais dés).
+  // =====================================================================
+  const HS = window.HighScore || null;
+  const recMode = m => (m || (G && G.diceMode) || prefs.mode) === 'manual' ? 'Vrais dés' : "Dés à l'écran";
+  if (HS) {
+    HS.init({ jeu: '5000', titre: 'Jeu du 5000', page: '5000.html', mode: recMode(prefs.mode),
+              plusGrandEstMieux: false, unite: ' coups', cible: 'hRec' });
+    // si quelqu'un bat le record ailleurs, l'affichage se met à jour
+    setInterval(() => { if (!document.hidden) HS.rafraichir().then(() => { if (VR.active) vrSync(); }).catch(() => {}); }, 60000);
+  }
+  function syncRecMode() {
+    if (HS && HS.getMode() !== recMode()) HS.setMode(recMode()).then(() => { if (VR.active) vrSync(); }).catch(() => {});
+  }
+  function recText() {
+    if (!HS) return '';
+    const r = HS.get();
+    return r ? `Record (${HS.getMode()}) : ${r.joueur} — ${r.score} coups` : `Pas encore de record (${HS.getMode()})`;
+  }
+  function submitRecord() {
+    if (!G || G._recSent) return;
+    G._recSent = true;
+    $('recMsg').textContent = '';
+    if (appMode === 'guest') {               // l'hôte envoie le record ; l'invité recharge l'affichage
+      if (HS) setTimeout(() => HS.rafraichir().catch(() => {}), 4000);
+      return;
+    }
+    const w = G.players[G.winner];
+    if (!HS || !w || w.cpu) return;
+    const joueur = `${w.name.slice(0, 17)} · ${w.total} pts`;
+    HS.envoyer(joueur, w.turns || 0, recMode(G.diceMode)).then(rang => {
+      if (rang === 1) $('recMsg').textContent = `🏆 Nouveau record : ${w.name} atteint ${w.total} points en ${w.turns} coups !`;
+      else if (rang > 1) $('recMsg').textContent = `Bravo ${w.name}, ${rang}e du top 5 (${w.turns} coups) !`;
+      if (VR.active) vrSync();
+    }).catch(() => {});
+  }
+
   // =====================================================================
   // Victoire
   // =====================================================================
@@ -1398,7 +1449,7 @@
     const w = G.players[G.winner];
     $('winnerName').textContent = `${w.cpu ? '🤖 ' : ''}${w.name} — ${w.total} points`;
     const sorted = [...G.players].sort((a, b) => b.total - a.total);
-    $('ranking').innerHTML = sorted.map(p => `<li><span>${p.cpu ? '🤖 ' : ''}${esc(p.name)}</span><b>${Number(p.total) || 0}</b></li>`).join('');
+    $('ranking').innerHTML = sorted.map(p => `<li><span>${p.cpu ? '🤖 ' : ''}${esc(p.name)}</span><b>${Number(p.total) || 0} pts · ${p.turns || 0} coups</b></li>`).join('');
     $('replayBtn').classList.toggle('hidden', appMode === 'guest');
     $('victoryInfo').textContent = appMode === 'guest' ? "L'hôte peut relancer une nouvelle partie." : '';
     $('backBtn').textContent = appMode === 'local' ? 'Changer les joueurs' : 'Quitter';
@@ -1696,7 +1747,7 @@
       chance: $('chanceValue').textContent, chanceD: $('chanceDetail').textContent,
       hint: $('stopHint').textContent
     };
-    const key = JSON.stringify([lines, G.players.map(p => [p.name, p.total]), G.current, over, myIndex()]);
+    const key = JSON.stringify([lines, G.players.map(p => [p.name, p.total]), G.current, over, myIndex(), recText(), $('recMsg').textContent]);
     if (key === VR.panelKey) return;
     VR.panelKey = key;
     const c = VR.panel.userData.canvas, x = c.getContext('2d');
@@ -1713,7 +1764,9 @@
       x.fillText(`${w.cpu ? '🤖 ' : ''}${w.name} — ${w.total} points`, W / 2, 200);
       const sorted = [...G.players].sort((a, b) => b.total - a.total);
       x.font = '44px Georgia, serif';
-      sorted.forEach((p, i) => { x.fillStyle = '#f5efe0'; x.fillText(`${i + 1}. ${p.name} : ${p.total}`, W / 2, 290 + i * 60); });
+      sorted.forEach((p, i) => { x.fillStyle = '#f5efe0'; x.fillText(`${i + 1}. ${p.name} : ${p.total} pts en ${p.turns || 0} coups`, W / 2, 290 + i * 60); });
+      const rm = $('recMsg').textContent;
+      if (rm) { x.fillStyle = '#a8f0b8'; x.font = 'bold 36px Georgia, serif'; x.fillText(rm.slice(0, 70), W / 2, 680); }
       VR.panel.userData.tex.needsUpdate = true;
       return;
     }
@@ -1750,7 +1803,14 @@
       x.fillText(d, bx + bw / 2, 565);
     });
     x.fillStyle = '#ffcf8a'; x.font = '30px Georgia, serif';
-    x.fillText(lines.hint || '', W / 2, 660);
+    x.fillText(lines.hint || '', W / 2, 650);
+    const rec = recText();
+    if (rec) {
+      x.fillStyle = '#f5d76e'; x.font = '28px Georgia, serif';
+      let t = '🏆 ' + rec;
+      while (x.measureText(t).width > W - 60 && t.length > 5) t = t.slice(0, -2);
+      x.fillText(t, W / 2, 698);
+    }
     VR.panel.userData.tex.needsUpdate = true;
   }
 
