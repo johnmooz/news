@@ -199,6 +199,7 @@
     <button class="play" id="playBtn">JOUER</button>
     <button class="vrbtn hidden" id="vrPlayBtn">🥽 JOUER EN VR (casque)</button>
     <p class="hint hidden" id="vrHint" style="text-align:center"></p>
+    <p class="hint hidden padinfo" style="text-align:center">🎮 Manette connectée : <b>Start</b> ou <b>A</b> pour jouer</p>
     <div class="err" id="err"></div>
   </section>
 
@@ -249,7 +250,10 @@
           <kbd>↓</kbd> accélérer<br>
           <kbd>↑</kbd> / <kbd>Espace</kbd> tourner<span id="pauseKey"><br>
           <kbd>P</kbd> pause</span><br>
-          <kbd>M</kbd> musique
+          <kbd>M</kbd> musique<span class="padinfo hidden"><br>
+          🎮 croix / stick : déplacer · ▼ accélérer<br>
+          A / X / ▲ : tourner · Y : musique<br>
+          Start : pause</span>
         </div>
         <button class="vrbtn hidden" id="vrBtn" style="margin-top:0">🥽 Passer en VR</button>
         <div class="row">
@@ -747,6 +751,7 @@
   }
 
   function vrBuzz(v, ms){
+    padBuzz(v, ms);
     if(!VR.session) return;
     for(const src of VR.session.inputSources){
       const h = src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0];
@@ -1206,8 +1211,9 @@
     showOv(`<h3>GAME OVER</h3><p>Score final</p><div class="big">${score}</div>
       <p>${lines} ligne${lines>1?'s':''} · niveau ${level}${rec?' · <span style="color:#ffcc33">Nouveau record !</span>':''}</p>
       ${hsFormHtml()}
-      <div class="row"><button class="btn primary" id="againBtn">Rejouer</button><button class="btn" id="ovMenu">Menu</button></div>`);
-    $('againBtn').onclick=start; $('ovMenu').onclick=toMenu; hsFormBind();
+      <div class="row"><button class="btn primary" id="againBtn">Rejouer</button><button class="btn" id="ovMenu">Menu</button></div>
+      <p class="hint padinfo hidden">🎮 A : rejouer · X : enregistrer le score · B : menu</p>`);
+    $('againBtn').onclick=start; $('ovMenu').onclick=toMenu; hsFormBind(); padInfo();
     if(VR.session && HS.ok && score>0){   // en VR on ne peut pas taper : nom enregistré ou « Joueur VR »
       let nick=''; try{ nick=localStorage.getItem('ttris-nick')||''; }catch(e){}
       hsSend(nick||'Joueur VR');
@@ -1224,6 +1230,70 @@
   $('playBtn').onclick=start;
   $('vrPlayBtn').onclick=()=>{ $('segPlay').querySelector('[data-v=solo]').click(); start(); enterVR(); };
   $('vrBtn').onclick=enterVR;
+
+  // =====================================================================
+  //  MANETTES BLUETOOTH (Xbox, PlayStation, Switch Pro, MFi…) — PC et iPhone/iPad
+  //  Disposition « standard » de l'API Gamepad :
+  //  0 A · 1 B · 2 X · 3 Y · 4 LB · 5 RB · 8 Select/Back · 9 Start · 12 ▲ · 13 ▼ · 14 ◀ · 15 ▶
+  // =====================================================================
+  const PAD = { prev:{}, hold:{}, last:null };
+  function padList(){
+    let l=[]; try{ l=[...(navigator.getGamepads ? navigator.getGamepads() : [])]; }catch(e){}
+    return l.filter(g=>g && g.connected && g.mapping!=='xr-standard');
+  }
+  function padInfo(){
+    const on = padList().length>0;
+    document.querySelectorAll('.padinfo').forEach(e=>e.classList.toggle('hidden', !on));
+  }
+  window.addEventListener('gamepadconnected', padInfo);
+  window.addEventListener('gamepaddisconnected', padInfo);
+  function padBuzz(v, ms){
+    const g=PAD.last; if(!g || !g.vibrationActuator || !g.vibrationActuator.playEffect) return;
+    try{ g.vibrationActuator.playEffect('dual-rumble',{duration:ms, strongMagnitude:v, weakMagnitude:Math.min(1,v+0.2)}).catch(()=>{}); }catch(e){}
+  }
+  function padRepeat(k, on, fn, now, first, rep){
+    const h=PAD.hold; if(!on){ h[k]=0; return; }
+    if(!h[k]){ fn(); h[k]=now+first; return; }
+    if(now>=h[k]){ fn(); h[k]=now+rep; }
+  }
+  function padPoll(){
+    const pads=padList(); if(!pads.length) return;
+    const now=performance.now();
+    // on additionne toutes les manettes branchées
+    const B=i=>pads.some(g=>g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value>0.5));
+    const ax=i=>{ let v=0; pads.forEach(g=>{ const a=g.axes[i]||0; if(Math.abs(a)>Math.abs(v)) v=a; }); return v; };
+    const cur={}; for(let i=0;i<17;i++) cur[i]=B(i);
+    const edge=i=>cur[i] && !PAD.prev[i];
+    if(Object.values(cur).some(x=>x)) PAD.last=pads[0];
+    const left = cur[14] || ax(0)<-0.55, right = cur[15] || ax(0)>0.55, down = cur[13] || ax(1)>0.6;
+    const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+
+    if(state==='play'){
+      padRepeat('l', left,  ()=>move(-1), now, 170, 70);
+      padRepeat('r', right, ()=>move(1),  now, 170, 70);
+      padRepeat('d', down,  ()=>softDrop(), now, 45, 45);
+      if(edge(0)||edge(2)||edge(12)||edge(5)) rot();
+      if(edge(3)){ musicMuted=!musicMuted; if(musicMuted) stopMusic(); else startMusic(); }
+      if(edge(9) && !isNet()) togglePause();
+    } else if(state==='pause'){
+      if(edge(9)||edge(0)) togglePause();
+      else if(edge(8)||edge(1)) toMenu();
+    } else if(state==='over'){
+      if(!isNet()){
+        if(edge(2) && $('hsSendBtn') && !$('hsSendBtn').disabled) $('hsSendBtn').click();   // X : enregistrer le score
+        else if((edge(0)||edge(9)) && !typing) start();                                     // A / Start : rejouer
+        else if(edge(8)||edge(1)) toMenu();
+      } else if(NET.ended && (edge(0)||edge(9)) && $('ovLobby')) $('ovLobby').click();
+    } else if(state==='menu'){
+      if((edge(9)||edge(0)) && !typing) start();
+    } else if(state==='lobby'){
+      if(edge(9) && NET.mode==='host' && !$('lobbyStart').disabled) hostStart();
+      else if(edge(8)) netLeave();
+    }
+    PAD.prev=cur;
+  }
+  setInterval(padPoll, 16);
+  padInfo();
   $('pauseBtn').onclick=togglePause;
   $('menuBtn').onclick=()=>{ if(isNet()) netLeave(); else toMenu(); };
 
