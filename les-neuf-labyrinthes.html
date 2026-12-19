@@ -267,7 +267,7 @@ addEventListener('pointerdown',audioInit);
 // ---------- commandes tactiles
 const TCH={up:false,down:false,left:false,right:false,a:false,b:false,sel:false,start:false};
 function showTouch(on){TOUCHUI=on;document.getElementById('touch').classList.toggle('on',on);resize();}
-addEventListener('touchstart',()=>{if(!TOUCHUI)showTouch(true);},{passive:true});
+addEventListener('touchstart',()=>{if(!TOUCHUI)showTouch(true);GPAD.hidTouch=false;},{passive:true});
 addEventListener('contextmenu',e=>e.preventDefault());
 document.getElementById('vrBtn').addEventListener('click',e=>{e.preventDefault();audioInit();vrStart();});
 cv.addEventListener('pointerdown',()=>{TAPCV=true;setTimeout(()=>{TAPCV=false;},300);});
@@ -292,15 +292,45 @@ cv.addEventListener('pointerdown',()=>{TAPCV=true;setTimeout(()=>{TAPCV=false;},
  if(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches&&('ontouchstart' in window))showTouch(true);
 })();
 const P={},I={},HOLD={};
+// ---------- manettes Bluetooth / USB (Xbox, PlayStation, Switch Pro, MFi…)
+const GPAD={idx:-1,name:'',kind:'',hidTouch:false,iosHint:false};
+function padKind(id){id=String(id||'').toLowerCase();
+ if(/xbox|xinput|045e/.test(id))return 'XBOX';if(/dualsense|dualshock|playstation|054c|wireless controller/.test(id))return 'PLAYSTATION';
+ if(/pro controller|joy-con|057e|nintendo/.test(id))return 'SWITCH';return 'MANETTE';}
+function padMsg(s){if(scene===SC_GAME&&GS.room)toast(s,150);else if(typeof toastMenu==='function')toastMenu(s);}
+addEventListener('gamepadconnected',e=>{const g=e.gamepad;GPAD.idx=g.index;GPAD.kind=padKind(g.id);GPAD.name=g.id;
+ padMsg((GPAD.kind==='MANETTE'?'MANETTE':'MANETTE '+GPAD.kind)+' CONNECTÉE !');try{SFX.select();}catch(_){}
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(ios&&(!AC||AC.state!=='running')&&!GPAD.iosHint){GPAD.iosHint=true;setTimeout(()=>padMsg("TOUCHE L'ÉCRAN UNE FOIS POUR LE SON"),2600);}});
+addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===GPAD.idx){GPAD.idx=-1;padMsg('MANETTE DÉCONNECTÉE');}});
+function padPoll(n){
+ let gps=[];try{gps=navigator.getGamepads?navigator.getGamepads():[];}catch(e){}
+ const v3=typeof GFX!=='undefined'&&GFX.view3d;
+ for(const g of gps){if(!g||!g.connected&&g.connected!==undefined)continue;
+  const b=i=>{const x=g.buttons[i];return !!x&&(x.pressed||x.value>0.5);};const ax=g.axes||[];const DZ=0.45;
+  let up=0,dn=0,lf=0,rt=0,a=0,bb=0,sel=0,st=0,mp=0;
+  if(g.mapping==='standard'||g.buttons.length>=16){
+   // disposition standard : A=0 B=1 X=2 Y=3 LB=4 RB=5 LT=6 RT=7 VUE=8 MENU=9 L3=10 R3=11 croix=12..15
+   up=b(12);dn=b(13);lf=b(14);rt=b(15);a=b(0)||b(2);bb=b(1)||b(3);sel=b(4)||b(5)||b(6)||b(7);st=b(9);mp=b(8)||b(11);}
+  else{ // manette non standard : boutons 0..3, croix sur axes 6/7 ou chapeau en axe 9
+   a=b(0)||b(2);bb=b(1)||b(3);sel=b(4)||b(5)||b(6)||b(7);st=b(9)||b(7)&&g.buttons.length<9;mp=b(8);
+   if(ax.length>7){if(ax[7]<-0.5)up=1;if(ax[7]>0.5)dn=1;if(ax[6]<-0.5)lf=1;if(ax[6]>0.5)rt=1;}
+   if(ax.length>9&&ax[9]>=-1.01&&ax[9]<=1.01){const h=Math.round((ax[9]+1)*3.5);if(h===0||h===1||h===7)up=1;if(h>=1&&h<=3)rt=1;if(h>=3&&h<=5)dn=1;if(h>=5&&h<=7)lf=1;}}
+  // stick gauche (8 directions)
+  const lx=ax[0]||0,ly=ax[1]||0;if(Math.hypot(lx,ly)>DZ){if(ly<-DZ*0.8)up=1;if(ly>DZ*0.8)dn=1;if(lx<-DZ*0.8)lf=1;if(lx>DZ*0.8)rt=1;}
+  // stick droit : tourner en vue FPS
+  if(v3&&ax.length>=4){const rx=ax[2]||0;if(rx<-0.5)lf=1;if(rx>0.5)rt=1;}
+  const any=up||dn||lf||rt||a||bb||sel||st||mp;
+  if(up)n.up=true;if(dn)n.down=true;if(lf)n.left=true;if(rt)n.right=true;if(a)n.a=true;if(bb)n.b=true;if(sel)n.sel=true;if(st)n.start=true;if(mp)n.map=true;
+  if(any){if(GPAD.idx!==g.index){GPAD.idx=g.index;GPAD.kind=padKind(g.id);}audioInit();if(TOUCHUI){showTouch(false);GPAD.hidTouch=true;}}}
+}
+function rumble(n){if(!GFX.shake||GPAD.idx<0)return;if(GS.p&&GS.p.remote)return;try{const g=navigator.getGamepads()[GPAD.idx];const va=g&&(g.vibrationActuator||(g.hapticActuators&&g.hapticActuators[0]));if(!va)return;const m=Math.min(1,0.25+n*0.09);
+ if(va.playEffect)va.playEffect('dual-rumble',{duration:Math.min(400,60+n*30),strongMagnitude:m,weakMagnitude:m*0.7}).catch(()=>{});else if(va.pulse)va.pulse(m,Math.min(400,60+n*30));}catch(e){}}
 function pollInput(){
  const k=Object.assign({},keys);for(const t in taps){k[t]=true;delete taps[t];}
  const n={up:!!(k.ArrowUp||k.KeyW),down:!!(k.ArrowDown||k.KeyS),left:!!(k.ArrowLeft||k.KeyA),right:!!(k.ArrowRight||k.KeyD),
   a:!!(k.Space||k.KeyJ||k.KeyC),b:!!(k.KeyK||k.KeyV||k.KeyE),sel:!!(k.Tab||k.KeyL),start:!!(k.Enter||k.Escape||k.NumpadEnter),map:!!(k.k_m||k.KeyP)};
- let gps=[];try{gps=navigator.getGamepads?navigator.getGamepads():[];}catch(e){}
- for(const g of gps){if(!g)continue;const b=i=>g.buttons[i]&&g.buttons[i].pressed;const ax=g.axes||[];
-  if(b(12)||ax[1]<-0.5)n.up=true;if(b(13)||ax[1]>0.5)n.down=true;if(b(14)||ax[0]<-0.5)n.left=true;if(b(15)||ax[0]>0.5)n.right=true;
-  if(b(0)||b(2))n.a=true;if(b(1)||b(3))n.b=true;if(b(4)||b(5))n.sel=true;if(b(9))n.start=true;if(b(8))n.map=true;
-  if(b(0)||b(9))audioInit();}
+ padPoll(n);
  for(const key in TCH)if(TCH[key])n[key]=true;
  if(typeof VRIN!=='undefined')for(const key in VRIN)if(VRIN[key])n[key]=true;
  for(const key in n){P[key]=n[key]&&!I[key];HOLD[key]=n[key]?(HOLD[key]||0)+1:0;I[key]=n[key];}
@@ -1150,7 +1180,7 @@ function updateGame(){
 }
 function toast(s,t){GS.toast={text:s,t:t||120};}
 function toggleView(){GFX.view3d=!GFX.view3d;applyGFX();SFX.select();if(GS.p&&GFX.view3d){GS.p.ang=FACEANG[GS.p.face]||0;GS.p._f3=GS.p.face;}toast(GFX.view3d?'VUE SUBJECTIVE (FPS) : ◀ ▶ POUR TOURNER':'VUE DE DESSUS (CLASSIQUE)',110);}
-function shake(n){if(GFX.shake)GS.shake=Math.max(GS.shake||0,n);}
+function shake(n){if(GFX.shake)GS.shake=Math.max(GS.shake||0,n);rumble(n);}
 
 // ---------- joueur
 function inputDir(){const p=GS.p;const held={N:I.up,S:I.down,W:I.left,E:I.right};
@@ -1850,13 +1880,31 @@ const SC_EQUIP={mode:'classic',li:0,step:0,sel:0,inv:null,
   EQROWS.forEach((r,i)=>{const y=18+i*10.5;const val=this.inv[r.k];const s=r.n?r.n[r.v.indexOf(val)]:String(val);const on=this.sel===i;txt((on?'▶ ':'  ')+r.l,30,y,on?'#fff':'#999');txt('◀ '+s+' ▶',226,y,on?'#ffe060':'#bbb','right');});
   const on=this.sel===EQROWS.length;txt((on?'▶ ':'  ')+'COMMENCER !',128,18+EQROWS.length*10.5+3,on?'#5aff5a':'#6a6','center',10);}
 };
-const SC_CTRL={update(){if(P.a||P.b||P.start){scene=SC_MENU;}},
- draw(){menuBG();txt('COMMANDES',128,8,'#e8c040','center',12);
-  const L=[['BOUGER','FLÈCHES,ZQSD / STICK'],['TACTILE','CROIX + BOUTONS A/B'],['ÉPÉE','ESPACE,J / A,X'],['OBJET B','K,E / B,Y'],["CHANGER D'OBJET",'TAB,L / LB,RB'],['PAUSE','ENTRÉE / START'],['VUE DESSUS / FPS','P / SELECT MANETTE'],['PLEIN ÉCRAN','F']];
+const SC_CTRL={pg:0,update(){if(nav('left')||nav('right')){this.pg^=1;SFX.move();}else if(P.a||P.b||P.start){scene=SC_MENU;}},
+ draw(){if(this.pg){drawPadPage();return;}menuBG();txt('COMMANDES',128,8,'#e8c040','center',12);
+  const L=[['BOUGER','FLÈCHES,ZQSD / STICK'],['TACTILE','CROIX + BOUTONS A/B'],['ÉPÉE','ESPACE,J / A,X'],['OBJET B','K,E / B,Y'],["CHANGER D'OBJET",'TAB,L / LB,RB'],['PAUSE','ENTRÉE / START'],['VUE DESSUS / FPS','P / BOUTON VUE'],['PLEIN ÉCRAN','F']];
   txt('CLAVIER / MANETTE',248,32,'#e8c040','right');
   L.forEach((r,i)=>{txt(r[0],8,46+i*13,'#fff');txt(r[1],248,46+i*13,'#bbb','right');});
   const tips=['• UNE CLÉ OUVRE UNE PORTE VERROUILLÉE.','• LES BOMBES OUVRENT DES MURS SECRETS.','• TOUS TES CŒURS : L\'ÉPÉE LANCE UN RAYON.','• POUSSE LES BLOCS UNE FOIS LA SALLE','  VIDÉE DE SES ENNEMIS.','• LA BOUGIE ÉCLAIRE LES SALLES SOMBRES.'];
-  tips.forEach((t,i)=>txt(t,8,152+i*11,'#aaa'));}};
+  tips.forEach((t,i)=>txt(t,8,152+i*11,'#aaa'));txt('◀ ▶ : PAGE MANETTE',128,222,'#e8c040','center',7);}};
+function drawPadPage(){menuBG();txt('MANETTE BLUETOOTH',128,8,'#e8c040','center',12);
+ let g=null;try{const L=navigator.getGamepads?navigator.getGamepads():[];g=L[GPAD.idx]||[...L].find(x=>x);}catch(e){}
+ txt(g?'CONNECTÉE : '+padKind(g.id):'AUCUNE MANETTE DÉTECTÉE',128,26,g?'#5aff5a':'#ff8080','center');
+ const pr=i=>g&&g.buttons[i]&&g.buttons[i].pressed;
+ // corps de manette générique
+ const cx=128,cy=78;poly([[cx-62,cy-18],[cx+62,cy-18],[cx+78,cy+22],[cx+70,cy+40],[cx+52,cy+40],[cx+34,cy+18],[cx-34,cy+18],[cx-52,cy+40],[cx-70,cy+40],[cx-78,cy+22]],'#7C7C7C');
+ R(cx-58,cy-24,26,6,pr(4)?'#fff':'#666');R(cx+32,cy-24,26,6,pr(5)?'#fff':'#666');txt('LB',cx-45,cy-33,'#aaa','center',7);txt('RB',cx+45,cy-33,'#aaa','center',7);
+ circ(cx-46,cy-2,9,'#000');circ(cx-46,cy-2,6,'#BCBCBC');txt('L',cx-46,cy-5,'#aaa','center',7);
+ R(cx-30,cy+2,6,18,'#000');R(cx-36,cy+8,18,6,'#000');if(pr(12))R(cx-30,cy+2,6,6,'#fff');if(pr(13))R(cx-30,cy+14,6,6,'#fff');if(pr(14))R(cx-36,cy+8,6,6,'#fff');if(pr(15))R(cx-24,cy+8,6,6,'#fff');
+ circ(cx+22,cy+9,7,'#000');circ(cx+22,cy+9,4,'#BCBCBC');
+ const fb=[[0,0,10,'A','#3cbc3c'],[1,10,0,'B','#e83030'],[2,-10,0,'X','#3c7cfc'],[3,0,-10,'Y','#e8c040']];
+ for(const[i,dx,dy,l,c]of fb){circ(cx+46+dx,cy-2+dy,5,pr(i)?'#fff':c);txt(l,cx+46+dx,cy-5+dy,'#000','center',7);}
+ R(cx-12,cy-6,8,4,pr(8)?'#fff':'#000');R(cx+4,cy-6,8,4,pr(9)?'#fff':'#000');
+ const L=[['A / X','ÉPÉE'],['B / Y','OBJET B'],['LB RB LT RT',"CHANGER D'OBJET"],['MENU (PETIT BOUTON DROIT)','PAUSE'],['VUE (PETIT BOUTON GAUCHE)','DESSUS / FPS'],['STICK / CROIX','BOUGER'],['STICK DROIT','TOURNER EN FPS']];
+ L.forEach((r,i)=>{txt(r[0],12,126+i*10,'#fff','left',7);txt(r[1],244,126+i*10,'#bbb','right',7);});
+ txt('XBOX, PLAYSTATION, SWITCH PRO, MFI',128,197,'#aaa','center',7);
+ txt('IPHONE : RÉGLAGES - BLUETOOTH - APPAIRER,',128,206,'#aaa','center',7);txt('PUIS APPUIE SUR UN BOUTON DANS LE JEU',128,214,'#aaa','center',7);
+ txt('◀ ▶ : PAGE CLAVIER     B : RETOUR',128,224,'#e8c040','center',7);}
 const SC_GAME={update(){updateGame();},draw(){drawGame();}};
 const SC_GFX={sel:0,rows:[['view3d','VUE SUBJECTIVE (FPS)'],['crt','FILTRE ÉCRAN CATHODIQUE'],['nes','COULEURS NES'],['shake','TREMBLEMENTS'],['vr','MODE VR (CASQUE)'],[null,'RETOUR']],
  update(){const n=this.rows.length;if(nav('up')){this.sel=(this.sel+n-1)%n;SFX.move();}if(nav('down')){this.sel=(this.sel+1)%n;SFX.move();}
