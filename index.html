@@ -3240,6 +3240,201 @@
         let savedSort = 'alpha';
         try { savedSort = localStorage.getItem('portail-tri') || 'alpha'; } catch (e) {}
         sortCards(savedSort);
+        // ===== Navigation à la manette (Bluetooth ou USB : Xbox, PlayStation, Switch Pro, MFi) =====
+        // Croix ou stick gauche : se déplacer · A : ouvrir · B : tout réafficher · LB / RB : catégorie précédente / suivante
+        // X : changer le tri · Y : recherche · LT / RT : page précédente / suivante · Start : revenir en haut
+        (function () {
+            if (!('getGamepads' in navigator)) return;
+
+            const style = document.createElement('style');
+            style.textContent = `
+                .card-item.pad-focus {
+                    outline: 3px solid #22d3ee;
+                    outline-offset: 3px;
+                    transform: translateY(-3px) scale(1.02);
+                    box-shadow: 0 0 30px -4px rgba(34, 211, 238, 0.75);
+                }
+                .filter-btn.pad-cat { outline: 2px solid #22d3ee; outline-offset: 2px; }
+                #pad-hint {
+                    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+                    z-index: 100; max-width: calc(100vw - 24px);
+                    padding: 0.6rem 1rem; border-radius: 0.9rem;
+                    background: rgba(15, 23, 42, 0.95); border: 1px solid #22d3ee;
+                    color: #e2e8f0; font-size: 0.8rem; text-align: center;
+                    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8);
+                    transition: opacity 0.3s;
+                }
+                #pad-hint b { color: #67e8f9; }
+            `;
+            document.head.appendChild(style);
+
+            const hint = document.createElement('div');
+            hint.id = 'pad-hint';
+            hint.style.opacity = '0';
+            hint.style.pointerEvents = 'none';
+            document.body.appendChild(hint);
+            let hintTimer = null;
+            function showHint(html, ms) {
+                hint.innerHTML = html;
+                hint.style.opacity = '1';
+                clearTimeout(hintTimer);
+                hintTimer = setTimeout(() => { hint.style.opacity = '0'; }, ms || 2000);
+            }
+
+            const visibleCards = () => [...grid.querySelectorAll('.card-item')].filter(c => c.style.display !== 'none');
+            const filterBtns = () => [...document.querySelectorAll('.filter-btn')];
+            let idx = -1;
+            let catIdx = 0;
+
+            function columns(list) {
+                if (list.length < 2) return 1;
+                const top = list[0].offsetTop;
+                let n = 0;
+                for (const c of list) { if (c.offsetTop === top) n++; else break; }
+                return Math.max(1, n);
+            }
+
+            function focusCard(i) {
+                const list = visibleCards();
+                document.querySelectorAll('.card-item.pad-focus').forEach(c => c.classList.remove('pad-focus'));
+                if (!list.length) { idx = -1; return; }
+                idx = Math.max(0, Math.min(list.length - 1, i));
+                const card = list[idx];
+                card.classList.add('pad-focus');
+                card.focus({ preventScroll: true });
+                card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
+
+            function move(dir) {
+                if (document.activeElement && document.activeElement.id === 'search-input') document.activeElement.blur();
+                const list = visibleCards();
+                if (!list.length) return;
+                const cur = list.indexOf(document.querySelector('.card-item.pad-focus'));
+                if (cur < 0) { focusCard(0); return; }
+                const cols = columns(list);
+                const step = { left: -1, right: 1, up: -cols, down: cols, pageUp: -cols * 3, pageDown: cols * 3 }[dir];
+                focusCard(cur + step);
+            }
+
+            function openCard() {
+                const card = document.querySelector('.card-item.pad-focus');
+                if (!card || card.style.display === 'none') { focusCard(0); return; }
+                card.classList.add('scale-95');
+                setTimeout(() => { window.location.href = card.href; }, 120);
+            }
+
+            function showCategory() {
+                const btns = filterBtns();
+                btns.forEach(b => b.classList.remove('pad-cat'));
+                const b = btns[catIdx];
+                b.classList.add('pad-cat');
+                b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+                const label = b.textContent.replace(/\s*\d+\s*$/, '').trim();
+                const n = visibleCards().length;
+                showHint(`<b>${label}</b> · ${n} module${n > 1 ? 's' : ''}`, 1500);
+            }
+
+            function cycleCategory(delta) {
+                const btns = filterBtns();
+                catIdx = (catIdx + delta + btns.length) % btns.length;
+                document.querySelector('[data-filter="all"]').click();
+                if (btns[catIdx].dataset.filter !== 'all') btns[catIdx].click();
+                showCategory();
+                focusCard(0);
+            }
+
+            function resetAll() {
+                const search = document.getElementById('search-input');
+                search.value = '';
+                search.blur();
+                catIdx = 0;
+                document.querySelector('[data-filter="all"]').click();
+                filterBtns().forEach(b => b.classList.remove('pad-cat'));
+                showHint('<b>Tous les modules</b>', 1200);
+                focusCard(0);
+            }
+
+            function toggleSort() {
+                const other = document.querySelector('.sort-btn:not(.active)');
+                if (!other) return;
+                other.click();
+                showHint(`Tri : <b>${other.textContent.trim()}</b>`, 1200);
+                focusCard(0);
+            }
+
+            function focusSearch() {
+                const search = document.getElementById('search-input');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                search.focus();
+                search.select();
+            }
+
+            const prev = {};
+            const repeat = {};
+            let running = false;
+
+            function loop() {
+                const pads = [...(navigator.getGamepads() || [])].filter(Boolean);
+                if (!pads.length) { running = false; return; }
+                const now = performance.now();
+                const pressed = b => pads.some(p => p.buttons[b] && p.buttons[b].pressed);
+                const axis = a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0);
+                const ax = axis(0), ay = axis(1);
+
+                const dirs = {
+                    left: pressed(14) || ax < -0.5,
+                    right: pressed(15) || ax > 0.5,
+                    up: pressed(12) || ay < -0.5,
+                    down: pressed(13) || ay > 0.5
+                };
+                for (const d in dirs) {
+                    if (!dirs[d]) { repeat[d] = 0; continue; }
+                    if (!repeat[d]) { repeat[d] = now + 380; move(d); }
+                    else if (now >= repeat[d]) { repeat[d] = now + 120; move(d); }
+                }
+
+                const onPress = (b, fn) => {
+                    const p = pressed(b);
+                    if (p && !prev[b] && !document.hidden) fn();
+                    prev[b] = p;
+                };
+                onPress(0, openCard);
+                onPress(1, resetAll);
+                onPress(2, toggleSort);
+                onPress(3, focusSearch);
+                onPress(4, () => cycleCategory(-1));
+                onPress(5, () => cycleCategory(1));
+                onPress(6, () => move('pageUp'));
+                onPress(7, () => move('pageDown'));
+                onPress(9, () => { window.scrollTo({ top: 0, behavior: 'smooth' }); focusCard(0); });
+
+                requestAnimationFrame(loop);
+            }
+
+            function start() {
+                if (running) return;
+                running = true;
+                requestAnimationFrame(loop);
+            }
+
+            window.addEventListener('gamepadconnected', e => {
+                showHint('🎮 <b>Manette connectée</b><br>Croix : se déplacer · <b>A</b> : ouvrir · <b>B</b> : tout afficher<br><b>LB / RB</b> : catégories · <b>X</b> : tri · <b>Y</b> : recherche', 6000);
+                if (document.querySelector('.card-item.pad-focus') === null) focusCard(0);
+                start();
+            });
+            window.addEventListener('gamepaddisconnected', () => {
+                if (![...(navigator.getGamepads() || [])].some(Boolean)) {
+                    document.querySelectorAll('.pad-focus, .pad-cat').forEach(e => e.classList.remove('pad-focus', 'pad-cat'));
+                    showHint('🎮 Manette déconnectée', 2000);
+                }
+            });
+            // Manette déjà active (retour depuis un jeu)
+            if ([...(navigator.getGamepads() || [])].some(Boolean)) { focusCard(0); start(); }
+            // Un clic ou un toucher enlève le cadre de sélection
+            document.addEventListener('pointerdown', () => {
+                document.querySelectorAll('.card-item.pad-focus').forEach(c => c.classList.remove('pad-focus'));
+            });
+        })();
     </script>
 </body>
 </html>
