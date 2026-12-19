@@ -112,6 +112,7 @@
   <h3>📱 Records sur cet appareil</h3>
   <div id="recList" class="small"></div>
   <p class="small">Commandes : clic / espace / toucher l'écran = faire sauter puis frapper · avec la grenade, re-clic en vol = BOUM ! · R ou ⏭ = relancer sans attendre l'atterrissage (la distance compte quand même) · B = changer de batte · O = changer d'objet.<br>
+  🎮 Manette Bluetooth (Xbox, PlayStation, Switch Pro, 8BitDo…, sur PC, Android ou iPhone) : Ⓐ/✕ = sauter puis frapper (et BOUM pour la grenade) · Ⓑ/○ = relancer · Ⓧ/□ ou LB = objet · Ⓨ/△ ou RB = batte · Start = menu. Dans le menu : ◀ ▶ batte, ▲ ▼ objet, Ⓐ lancers libres, Ⓨ défi.<br>
   En VR : la batte est dans ta main droite, frappe pour de vrai ! Gâchette droite = faire sauter l'objet, puis faire exploser la grenade · gâchette gauche = changer d'objet (ou relancer pendant un vol) · bouton de prise = changer de batte.</p>
 </div></div>
 
@@ -719,12 +720,12 @@ function nextThrow(){
   batPivot.rotation.set(0, REST_Y, REST_Z);
   resetObject(); snapCamera();
   updateHUD();
-  hint(inVR ? 'Gâchette droite : faire sauter ' + article() : (isTouch?'Touche':'Clique / Espace') + ' pour faire sauter ' + article());
+  hint(inVR ? 'Gâchette droite : faire sauter ' + article() : (pad.known ? 'Ⓐ' : isTouch?'Touche':'Clique / Espace') + ' pour faire sauter ' + article());
 }
 function article(){ const o=cur.obj.id; return o==='cochon'?'le cochon':o==='poulet'?'le poulet':o==='pingouin'?'le pingouin':o==='grenade'?'la grenade':o==='baseball'?'la balle':'le ballon'; }
 function drop(){
   state = 'falling'; phys.dropT = 0; SFX.jump(); SFX.voice(cur.obj.id);
-  hint(inVR ? 'Frappe avec ta batte !' : 'FRAPPE au bon moment !');
+  hint(inVR ? 'Frappe avec ta batte !' : pad.known ? 'Ⓐ : FRAPPE au bon moment !' : 'FRAPPE au bon moment !');
 }
 function yAt(t){ return phys.y0 + phys.v0*t - .5*fallG*t*t; }
 function doSwing(){
@@ -789,8 +790,8 @@ function hitObject(speed, elev, az, q, label){
   if(q > .85) SFX.perfect();
   bigMsg(label, `${Math.round(speed*3.6)} km/h · ${Math.round(elev*180/Math.PI)}°`);
   hint(cur.obj.id==='grenade'
-    ? (inVR ? 'Gâchette droite : BOUM ! · gâchette gauche : relancer' : `${isTouch?'Touche':'Clique / Espace'} pour la faire exploser ! · R = relancer`)
-    : (inVR ? 'Regarde-le voler… 🚀 (gâchette gauche : relancer)' : `Regarde-le voler… 🚀  (${isTouch?'⏭':'R'} = relancer tout de suite)`));
+    ? (inVR ? 'Gâchette droite : BOUM ! · gâchette gauche : relancer' : (pad.known ? 'Ⓐ pour la faire exploser ! · Ⓑ = relancer' : `${isTouch?'Touche':'Clique / Espace'} pour la faire exploser ! · R = relancer`))
+    : (inVR ? 'Regarde-le voler… 🚀 (gâchette gauche : relancer)' : `Regarde-le voler… 🚀  (${pad.known?'Ⓑ':isTouch?'⏭':'R'} = relancer tout de suite)`));
   vrPulse(.9, 90);
 }
 function checkDesktopContact(){
@@ -833,7 +834,7 @@ function finishThrow(dist, missed){
     if(net.active){ state='wait'; hint('Terminé ! En attente des autres joueurs…'); vrHint='En attente des autres…'; net.checkEnd(); }
     else setTimeout(()=>showResults(), 1600);
   } else {
-    hint(inVR ? 'Gâchette droite : lancer suivant' : (isTouch?'Touche':'Clique') + ' pour relancer');
+    hint(inVR ? 'Gâchette droite : lancer suivant' : (pad.known?'Ⓐ':isTouch?'Touche':'Clique') + ' pour relancer');
   }
 }
 
@@ -1228,7 +1229,56 @@ window.YetiSport = { get state(){ return state; }, phys };
 batPivot.rotation.set(0, REST_Y, REST_Z);
 const clock = new THREE.Clock();
 let idleT = 0, vrDrawT = 0;
+/* =====================================================================
+   MANETTE BLUETOOTH (Xbox, PlayStation, Switch Pro, 8BitDo…) — PC, Android, iPhone
+   A / ✕ = sauter puis frapper (et BOUM pour la grenade) · B / ○ = relancer tout de suite
+   X / □ ou LB / L1 = changer d'objet · Y / △ ou RB / R1 = changer de batte · Start = menu
+   Dans le menu : ◀ ▶ = batte · ▲ ▼ = objet · A = lancers libres · Y = défi 5 lancers
+   ===================================================================== */
+const pad = { prev:[], known:false };
+function padHint(){ return pad.known ? 'Ⓐ' : null; }
+function pollGamepad(){
+  if(inVR || !navigator.getGamepads) return;
+  const list = navigator.getGamepads(); let gp = null;
+  for(const g of list){ if(g && g.connected && g.buttons.length >= 4){ gp = g; break; } }
+  if(!gp) return;
+  const b = gp.buttons.map(x=>x.pressed || x.value > .5);
+  const ax = gp.axes || [];
+  // stick gauche comme croix directionnelle
+  b[100] = (ax[0]||0) < -.6; b[101] = (ax[0]||0) > .6; b[102] = (ax[1]||0) < -.6; b[103] = (ax[1]||0) > .6;
+  const prev = pad.prev; pad.prev = b;
+  const down = i => !!b[i] && !prev[i];
+  const left = down(14)||down(100), right = down(15)||down(101), up = down(12)||down(102), dn = down(13)||down(103);
+  const overlayOpen = $('results').classList.contains('show') || $('lobby').classList.contains('show');
+  if($('results').classList.contains('show')){
+    if(down(0) && $('resAgain').style.display!=='none') $('resAgain').click();
+    else if(down(1) || down(9)) $('resMenu').click();
+    return;
+  }
+  if(overlayOpen) return;
+  if(state==='menu'){
+    if(left)  { cur.bat = BATS[(BATS.indexOf(cur.bat)-1+BATS.length)%BATS.length]; store.set('bat',cur.bat.id); equipBat(); audio(); SFX.click(); buildMenu(); onlineMode(); }
+    if(right) { cur.bat = BATS[(BATS.indexOf(cur.bat)+1)%BATS.length]; store.set('bat',cur.bat.id); equipBat(); audio(); SFX.click(); buildMenu(); onlineMode(); }
+    if(up||dn){ const d = up?-1:1; cur.obj = OBJS[(OBJS.indexOf(cur.obj)+d+OBJS.length)%OBJS.length]; store.set('obj',cur.obj.id); equipObj(); resetObject(); audio(); SFX.voice(cur.obj.id); buildMenu(); onlineMode(); }
+    if(down(0) || down(9)){ audio(); startSolo('free'); }
+    if(down(3)){ audio(); startSolo('chal'); }
+    return;
+  }
+  if(down(0) || down(7) || down(6)) action();             // A / ✕ (ou gâchettes)
+  if(down(1)) quickRestart();                              // B / ○
+  if((down(2) || down(4) || up || dn) && (state==='ready'||state==='done')) cycleObj(up?-1:1);
+  if((down(3) || down(5) || left || right) && (state==='ready'||state==='done')) cycleBat(left?-1:1);
+  if(down(9) || down(8)) showMenu();                       // Start / Select
+}
+addEventListener('gamepadconnected', e=>{
+  pad.known = true; pad.prev = [];
+  bigMsg('🎮 Manette connectée', 'Ⓐ frapper · Ⓑ relancer · Ⓧ objet · Ⓨ batte');
+  if(state==='ready') hint('Ⓐ pour faire sauter ' + article());
+});
+addEventListener('gamepaddisconnected', ()=>{ bigMsg('🎮 Manette déconnectée'); });
+
 renderer.setAnimationLoop(()=>{
+  pollGamepad();
   const dt = Math.min(clock.getDelta(), 1/20);
   idleT += dt;
 
