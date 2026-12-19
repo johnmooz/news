@@ -516,15 +516,21 @@ function mkAth(ch){
   const sh=new THREE.Mesh(new THREE.CylinderGeometry(.085*w,.08*w,thigh*.45,10),shorts);sh.position.y=-thigh*.2;hp.add(sh);
   const kn=seg(shin,.058*w,skin);kn.position.y=-thigh;hp.add(kn);
   const ft=new THREE.Mesh(new THREE.BoxGeometry(.1,.07,.24),shoe);ft.position.set(0,-shin+.02,.06);kn.add(ft);
-  return[hp,kn];};
- const[hipL,kneeL]=mkLeg(1),[hipR,kneeR]=mkLeg(-1);
+  return[hp,kn,ft];};
+ const[hipL,kneeL,ftL]=mkLeg(1),[hipR,kneeR,ftR]=mkLeg(-1);
  // bras
  const mkArm=sd=>{const s=seg(armL/2,.052*w,skin);s.position.set(sd*.2*w,torsoL-.1,0);torso.add(s);
   const e=seg(armL/2,.045*w,skin);e.position.y=-armL/2;s.add(e);
   const h=new THREE.Group();h.position.y=-armL/2;e.add(h);const hm=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),skin);h.add(hm);
   return[s,e,h];};
  const[shL,elL,handL]=mkArm(1),[shR,elR,handR]=mkArm(-1);
- root.userData={body,torso,head,hipL,hipR,kneeL,kneeR,shL,shR,elL,elR,handL,handR,leg,torsoL,hs};
+ const headTop=new THREE.Object3D();headTop.position.y=.07+hr*2.1;head.add(headTop);
+ const chestTop=new THREE.Object3D();chestTop.position.y=torsoL;torso.add(chestTop);
+ const back=new THREE.Object3D();back.position.set(0,torsoL*.5,-.15*w*.62-.02);torso.add(back);
+ const mid=(par,y)=>{const o=new THREE.Object3D();o.position.y=y;par.add(o);return o;};
+ const pts=[skull,headTop,chestTop,back,handL,handR,ftL,ftR,kneeL,kneeR,elL,elR,body,hipL,hipR,
+  mid(kneeL,-shin/2),mid(kneeR,-shin/2),mid(hipL,-thigh/2),mid(hipR,-thigh/2),mid(elL,-armL/4),mid(elR,-armL/4),mid(shL,-armL/4),mid(shR,-armL/4),mid(torso,torsoL*.3)];
+ root.userData={body,torso,head,hipL,hipR,kneeL,kneeR,shL,shR,elL,elR,handL,handR,leg,torsoL,hs,pts};
  return root;
 }
 function pose(a,mode,ph=0,k=0){
@@ -546,13 +552,20 @@ function pose(a,mode,ph=0,k=0){
   case 'throw':lean=.35;sr=-2.7;er=-.1;sl=.5;hl=.25;hr=-.6;kl=.1;kr=.5;break;
   case 'spin':zl=1.4;zr=-1.4;el=er=-.15;hl=-.25;hr=.25;kl=kr=.5;ay=-.08;lean=.12;break;
   case 'land':hl=hr=-1.55;kl=kr=1.5;lean=.85;sl=sr=-1.3;ay=-.5;break;
-  case 'flop':hl=hr=.25;kl=kr=1.1;sl=sr=.25;zl=.6;zr=-.6;break;
+  case 'flop':hl=hr=-.35;kl=kr=.25;sl=sr=-.15;zl=.35;zr=-.35;break;
   case 'vault':sl=sr=-2.95;el=er=0;hl=-.5;hr=-.7;kl=.6;kr=.4;break;
   case 'joy':{const b=Math.sin(now()*9);sl=sr=-2.8+b*.2;el=er=-.2;zl=.4;zr=-.4;ay=Math.max(0,b)*.08;break;}
  }
  U.hipL.rotation.set(hl,0,0);U.hipR.rotation.set(hr,0,0);U.kneeL.rotation.x=kl;U.kneeR.rotation.x=kr;
  U.shL.rotation.set(sl,0,zl);U.shR.rotation.set(sr,0,zr);U.elL.rotation.x=el;U.elR.rotation.x=er;
  U.torso.rotation.set(lean,0,0);U.head.rotation.x=hd;U.body.position.y=U.leg+ay;U.body.rotation.set(0,0,0);
+}
+// Soulève l'athlète pour qu'aucune partie du corps ne traverse la barre (saut réussi)
+const _v=new THREE.Vector3();
+function liftOver(o,barX,barY){
+ o.updateMatrixWorld(true);let need=0;
+ for(const p of o.userData.pts){p.getWorldPosition(_v);const req=barY+.14-_v.y-1.0*Math.max(0,Math.abs(_v.x-barX)-.15);if(req>need)need=req;}
+ o.position.y+=need;return need;
 }
 function place(o,x,y,z,yaw){o.position.set(x,y,z);if(yaw!=null)o.rotation.y=yaw;}
 
@@ -992,7 +1005,7 @@ function evHeight(id){
    const q1=clamp(1-Math.abs(me.x-mark)/1.1,0,1),pvv=clamp(me.v/(vmaxOf(c)*vf),0,1);
    const hb=pv?2.75+2.9*pvv*(.35+.65*q1)+.05*(c.S-5)+.03*(c.T-5)+rnd(-.03,.03)
              :1.22+.95*pvv*(.35+.65*q1)+.02*(c.S-5)+.01*(c.T-5)+rnd(-.02,.02);
-   R.up={t:0,T:pv?1.8:1.15,x0:me.x,apex:pv?.58:.45,q2:0,pressed:false,hb,decided:false,peak:Math.max(1.2,hb+(pv?.15:.05))};
+   R.up={t:0,T:pv?1.8:1.15,x0:me.x,apex:pv?.58:.45,q2:0,pressed:false,hb,decided:false,peak:Math.max(1.2,Math.min(hb+.05,barH()+.1))};
    R.ph='up';R.t=0;SFX.step();say(q1>.8?'Appel parfait !':q1>.5?'Bon appel':'Appel raté…',.9);
    if(pole){evGroup.add(pole);pole.position.set(PV_BOX,0,z);}
   }else if(R.ph==='up'&&!R.up.pressed){
@@ -1012,11 +1025,13 @@ function evHeight(id){
     const f=R.up;f.t+=dt;const u=Math.min(1,f.t/f.T);
     if(!f.decided&&u>=f.apex+.14){f.decided=true;const hf=f.hb+(pv?.35:.12)*f.q2;R.ok=hf>=barH();
      if(!R.ok){R.barFall=.001;SFX.clang();}else SFX.cheer(1.6,.3);}
+    const a1=f.apex+.14,xe=pv?PV_BOX+2.8:XHJ+2.3,xb=barX-1.4;
     const hip=u<f.apex?lerp(1.0,f.peak,Math.sin(u/f.apex*Math.PI/2)):lerp(f.peak,matTop+.25,Math.pow((u-f.apex)/(1-f.apex),2));
-    me.x=lerp(f.x0,pv?PV_BOX+2.8:XHJ+2.3,smooth(u));
+    // monte presque à la verticale avant la barre, puis passe par-dessus
+    me.x=u<a1?lerp(f.x0,Math.max(f.x0,xb),smooth(u/a1)):lerp(Math.max(f.x0,xb),xe,smooth((u-a1)/(1-a1)));
     if(pv){
      pose(me.obj,u<.62?'vault':'flop');
-     ry=-Math.PI*smooth(u/.6)-(Math.PI*.5)*smooth((u-.6)/.4);
+     ry=u<a1?-Math.PI*smooth(u/a1):-Math.PI-(Math.PI*.5)*smooth((u-a1)/.2);
      // la perche
      const hp=new THREE.Vector3(me.x,hip+(u<.6?.9:0),z),tip=new THREE.Vector3(PV_BOX,0,z);
      let dir;if(u<.62)dir=hp.clone().sub(tip);else{const a=Math.min(1.35,(u-.62)*4);dir=new THREE.Vector3(-Math.sin(a),Math.cos(a),0);}
@@ -1035,8 +1050,9 @@ function evHeight(id){
     if(R.t>2.4)next();
     break;
   }
-  if(R.barFall>0){R.barFall+=dt;bar.position.y=Math.max(.65,barH()-5*R.barFall*R.barFall);bar.rotation.z=Math.min(.5,R.barFall);}
+  if(R.barFall>0){R.barFall+=dt;bar.position.y=Math.max(matTop+.05,barH()-6*R.barFall*R.barFall);bar.position.x=barX+Math.min(1.2,R.barFall*2.5);bar.rotation.z=-Math.min(.5,R.barFall);}
   place(me.obj,me.x,me.y,z,yaw);U.body.rotation.x=ry;
+  if(R.ph==='up'&&R.up.decided&&R.ok)liftOver(me.obj,barX,barH());
   H.speed=R.ph==='run'?clamp(me.v/(vmaxOf(c)*vf),0,1):null;H.speedTxt='';
   H.main=`Barre ${fr(barH())} m · ${'✗'.repeat(Math.min(3,R.fails))}${'○'.repeat(Math.max(0,3-R.fails))}`+(R.best?` · Meilleur ${fr(R.best)} m`:'');
   if(R.ph==='up'||R.ph==='show')camTo(barX-1.5,2.2+(pv?2:0),z+(pv?11:8),barX+.5,pv?3:1.4,z,3);
