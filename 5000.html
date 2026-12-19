@@ -88,6 +88,13 @@
   .rec-line { margin: 4px auto 2px; max-width: 94vw; padding: 6px 14px; border-radius: 16px; background: rgba(0,0,0,.3);
     border: 1px solid rgba(245,215,110,.3); color: #f5d76e; font-size: .9rem; text-align: center; }
   .rec-line:empty { display: none; }
+  .rec-line { cursor: pointer; user-select: none; }
+  .rec-dim { opacity: .65; font-weight: normal; }
+  .rec-pts { color: #f5efe0; }
+  .rec-table { margin: 8px auto 2px; border-collapse: collapse; font-size: .85rem; color: #f5efe0; text-align: left; }
+  .rec-table th { font-weight: normal; opacity: .6; padding: 2px 8px; font-size: .75rem; }
+  .rec-table td { padding: 3px 8px; border-top: 1px solid rgba(255,255,255,.08); }
+  .rec-table td.num { color: #f5d76e; font-weight: bold; text-align: right; }
   .rec-msg { color: #a8f0b8; font-weight: bold; }
   .player.current { border-color: #f5d76e; background: rgba(245,215,110,.15); transform: scale(1.06); }
 
@@ -1410,34 +1417,71 @@
   const HS = window.HighScore || null;
   const recMode = m => (m || (G && G.diceMode) || prefs.mode) === 'manual' ? 'Vrais dés' : "Dés à l'écran";
   if (HS) {
+    // affichage maison (position "aucun") : joueur, coups, score final et date sur la même ligne
     HS.init({ jeu: '5000', titre: 'Jeu du 5000', page: '5000.html', mode: recMode(prefs.mode),
-              plusGrandEstMieux: false, unite: ' coups', cible: 'hRec' });
+              plusGrandEstMieux: false, unite: ' coups', position: 'aucun' });
+    setTimeout(() => refreshRec(), 0);
     // si quelqu'un bat le record ailleurs, l'affichage se met à jour
-    setInterval(() => { if (!document.hidden) HS.rafraichir().then(() => { if (VR.active) vrSync(); }).catch(() => {}); }, 60000);
+    setInterval(() => { if (!document.hidden) refreshRec(); }, 60000);
+  }
+  function refreshRec() {
+    if (!HS) return;
+    renderRec();
+    HS.rafraichir().then(renderRec, renderRec);
   }
   function syncRecMode() {
-    if (HS && HS.getMode() !== recMode()) HS.setMode(recMode()).then(() => { if (VR.active) vrSync(); }).catch(() => {});
+    if (HS && HS.getMode() !== recMode()) { HS.setMode(recMode()).then(renderRec, renderRec); renderRec(); }
   }
+
+  // Ligne du record (cliquable : déplie le top 5)
+  let recOpen = false;
+  const recDate = d => {
+    const t = HS.formatDate(d);
+    return t;
+  };
+  function renderRec() {
+    const el = $('hRec');
+    if (!HS) { el.textContent = ''; return; }
+    const top = HS.top5(), mode = HS.getMode();
+    if (!top.length) {
+      el.innerHTML = `🏆 Pas encore de record <span class="rec-dim">(${esc(mode)})</span>`;
+    } else {
+      const r = top[0];
+      el.innerHTML = `🏆 Record <span class="rec-dim">(${esc(mode)})</span> : <b>${esc(r.joueur)}</b> — ${r.score} coups` +
+        (r.remarque ? ` <span class="rec-pts">· ${esc(r.remarque)}</span>` : '') +
+        ` <span class="rec-dim">· ${esc(recDate(r.date))}</span> <span class="rec-dim">${recOpen ? '▲' : '▼'}</span>` +
+        (recOpen ? `<table class="rec-table"><tr><th></th><th>Joueur</th><th>Coups</th><th>Remarque</th><th>Date et heure</th></tr>` +
+          top.map((s, i) => `<tr><td>${['🥇', '🥈', '🥉', '4.', '5.'][i]}</td><td>${esc(s.joueur)}</td><td class="num">${s.score}</td>` +
+            `<td>${esc(s.remarque || '')}</td><td class="rec-dim">${esc(recDate(s.date))}</td></tr>`).join('') + `</table>` : '');
+    }
+    if (VR.active) vrSync();
+  }
+  $('hRec').addEventListener('click', () => { recOpen = !recOpen; renderRec(); });
   function recText() {
     if (!HS) return '';
     const r = HS.get();
-    return r ? `Record (${HS.getMode()}) : ${r.joueur} — ${r.score} coups` : `Pas encore de record (${HS.getMode()})`;
+    return r ? `Record (${HS.getMode()}) : ${r.joueur} — ${r.score} coups${r.remarque ? ' · ' + r.remarque : ''}` : `Pas encore de record (${HS.getMode()})`;
   }
   function submitRecord() {
     if (!G || G._recSent) return;
     G._recSent = true;
     $('recMsg').textContent = '';
     if (appMode === 'guest') {               // l'hôte envoie le record ; l'invité recharge l'affichage
-      if (HS) setTimeout(() => HS.rafraichir().catch(() => {}), 4000);
+      if (HS) setTimeout(refreshRec, 4000);
       return;
     }
     const w = G.players[G.winner];
     if (!HS || !w || w.cpu) return;
-    const joueur = `${w.name.slice(0, 17)} · ${w.total} pts`;
-    HS.envoyer(joueur, w.turns || 0, recMode(G.diceMode)).then(rang => {
+    // Joueur = le nom ; Score = les coups ; Remarque = score final et contexte de la partie
+    const n = G.players.length, cpus = G.players.filter(p => p.cpu).length;
+    const remarque = [`${w.total.toLocaleString('fr-FR').replace(/\s/g, ' ')} pts`,
+      n === 1 ? 'en solo' : `${n} joueurs`,
+      appMode !== 'local' ? 'en ligne' : '',
+      cpus ? `dont ${cpus} ordinateur${cpus > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+    HS.envoyer(w.name, w.turns || 0, { mode: recMode(G.diceMode), remarque }).then(rang => {
       if (rang === 1) $('recMsg').textContent = `🏆 Nouveau record : ${w.name} atteint ${w.total} points en ${w.turns} coups !`;
       else if (rang > 1) $('recMsg').textContent = `Bravo ${w.name}, ${rang}e du top 5 (${w.turns} coups) !`;
-      if (VR.active) vrSync();
+      renderRec();
     }).catch(() => {});
   }
 
