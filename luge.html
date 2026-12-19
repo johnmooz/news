@@ -132,6 +132,7 @@ tr.me td{background:#e3f1ff;font-weight:700}
  <div id="vrwrap"></div>
  <div class="help"><b>PC :</b> ← → (ou Q/D) pour tourner · ↑ / Z / Espace : position accroupie (plus vite, moins maniable) · ↓ / S : freiner · Échap : menu · R : recommencer<br>
  <b>Téléphone :</b> boutons à l'écran, ou incline le téléphone (option 📱).<br>
+ <b>Manette Bluetooth</b> (Xbox, PlayStation… sur PC ou iPhone) <span id="padHelp"></span> : stick gauche ou croix pour tourner · A ou gâchette droite : accroupi · B ou gâchette gauche : frein · au menu : stick pour choisir le lugeur, A pour partir, Y : nom au hasard · Start : recommencer · View : menu.<br>
  <b>Casque VR :</b> joystick pour tourner · gâchette : accroupi · bouton de côté : frein · A/X : départ.</div>
 </div></div>
 
@@ -525,7 +526,7 @@ function setupGame(players,myId,online){
  if(!online&&OPT.ghost&&gh&&gh.d&&gh.d.length>4){ghost={d:gh.d,ci:gh.ci,m:makeRacer(gh.ci,'#ffffff',true)};}
  camPhi=theta(0);G.me.m.body.visible=true;
  state='count';showOverlay(null);$('#hud').classList.add('on');$('#back').style.display='block';
- $('#touch').classList.toggle('on',isTouch);
+ $('#touch').classList.toggle('on',isTouch&&!padOn);
  $('#hPos').style.display=G.players.length>1?'block':'none';
  buildProgDots();musicStart('race');
 }
@@ -573,6 +574,7 @@ function crash(p,o){
  wpos(o.s,o.u,.5,tmpV);spray(tmpV,90,9,6);
  o.fall=1;toast('💥 Aïe ! Repars de zéro…');
  if(navigator.vibrate)try{navigator.vibrate(120);}catch(e){}
+ padRumble(250,1);
 }
 
 /* ================= ENTRÉES ================= */
@@ -605,9 +607,44 @@ addEventListener('deviceorientation',e=>{if(!OPT.tilt)return;const ang=(screen.o
 function getInput(){
  let x=(KEY.r||0)-(KEY.l||0)+(TOUCH.r||0)-(TOUCH.l||0);
  if(OPT.tilt&&tiltX!=null){const t=tiltX;if(Math.abs(t)>3)x+=clamp((t-Math.sign(t)*3)/15,-1,1);}
- x+=vrIn.x;x=clamp(x,-1,1);
- return {x,tuck:!!(KEY.t||TOUCH.t||vrIn.tuck),brake:!!(KEY.b||TOUCH.b||vrIn.brake)};
+ x+=vrIn.x+padIn.x;x=clamp(x,-1,1);
+ return {x,tuck:!!(KEY.t||TOUCH.t||vrIn.tuck||padIn.tuck),brake:!!(KEY.b||TOUCH.b||vrIn.brake||padIn.brake)};
 }
+
+/* ================= MANETTE BLUETOOTH (Xbox, PlayStation… sur PC et iPhone) ================= */
+let padIn={x:0,tuck:false,brake:false},padPrev={},padOn=false,padStickLock=false;
+function activePad(){const l=navigator.getGamepads?navigator.getGamepads():[];for(const g of l)if(g&&g.connected)return g;return null;}
+addEventListener('gamepadconnected',e=>{padOn=true;auInit();toast('🎮 Manette connectée');$('#touch').classList.remove('on');updatePadHelp();});
+addEventListener('gamepaddisconnected',()=>{padOn=!!activePad();if(!padOn){toast('🎮 Manette déconnectée');if(G&&isTouch&&state!=='menu')$('#touch').classList.add('on');}updatePadHelp();});
+function padRumble(ms,force){const g=activePad();try{g&&g.vibrationActuator&&g.vibrationActuator.playEffect('dual-rumble',{duration:ms,strongMagnitude:force,weakMagnitude:force*.6});}catch(e){}}
+function pollPad(){
+ padIn={x:0,tuck:false,brake:false};const g=activePad();if(!g)return;
+ if(!padOn){padOn=true;$('#touch').classList.remove('on');updatePadHelp();}
+ const b=i=>{const x=g.buttons[i];return !!x&&(x.pressed||x.value>.4);};
+ const pressed=i=>b(i)&&!padPrev[i];
+ let ax=g.axes[0]||0;if(Math.abs(ax)<.18)ax=0;else ax=(ax-Math.sign(ax)*.18)/.82;
+ if(b(14))ax-=1;if(b(15))ax+=1;
+ padIn.x=clamp(ax,-1,1);
+ padIn.tuck=b(0)||b(7)||b(5)||b(12);      // A / RT / RB / croix haut : accroupi
+ padIn.brake=b(1)||b(6)||b(4)||b(13);     // B / LT / LB / croix bas : frein
+ // navigation hors course
+ const stick=padIn.x;
+ if(state==='menu'){
+  if(Math.abs(stick)>.7&&!padStickLock){myChar=(myChar+(stick>0?1:2))%3;LS.set('char',myChar);renderChars();showPreview();SFX.click();if(HS)HS.setMode(lugeMode(myChar)).then(renderOnline,renderOnline);padStickLock=true;}
+  else if(Math.abs(stick)<.3)padStickLock=false;
+  if(pressed(0)||pressed(9))startSolo();
+  if(pressed(3)){myName=rndName();$('#name').value=myName;LS.set('name',myName);SFX.click();}
+ }else if(state==='lobby'){if(NET.host&&(pressed(0)||pressed(9)))hostStart();if(pressed(1))toMenu();}
+ else if(state==='done'&&G&&G.shown){
+  if(pressed(0)||pressed(9)){if(!G.online)startSolo();else if(NET.host)hostToLobby();}
+  else if(pressed(1))toMenu();
+ }else if(state==='race'||state==='count'){
+  if(pressed(9)&&G&&!G.online)startSolo();      // Start : recommencer
+  if(pressed(8))toMenu();                      // View / Select : menu
+ }
+ for(let i=0;i<g.buttons.length;i++)padPrev[i]=b(i);
+}
+function updatePadHelp(){const el=$('#padHelp');if(el)el.textContent=padOn?'✅ Manette connectée':'(appuie sur un bouton de la manette pour la connecter)';}
 
 /* ================= VR ================= */
 $('#vrwrap').appendChild(VRButton.createButton(renderer));
@@ -865,6 +902,7 @@ function frame(){
  const dt=Math.min(clock.getDelta(),.05);
  const xr=renderer.xr.isPresenting;
  if(xr)vrInput();
+ pollPad();
  step(dt);
  const t=performance.now()/1000;
  updateStars(t);updateSpray(dt);
@@ -902,7 +940,7 @@ renderer.setAnimationLoop(frame);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidden)AC.suspend();else AC.resume();});
 
-renderChars();renderColors();renderOpts();updateRecLine();showPreview();mus.name='menu';
+renderChars();renderColors();renderOpts();updatePadHelp();updateRecLine();showPreview();mus.name='menu';
 window.__schuss={get G(){return G;},get state(){return state;},startSolo,KEY,L,OBST,STARS,step,renderer,CHARS,setChar:i=>{myChar=i;}};
 </script>
 </body>
