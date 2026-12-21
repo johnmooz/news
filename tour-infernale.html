@@ -45,6 +45,20 @@
   #overMsg{text-align:center;font-weight:800;font-size:18px;min-height:26px;margin:10px 0}
   .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
   a.retour{color:#94a3b8;font-size:12px;text-decoration:none}
+  #pad{position:fixed;inset:auto 0 0 0;z-index:21;display:none;justify-content:space-between;align-items:flex-end;padding:0 12px calc(14px + env(safe-area-inset-bottom));pointer-events:none}
+  #pad .grp{display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
+  #pad button{width:66px;height:66px;border-radius:50%;border:2px solid #fff4;background:rgba(15,23,42,.6);color:#fff;font:900 24px system-ui;touch-action:none}
+  #pad button.on{background:rgba(251,146,60,.75)}
+  #pad #pSaut{width:84px;height:84px;font-size:17px;background:rgba(220,38,38,.65)}
+  .code{font:900 44px ui-monospace,monospace;letter-spacing:8px;text-align:center;color:#ffd84d;margin:6px 0}
+  #lobbyList{list-style:none;padding:0;margin:8px 0;font-weight:700}
+  #lobbyList li{padding:5px 8px;border-radius:8px;background:#0f172a;margin:4px 0}
+  select{font:600 15px system-ui;padding:9px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #475569;width:100%}
+  #lobbyStatus{text-align:center;font-size:14px;color:#cbd5e1;min-height:20px;margin-top:8px}
+  #lobbyStatus.err{color:#fca5a5}
+  .hidden{display:none!important}
+  #recap{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+  #recap td{padding:4px 6px;border-bottom:1px solid #334155}
 </style>
 </head>
 <body>
@@ -79,11 +93,51 @@
     <div class="lbl">Difficulté (vitesse du balancement)</div>
     <div class="diffs" id="diffs"></div>
 
-    <button class="go" id="jouer">▶ JOUER</button>
+    <button class="go" id="jouer">▶ JOUER SEUL</button>
+    <button class="go" id="multiBtn" style="margin-top:10px;background:linear-gradient(180deg,#6366f1,#4338ca);box-shadow:0 5px 0 #312e81">🌐 MULTIJOUEUR EN LIGNE</button>
     <p class="aide">Appuie sur <b>LÂCHER</b>, touche l'écran, ou <b>Espace</b> / bouton <b>A</b> de la manette.<br>
       3 vies · 5 lâchers « Parfait » d'affilée = 1 vie en plus · attention au vent et au balancement de la tour !<br>
       Le record est enregistré par objet et par difficulté (clique sur le bandeau 🏆 pour voir le top 5).<br>
       <a class="retour" href="index.html">← Retour au portail</a></p>
+  </div>
+</div>
+
+
+<!-- MANETTE TACTILE (explorateurs) -->
+<div id="pad">
+  <div class="grp"><button id="pG">◀</button><button id="pD">▶</button></div>
+  <div class="grp"><button id="pB">▼</button><button id="pH">▲</button><button id="pSaut">SAUT</button></div>
+</div>
+
+<!-- SALON MULTIJOUEUR -->
+<div class="overlay" id="lobby" hidden>
+  <div class="panel" style="max-width:460px">
+    <h1 style="font-size:30px">TOUR HABITÉE</h1>
+    <p class="sub">Multijoueur en ligne gratuit, sans compte ni abonnement : partage simplement le code.<br>
+      Un joueur est le <b>grutier</b> qui lâche des caisses spéciales, les autres sont <b>explorateurs</b> et grimpent à l'intérieur (trappes, échelles, escaliers, passages, pièges, monstres…).</p>
+    <div class="lbl">Ton nom</div>
+    <div class="row"><input type="text" id="mNom" maxlength="20" placeholder="Ton nom" autocomplete="off"><button class="btn2" id="mNomHasard">🎲</button></div>
+    <div id="lobbyChoice">
+      <button class="go" id="hostBtn">➕ Créer une partie</button>
+      <div class="lbl">… ou rejoindre avec un code</div>
+      <div class="row"><input type="text" id="joinIn" maxlength="6" placeholder="CODE" autocomplete="off" style="text-transform:uppercase;letter-spacing:4px;font-weight:900"><button class="btn2" id="joinBtn">Rejoindre</button></div>
+    </div>
+    <div id="lobbyRoom" class="hidden">
+      <div class="lbl" style="text-align:center">Code de la partie</div>
+      <div class="code" id="code">-----</div>
+      <ul id="lobbyList"></ul>
+      <div id="hostOpts">
+        <div class="lbl">Qui dépose les caisses (grutier) ?</div>
+        <select id="grutierSel"></select>
+        <div class="lbl">Vitesse de la grue</div>
+        <select id="mDiff"><option value="facile">Facile</option><option value="normal" selected>Normal</option><option value="difficile">Difficile</option><option value="infernal">Infernal</option></select>
+        <button class="go" id="launchBtn">▶ LANCER LA PARTIE</button>
+      </div>
+      <p class="aide" id="lobbyInfo"></p>
+    </div>
+    <div id="lobbyStatus"></div>
+    <div class="btns"><button class="btn2" id="lobbyBack">← Retour</button></div>
+    <p class="aide">Explorateur : ◀ ▶ / Q D / flèches pour marcher, ▲ ▼ pour les échelles, Espace pour sauter.<br>Manette : stick ou croix, A = sauter (ou lâcher pour le grutier).</p>
   </div>
 </div>
 
@@ -261,7 +315,8 @@ function redim(){
 addEventListener("resize", redim); redim();
 const X = x => ox + x*sc;
 const Y = y => Hpx - (y - camY)*sc;
-const pivotY = () => camY + (Hpx-165)/sc;      // la grue reste à 165 px du haut de l'écran
+const baseW = () => MU.on ? 450 : BASE_W;
+const pivotY = () => (typeof MU!=='undefined' && MU.on) ? MU.pivot : camY + (Hpx-165)/sc;      // la grue reste à 165 px du haut de l'écran
 const camBase = () => -130/sc;                   // le sol reste visible au-dessus du bouton
 function hautTour(){ let h=0; for(const b of tour) h+=b.h; return h; }
 function sway(i){ const d = swayAmp*Math.sin(ph)*Math.pow(i/8,1.35); return Math.max(-95,Math.min(95,d)); }
@@ -287,7 +342,8 @@ function creerPiece(){
   const type = typeSuivant(), M = MODES[type];
   piece = { type, w:M.w, h:M.h, etat:"pendu", x:CX, y:0, vx:0, vy:0, r:0, vr:0, phi:Math.random()*Math.PI*2, corde:40, sq:0, t:0 };
 }
-function lacher(){
+function lacher(force){
+  if(MU.on && !MU.grutierMoi && !force) return;
   if(etat!=="jeu" || !piece || piece.etat!=="pendu" || piece.corde < L_CORDE-2) return;
   const th = ampCur*Math.sin(piece.phi), dth = ampCur*Math.cos(piece.phi)*omegaCur;
   const R = L_CORDE + piece.h/2 + 8;
@@ -295,6 +351,7 @@ function lacher(){
   piece.vy = R*dth*Math.sin(th);
   piece.vr = dth; piece.etat="chute";
   SFX.lacher();
+  if(MU.on) mFall();
 }
 
 /* ---------- boucle ---------- */
@@ -302,12 +359,13 @@ let dernier = performance.now();
 function boucle(now){
   let dt = Math.min(.05,(now-dernier)/1000); dernier=now;
   manette();
-  if(etat==="jeu" || etat==="fin") maj(dt);
+  if(MU.on) majMulti(dt);
+  else if(etat==="jeu" || etat==="fin") maj(dt);
   else if(etat==="menu") majDecor(dt);
   dessiner(now/1000);
   requestAnimationFrame(boucle);
 }
-requestAnimationFrame(boucle);
+// (la boucle démarre à la fin du second script)
 
 function majDecor(dt){
   ph += dt*1.2;
@@ -547,11 +605,12 @@ function couleursCiel(h){
   const z=CIELS[CIELS.length-1]; return [z[1],z[2]];
 }
 
-function dessiner(temps){
+var dessiner = function(temps){
   ctx.setTransform(dpr,0,0,dpr,0,0);
   const sx = secousse ? (Math.random()-.5)*secousse : 0, sy = secousse ? (Math.random()-.5)*secousse : 0;
   ctx.save(); ctx.translate(sx,sy);
-  const alt = camY+420;
+  const alt = camY+Hpx/(2*sc);
+  const scD = Math.min(sc,1.3);
   const [c1,c2] = couleursCiel(alt);
   const gr = ctx.createLinearGradient(0,0,0,Hpx); gr.addColorStop(0,c1); gr.addColorStop(1,c2);
   ctx.fillStyle=gr; ctx.fillRect(-20,-20,Wpx+40,Hpx+40);
@@ -562,15 +621,16 @@ function dessiner(temps){
       ctx.globalAlpha=aEt*(.5+.5*Math.sin(temps*2+e.p)); ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(e.x*Wpx, yy, e.r, 0, 7); ctx.fill(); }
     ctx.globalAlpha=1; }
   // soleil / lune / planète
-  if(alt<3000){ const yy=Hpx*.25 + alt*.05*sc; ctx.fillStyle=alt<1800?"#fff7c2":"#ffb067"; ctx.globalAlpha=.9; ctx.beginPath(); ctx.arc(Wpx*.82, yy, 34*sc,0,7); ctx.fill(); ctx.globalAlpha=1; }
-  if(alt>4500){ const yy=Hpx*.3; const pg=ctx.createRadialGradient(Wpx*.18,yy,10,Wpx*.18,yy,70*sc); pg.addColorStop(0,"#fca5a5"); pg.addColorStop(1,"#7f1d1d");
-    ctx.globalAlpha=Math.min(1,(alt-4500)/1500); ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(Wpx*.18,yy,70*sc,0,7); ctx.fill(); ctx.globalAlpha=1; }
+  if(alt<3000){ const yy=Hpx*.25 + alt*.05*sc; ctx.fillStyle=alt<1800?"#fff7c2":"#ffb067"; ctx.globalAlpha=.9; ctx.beginPath(); ctx.arc(Wpx*.82, yy, 34*scD,0,7); ctx.fill(); ctx.globalAlpha=1; }
+  if(alt>4500){ const yy=Hpx*.3; const pg=ctx.createRadialGradient(Wpx*.18,yy,10,Wpx*.18,yy,70*scD); pg.addColorStop(0,"#fca5a5"); pg.addColorStop(1,"#7f1d1d");
+    ctx.globalAlpha=Math.min(1,(alt-4500)/1500); ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(Wpx*.18,yy,70*scD,0,7); ctx.fill(); ctx.globalAlpha=1; }
 
   // nuages
-  for(const n of nuages){ const yy=Y(n.y); if(yy<-80||yy>Hpx+80) continue; nuage(X(n.x), yy, n.s*sc, alt); }
+  for(const n of nuages){ const yy=Y(n.y); if(yy<-80||yy>Hpx+80) continue; nuage(X(n.x), yy, n.s*Math.min(sc,2.5), alt); }
 
   // ville et sol
   sol(temps);
+  if(MU.on) dessinerMulti(temps); else {
 
   // objets tombés au sol
   for(const a of ausol) objet(a.type, a.x, a.h/2, a.w, a.h, a.r, 0, .9);
@@ -595,6 +655,7 @@ function dessiner(temps){
     objet(piece.type, piece.x, piece.y, piece.w, piece.h, piece.r, 0, 1);
   }
 
+  }
   // particules
   for(const p of particules){
     const a = Math.max(0,p.t/(p.T||1));
@@ -607,7 +668,8 @@ function dessiner(temps){
   ctx.globalAlpha=1;
   ctx.restore();
 
-  if(etat!=="menu") hud(temps);
+  if(MU.on) hudMulti(temps);
+  else if(etat!=="menu") hud(temps);
 }
 
 function nuage(x,y,s,alt){
@@ -630,9 +692,9 @@ function sol(temps){
   const gs = ctx.createLinearGradient(0,yg,0,yg+300*sc); gs.addColorStop(0,"#4d7c0f"); gs.addColorStop(.06,"#3f6212"); gs.addColorStop(.07,"#78350f"); gs.addColorStop(1,"#3b1d0a");
   ctx.fillStyle=gs; ctx.fillRect(-20, yg, Wpx+40, Hpx-yg+40);
   // dalle de béton
-  ctx.fillStyle="#9ca3af"; ctx.fillRect(X(CX-BASE_W/2), yg-6*sc, BASE_W*sc, 14*sc);
-  ctx.fillStyle="#6b7280"; ctx.fillRect(X(CX-BASE_W/2), yg+8*sc, BASE_W*sc, 6*sc);
-  ctx.fillStyle="#fbbf24"; for(let i=0;i<7;i++) ctx.fillRect(X(CX-BASE_W/2+i*30+4), yg-6*sc, 14*sc, 4*sc);
+  ctx.fillStyle="#9ca3af"; const BW=baseW(); ctx.fillRect(X(CX-BW/2), yg-6*sc, BW*sc, 14*sc);
+  ctx.fillStyle="#6b7280"; ctx.fillRect(X(CX-BW/2), yg+8*sc, BW*sc, 6*sc);
+  ctx.fillStyle="#fbbf24"; for(let i=0;i<BW/30;i++) ctx.fillRect(X(CX-BW/2+i*30+4), yg-6*sc, 14*sc, 4*sc);
 }
 function grue(){
   const pivY = pivotY(), yy = Y(pivY);
@@ -817,7 +879,7 @@ function lancer(){
 }
 $("jouer").onclick=lancer;
 $("rejouer").onclick=()=>{ cacher("over"); nouvellePartie(); };
-function versMenu(){ etat="menu"; piece=null; tour=[]; debris=[]; textes=[]; particules=[]; ausol=[]; cacher("over"); cacher("pause"); montrer("menu"); $("dropBtn").style.display="none"; hsMode(); }
+function versMenu(){ if(MU.on) quitterMulti(); etat="menu"; piece=null; tour=[]; debris=[]; textes=[]; particules=[]; ausol=[]; cacher("over"); cacher("pause"); montrer("menu"); $("dropBtn").style.display="none"; hsMode(); }
 $("overMenu").onclick=versMenu;
 $("pauseMenu").onclick=versMenu;
 $("bMenu").onclick=()=>{ audioInit(); if(etat==="jeu"){ etat="pause"; } versMenu(); };
@@ -825,7 +887,7 @@ function basculerPause(){
   if(etat==="jeu"){ etat="pause"; montrer("pause"); $("dropBtn").style.display="none"; }
   else if(etat==="pause"){ etat="jeu"; cacher("pause"); $("dropBtn").style.display="block"; dernier=performance.now(); }
 }
-$("bPause").onclick=basculerPause;
+$("bPause").onclick=()=>{ if(!MU.on) basculerPause(); };
 $("reprendre").onclick=basculerPause;
 function majBoutonsSon(){ $("bMus").classList.toggle("off",!musiqueOn); $("bSon").classList.toggle("off",!sonOn);
   if(AC){ musGain.gain.value=musiqueOn?.22:0; sfxGain.gain.value=sonOn?.8:0; } }
@@ -838,6 +900,7 @@ const btn=$("dropBtn");
 btn.addEventListener("pointerdown",e=>{ e.preventDefault(); audioInit(); lacher(); });
 cv.addEventListener("pointerdown",e=>{ audioInit(); if(etat==="jeu") lacher(); });
 addEventListener("keydown",e=>{
+  if(MU.on){ mKey(e,true); return; }
   if(e.target===champNom) { if(e.key==="Enter"){ e.preventDefault(); lancer(); } return; }
   if(e.code==="Space"||e.key==="Enter"||e.key==="ArrowDown"){ e.preventDefault(); audioInit();
     if(etat==="jeu") lacher(); else if(etat==="menu") lancer(); else if(etat==="fin" && !$("over").hidden){ cacher("over"); nouvellePartie(); } }
@@ -845,11 +908,12 @@ addEventListener("keydown",e=>{
   else if(e.key==="m"||e.key==="M") $("bMus").click();
   else if(e.key==="s"||e.key==="S") $("bSon").click();
 });
-document.addEventListener("visibilitychange",()=>{ if(document.hidden && etat==="jeu") basculerPause(); });
+document.addEventListener("visibilitychange",()=>{ if(document.hidden && etat==="jeu" && !MU.on) basculerPause(); });
 
 // manette Bluetooth (Xbox…) : A = lâcher / jouer, Start = pause
 let padPrec={};
 function manette(){
+  if(MU.on){ manetteMulti(); return; }
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for(const p of pads){ if(!p) continue;
     const a = p.buttons[0] && p.buttons[0].pressed, st = p.buttons[9] && p.buttons[9].pressed;
@@ -860,5 +924,636 @@ function manette(){
   }
 }
 </script>
+<script>
+"use strict";
+/* =====================================================================
+   MULTIJOUEUR « TOUR HABITÉE » — un grutier, des explorateurs dans les caisses
+   (PeerJS : gratuit, par code, sans compte)
+   ===================================================================== */
+const MU = { on:false, role:"solo", code:"", lobby:[], grutier:"ia", grutierMoi:false, craneSim:false, diff:"normal",
+  t:0, cases:[], grille:new Map(), autres:{}, chutes:[], sendT:0, finie:false, ia:null, stats:{}, viesG:3, gNom:"" };
+const CW=110, CH=60, T=3, NCOL=4;
+const COLX = c => 75 + c*110;
+const PCOLS = ["#ffd84d","#4ade80","#60a5fa","#f472b6","#f97316","#a78bfa"];
+const CODECH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const myId = Math.random().toString(36).slice(2,10);
+let mNomJ = "";
+const tri = u => { const v=((u%2)+2)%2; return 1-Math.abs(v-1); };
+
+/* ---------- intérieur des caisses spéciales ---------- */
+function genInterieur(row){
+  const R=Math.random, gauche = R()<.5;
+  const I = { cote: gauche?"L":"R", doorL:R()<.65, doorR:R()<.65, hatches:[], stairs:[], coins:[], spikes:[], flames:[], mons:[], coinsPris:[] };
+  if(gauche){ I.plat={x:T,w:32}; I.stairs=[{x:35,w:10,h:20},{x:45,w:10,h:10}]; }
+  else      { I.plat={x:CW-T-32,w:32}; I.stairs=[{x:CW-55,w:10,h:10},{x:CW-45,w:10,h:20}]; }
+  const sx1 = gauche?35:CW-55, sx2 = sx1+20;
+  const libre = (a,b,marge) => b<=sx1-(marge||0) || a>=sx2+(marge||0);
+  // trappes (1 ou 2) dans le plancher
+  const cands=[]; for(let x=8;x<=CW-28;x+=5) if(libre(x,x+20)) cands.push(x);
+  const n = R()<.55?2:1;
+  for(let k=0;k<20 && I.hatches.length<n;k++){ const x=cands[Math.floor(R()*cands.length)]; if(I.hatches.every(h=>Math.abs(h-x)>=30)) I.hatches.push(x); }
+  if(!I.hatches.length) I.hatches.push(cands[0]);
+  const surTrappe = (a,b) => I.hatches.some(h=>b>h-2 && a<h+22);
+  const solLibre = [];   // positions de 10 sur le sol, loin des murs, trappes, escaliers
+  for(let x=16;x<=CW-26;x+=5) if(libre(x,x+10,3) && !surTrappe(x,x+10)) solLibre.push(x);
+  const pick = () => solLibre.length ? solLibre.splice(Math.floor(R()*solLibre.length),1)[0] : null;
+  // pièces
+  I.coins.push({x:I.plat.x+16, y:T+36});
+  const pc = pick(); if(pc!=null) I.coins.push({x:pc+5, y:T+6});
+  // pièges
+  if(row>=1){ const nb=Math.min(3, Math.floor(R()*(1+row/3))); for(let i=0;i<nb;i++){ const x=pick(); if(x!=null) I.spikes.push(x); } }
+  if(row>=3 && R()<.4){ const x=pick(); if(x!=null) I.flames.push({x, ph:R()*2.4}); }
+  // monstre
+  if(row>=1 && R()<Math.min(.8,.2+row*.07)){
+    const k=R(), ph=R()*10;
+    if(k<.45) I.mons.push(gauche ? {k:"slime", a:58, b:CW-T-11, sp:.22+R()*.12, ph} : {k:"slime", a:T+1, b:CW-58-10, sp:.22+R()*.12, ph});
+    else if(k<.75) I.mons.push({k:"fantome", a:T+3, b:CW-T-12, y:T+33, sp:.12+R()*.08, ph});
+    else I.mons.push({k:"araignee", x:20+Math.floor(R()*70), a:T+14, b:CH-T-12, sp:1+R()*.6, ph});
+  }
+  return I;
+}
+function monstreBox(m,x0,y0,t){
+  if(m.k==="slime") return {x:x0+m.a+(m.b-m.a)*tri(t*m.sp+m.ph), y:y0+T, w:10, h:7};
+  if(m.k==="fantome") return {x:x0+m.a+(m.b-m.a)*tri(t*m.sp+m.ph), y:y0+m.y+Math.sin(t*2+m.ph)*4, w:9, h:10};
+  return {x:x0+m.x, y:y0+m.a+(m.b-m.a)*(.5+.5*Math.sin(t*m.sp+m.ph)), w:8, h:7};
+}
+const flammeOn = (f,t) => ((t+f.ph)%2.4) < 1;
+
+/* ---------- monde (collisions) ---------- */
+let SOL=[], ECH=[];
+const cle = (c,r) => c+","+r;
+const caseEn = (c,r) => MU.grille.get(cle(c,r));
+const hautCol = c => { let r=0; while(caseEn(c,r)) r++; return r; };
+const hautMax = () => { let m=0; for(let c=0;c<NCOL;c++) m=Math.max(m,hautCol(c)); return m; };
+function porteOuverte(c, cote){
+  const nb = caseEn(c.col + (cote==="L"?-1:1), c.row), d = cote==="L"?c.int.doorL:c.int.doorR;
+  if(!d) return false; if(!nb) return true;
+  return cote==="L" ? nb.int.doorR : nb.int.doorL;
+}
+function construireMonde(){
+  SOL=[{x:-2000,y:-60,w:4480,h:60}]; ECH=[];
+  for(const c of MU.cases){
+    const x0=COLX(c.col)-CW/2, y0=c.row*CH, I=c.int;
+    const dessous=caseEn(c.col,c.row-1), dessus=caseEn(c.col,c.row+1);
+    // plancher (avec trappes ouvertes s'il y a une caisse dessous)
+    const trous = dessous ? I.hatches.map(h=>[x0+h, x0+h+20]).sort((a,b)=>a[0]-b[0]) : [];
+    let xa=x0; for(const [a,b] of trous){ if(a>xa) SOL.push({x:xa,y:y0,w:a-xa,h:T}); xa=b; } if(xa<x0+CW) SOL.push({x:xa,y:y0,w:x0+CW-xa,h:T});
+    if(!dessus) SOL.push({x:x0,y:y0+CH-T,w:CW,h:T});
+    for(const cote of ["L","R"]){
+      const wx = cote==="L" ? x0 : x0+CW-T;
+      if(porteOuverte(c,cote)){ SOL.push({x:wx,y:y0,w:T,h:T}); SOL.push({x:wx,y:y0+T+25,w:T,h:CH-T-25}); }
+      else SOL.push({x:wx,y:y0,w:T,h:CH});
+    }
+    for(const st of I.stairs) SOL.push({x:x0+st.x,y:y0+T,w:st.w,h:st.h});
+    SOL.push({x:x0+I.plat.x,y:y0+T+26,w:I.plat.w,h:4});
+    if(dessous) for(const h of I.hatches) ECH.push({x:x0+h+6, w:8, y:y0-CH+T, h:CH+12});
+  }
+}
+function ajouterCaisse(c){
+  if(MU.grille.has(cle(c.col,c.row))) return;
+  c.int.coinsPris = c.int.coinsPris || [];
+  MU.cases.push(c); MU.grille.set(cle(c.col,c.row), c);
+  construireMonde();
+  // explorateur coincé dans un mur ? on le replace
+  if(J && collision(J.x-3,J.y,6,11)) placerDansCaisse(J, caseSous(J) || c);
+  // effets
+  const x=COLX(c.col), y=c.row*CH;
+  poussiere(x, y, 10, "#d6d3d1"); MU.chutes = MU.chutes.filter(f=>f.id!==c.fid);
+  if(!MU.grutierMoi){ if(J && Math.abs(J.x-x)<260 && Math.abs(J.y-y)<200){ SFX.poser(c.skin,true); secousse=4; } }
+}
+function caseSous(p){ const c=Math.round((p.x-75)/110), r=Math.floor((p.y+2)/CH); return caseEn(c,r); }
+function placerDansCaisse(p,c){
+  const x0=COLX(c.col)-CW/2;
+  p.x = x0 + (c.int.cote==="L" ? 80 : 30); p.y = c.row*CH+T+.5; p.vx=p.vy=0; p.grimpe=false;
+}
+function collision(x,y,w,h){ for(const s of SOL) if(x<s.x+s.w && x+w>s.x && y<s.y+s.h && y+h>s.y) return s; return null; }
+const chev = (a,b) => a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
+
+/* ---------- explorateur local ---------- */
+let J=null;
+const IN = {g:false,d:false,h:false,b:false,saut:false,sautPrec:false};
+function nouveauJoueur(){
+  J = {x:CX + (Math.random()-.5)*60, y:0, vx:0, vy:0, sol:false, grimpe:false, face:1, coeurs:3, inv:0, etMax:0, pieces:0, chuteDe:0, mort:0, anim:0};
+}
+function blesser(J,dir){
+  if(J.inv>0 || J.mort>0) return;
+  J.coeurs--; J.inv=1.6; J.vy=150; J.vx=(dir||-J.face)*90; J.grimpe=false;
+  SFX.casse("bois"); secousse=5;
+  if(J.coeurs<=0){ J.mort=1.6; texte("💀 Aïe ! Retour en bas…","#ff6b6b",26); }
+  else texte("Ouille !","#ff6b6b",24);
+}
+function majJoueur(dt){
+  if(!J) return;
+  J.inv=Math.max(0,J.inv-dt); J.anim+=dt;
+  if(J.mort>0){ J.mort-=dt; if(J.mort<=0){ J.coeurs=3; J.inv=2; const c=MU.cases[0]; if(c) placerDansCaisse(J,c); else { J.x=CX; J.y=0; } } return; }
+  const dir = (IN.d?1:0)-(IN.g?1:0);
+  const sautPresse = IN.saut && !IN.sautPrec; IN.sautPrec=IN.saut;
+  if(dir) J.face=dir;
+  const ech = ECH.find(l => J.x>l.x-1 && J.x<l.x+l.w+1 && J.y+11>l.y && J.y<l.y+l.h);
+  if(!J.grimpe && ech && (IN.h || (IN.b && !J.sol) || (IN.b && J.y>ech.y+2))) { J.grimpe=true; }
+  if(J.grimpe){
+    if(!ech || sautPresse || (dir && !IN.h && !IN.b)){ J.grimpe=false; if(sautPresse){ J.vy=170; J.vx=dir*60; } else if(dir){ J.vy=120; J.vx=dir*62; } }
+    else {
+      J.x += ((ech.x+ech.w/2)-J.x)*Math.min(1,dt*12);
+      J.vy = IN.h?42:IN.b?-42:0; J.vx=0;
+      J.y = Math.max(ech.y, Math.min(ech.y+ech.h-2, J.y+J.vy*dt));
+      J.sol=false; J.chuteDe=J.y;
+      return finJoueur(dt);
+    }
+  }
+  // marche + gravité
+  const cible = dir*62;
+  J.vx += (cible-J.vx)*Math.min(1,dt*(J.sol?14:5));
+  J.vy -= 620*dt; if(J.vy<-420) J.vy=-420;
+  if((sautPresse || (IN.h && !ech)) && J.sol){ J.vy=212; J.sol=false; SFX.clic(); }
+  // axe X (avec montée de marche)
+  let nx = J.x + J.vx*dt;
+  let s = collision(nx-3,J.y,6,11);
+  if(s){
+    const marche = s.y+s.h - J.y;
+    if(J.sol && marche>0 && marche<=11.5 && !collision(nx-3,s.y+s.h,6,11)){ J.y=s.y+s.h; J.x=nx; }
+    else { J.vx=0; }
+  } else J.x=nx;
+  // axe Y
+  const ny = J.y + J.vy*dt;
+  s = collision(J.x-3,ny,6,11);
+  const etaitSol = J.sol;
+  if(s){
+    if(J.vy<=0){ J.y=s.y+s.h; J.sol=true;
+      if(!etaitSol){ const h=J.chuteDe-J.y; if(h>100) blesser(J,0); }
+    } else { J.y=s.y-11; }
+    J.vy=0;
+  } else { J.y=ny; J.sol=false; }
+  if(J.sol || J.vy>0) J.chuteDe = Math.max(J.y, J.sol?J.y:J.chuteDe);
+  if(J.sol) J.chuteDe=J.y;
+  else J.chuteDe=Math.max(J.chuteDe,J.y);
+  // décoincer
+  const dans = collision(J.x-3,J.y,6,11);
+  if(dans){ if(dans.y+dans.h-J.y<14) J.y=dans.y+dans.h; else { const c=caseSous(J); if(c) placerDansCaisse(J,c); } }
+  J.x = Math.max(-300, Math.min(W+300, J.x));
+  finJoueur(dt);
+}
+function finJoueur(dt){
+  // étage, pièces, pièges, monstres
+  const c = caseSous(J);
+  if(c){ const et=c.row+1; if(et>J.etMax){ J.etMax=et; if(et>1){ texte("Étage "+et+" !","#a7f3d0",24); SFX.parfait(Math.min(et,8)); } } }
+  const box={x:J.x-3,y:J.y,w:6,h:11};
+  for(const k of MU.cases){
+    const x0=COLX(k.col)-CW/2, y0=k.row*CH;
+    if(Math.abs(x0+55-J.x)>80 || Math.abs(y0+30-J.y)>80) continue;
+    const I=k.int;
+    I.coins.forEach((p,i)=>{ if(I.coinsPris.includes(i)) return;
+      if(chev(box,{x:x0+p.x-4,y:y0+p.y-4,w:8,h:8})){ I.coinsPris.push(i); J.pieces++; SFX.parfait(2); mSend({t:"coin",id:k.id,i}); } });
+    for(const sx of I.spikes) if(chev(box,{x:x0+sx+1,y:y0+T,w:8,h:5})) blesser(J,J.x<x0+sx+5?-1:1);
+    for(const f of I.flames) if(flammeOn(f,MU.t) && chev(box,{x:x0+f.x+2,y:y0+T,w:6,h:20})) blesser(J,0);
+    for(const m of I.mons){ const b=monstreBox(m,x0,y0,MU.t); if(chev(box,b)) blesser(J, J.x<b.x+b.w/2?-1:1); }
+  }
+}
+
+/* ---------- réseau ---------- */
+let TR=null;
+function loadPeer(){ return new Promise((res,rej)=>{ if(window.Peer) return res(); const s=document.createElement("script");
+  s.src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"; s.onload=()=>res(); s.onerror=()=>rej({type:"script"}); document.head.appendChild(s); }); }
+const pid = c => "tour-infernale-"+c.toLowerCase();
+async function netOpen(code,hote){
+  await loadPeer(); if(typeof RTCPeerConnection==="undefined") throw {type:"rtc"};
+  return new Promise((res,rej)=>{
+    let fait=false; const conns=new Map();
+    const peer = hote ? new Peer(pid(code),{debug:0}) : new Peer({debug:0});
+    const tr = {
+      send(m){ if(!m.from) m.from=myId; if(hote){ for(const c of conns.values()) if(c.open) c.send(m); } else if(tr.c && tr.c.open) tr.c.send(m); },
+      relais(m,sauf){ for(const c of conns.values()) if(c.open && c!==sauf) c.send(m); },
+      close(){ fait=true; try{ peer.destroy(); }catch(e){} }
+    };
+    const ok=()=>{ if(!fait){ fait=true; res(tr); } };
+    peer.on("open",()=>{
+      if(hote) return ok();
+      const c = tr.c = peer.connect(pid(code),{reliable:true});
+      c.on("open",()=>{ ok(); c.send({t:"hello",nom:mNomJ,from:myId}); });
+      c.on("data",d=>{ if(d && typeof d==="object") netRecv(d,null); });
+      c.on("close",()=>{ if(TR===tr) netPerdu(); });
+    });
+    peer.on("connection",c=>{
+      conns.set(c.peer,c);
+      c.on("data",d=>{ if(!d || typeof d!=="object") return; c.mid=d.from; netRecv(d,c); });
+      c.on("close",()=>{ conns.delete(c.peer); if(c.mid) netRecv({t:"bye",from:c.mid},null); });
+    });
+    peer.on("error",e=>{
+      if(!fait){ fait=true; try{ peer.destroy(); }catch(x){} rej(e); }
+      else if(!hote && TR===tr && (e.type==="network"||e.type==="disconnected"||e.type==="peer-unavailable")) netPerdu();
+    });
+    setTimeout(()=>{ if(!fait){ fait=true; try{ peer.destroy(); }catch(x){} rej({type:"timeout"}); } },15000);
+  });
+}
+function mSend(m){ if(TR) try{ TR.send(m); }catch(e){} }
+function netClose(){ const t=TR; TR=null; if(t) t.close(); }
+const JEU_MSG = ["fall","place","miss","pos","coin","fin","vies"];
+function netRecv(m,conn){
+  if(m.from===myId) return;
+  if(MU.role==="host"){
+    if(m.t==="hello"){
+      if(MU.lobby.length>=6 || MU.on){ return; }
+      if(!MU.lobby.some(p=>p.id===m.from)) MU.lobby.push({id:m.from, nom:String(m.nom||"Joueur").slice(0,20)});
+      lobbyDiffuser(); SFX.vie(); return;
+    }
+    if(m.t==="bye"){
+      MU.lobby = MU.lobby.filter(p=>p.id!==m.from); delete MU.autres[m.from];
+      if(MU.on && MU.grutier===m.from){ MU.grutier="ia"; MU.gNom="🤖 Ordinateur"; majRoles(); texte("Le grutier est parti : l'ordinateur prend la grue","#fde68a",20); mSend({t:"grutier",g:"ia"}); }
+      lobbyDiffuser(); return;
+    }
+    if(JEU_MSG.includes(m.t) && TR) TR.relais(m,conn);
+  }
+  if(m.t==="lobby"){ MU.lobby=m.list; MU.grutier=m.g; MU.diff=m.d; lobbyAfficher(); }
+  else if(m.t==="grutier"){ MU.grutier=m.g; MU.gNom="🤖 Ordinateur"; majRoles(); }
+  else if(m.t==="start"){ MU.lobby=m.list; MU.grutier=m.g; MU.diff=m.d; demarrerMulti(); }
+  else if(!MU.on) return;
+  else if(m.t==="fall"){ MU.chutes.push({id:m.id, x:m.x, y:m.y, vx:m.vx, vy:m.vy, r:m.r, vr:m.vr, skin:m.skin, g:m.g, t:0}); if(!MU.grutierMoi) texte("⚠ Une caisse arrive !","#fde68a",20); }
+  else if(m.t==="place"){ ajouterCaisse(m.c); }
+  else if(m.t==="miss"){ MU.chutes=MU.chutes.filter(f=>f.id!==m.id); MU.viesG=m.v; poussiere(m.x,m.y,12,"#a8a29e"); }
+  else if(m.t==="vies"){ MU.viesG=m.v; }
+  else if(m.t==="coin"){ const k=MU.cases.find(c=>c.id===m.id); if(k && !k.int.coinsPris.includes(m.i)) k.int.coinsPris.push(m.i); }
+  else if(m.t==="pos"){ const a=MU.autres[m.from]||(MU.autres[m.from]={}); Object.assign(a,m); a.vu=performance.now(); MU.stats[m.from]={nom:m.nom,et:m.et,pc:m.pc}; }
+  else if(m.t==="fin"){ finMulti(m.h); }
+}
+function netPerdu(){
+  if(MU.role!=="client") return; netClose();
+  const etaitEnJeu = MU.on;
+  arreterMulti(); MU.role="solo";
+  if(etaitEnJeu){ montrer("lobby"); }
+  lobbyStatut("📡 Connexion perdue avec l'hôte.",true); $("lobbyChoice").classList.remove("hidden"); $("lobbyRoom").classList.add("hidden");
+}
+
+/* ---------- salon ---------- */
+function lobbyStatut(t,err){ const el=$("lobbyStatus"); el.textContent=t; el.classList.toggle("err",!!err); }
+function lobbyAfficher(){
+  $("code").textContent = MU.code || "-----";
+  const gn = MU.grutier==="ia" ? "🤖 Ordinateur" : ((MU.lobby.find(p=>p.id===MU.grutier)||{}).nom||"?");
+  $("lobbyList").innerHTML = MU.lobby.map((p,i)=>`<li><span style="color:${PCOLS[i%6]}">●</span> ${esc(p.nom)}${p.id===myId?" (toi)":""}${i===0?" 👑":""} — ${p.id===MU.grutier?"🏗️ grutier":"🧗 explorateur"}</li>`).join("")
+    + (MU.grutier==="ia" ? `<li>🤖 Ordinateur — 🏗️ grutier</li>` : "");
+  $("hostOpts").classList.toggle("hidden", MU.role!=="host");
+  if(MU.role==="host"){
+    const sel=$("grutierSel"), v=MU.grutier;
+    sel.innerHTML = MU.lobby.map(p=>`<option value="${p.id}">${esc(p.nom)}${p.id===myId?" (toi)":""}</option>`).join("") + `<option value="ia">🤖 Ordinateur</option>`;
+    sel.value = MU.lobby.some(p=>p.id===v)||v==="ia" ? v : "ia"; MU.grutier=sel.value;
+    lobbyStatut(MU.lobby.length<2 ? "Donne ce code à tes amis (jusqu'à 6 joueurs). Tu peux aussi jouer seul contre l'ordinateur grutier." : MU.lobby.length+" joueurs prêts : lance quand tout le monde est là !");
+    $("lobbyInfo").textContent="";
+  } else {
+    $("lobbyInfo").innerHTML = "Grutier : <b>"+esc(gn)+"</b> · Vitesse : <b>"+DIFFS[MU.diff].nom+"</b>";
+    if(TR) lobbyStatut(MU.lobby.some(p=>p.id===myId) ? "Tu es dans la partie ! L'hôte va la lancer…" : "Connexion à l'hôte…");
+  }
+}
+function lobbyDiffuser(){ mSend({t:"lobby",list:MU.lobby,g:MU.grutier,d:MU.diff}); lobbyAfficher(); }
+function nomMulti(){ let n=$("mNom").value.trim(); if(!n){ n=NOMS[Math.floor(Math.random()*NOMS.length)]; $("mNom").value=n; } n=n.slice(0,20); LS.set("nom",n); champNom.value=n; mNomJ=n; return n; }
+$("multiBtn").onclick=()=>{ audioInit(); $("mNom").value=champNom.value; cacher("menu"); montrer("lobby"); $("lobbyChoice").classList.remove("hidden"); $("lobbyRoom").classList.add("hidden"); lobbyStatut(""); };
+$("mNomHasard").onclick=()=>{ $("mNom").value=NOMS[Math.floor(Math.random()*NOMS.length)]; SFX.clic(); };
+$("lobbyBack").onclick=()=>{ netClose(); MU.role="solo"; MU.lobby=[]; cacher("lobby"); montrer("menu"); };
+$("grutierSel").onchange=()=>{ MU.grutier=$("grutierSel").value; lobbyDiffuser(); };
+$("mDiff").onchange=()=>{ MU.diff=$("mDiff").value; lobbyDiffuser(); };
+$("hostBtn").onclick=async()=>{
+  nomMulti(); netClose(); MU.role="host"; MU.code=Array.from({length:5},()=>CODECH[(Math.random()*CODECH.length)|0]).join("");
+  MU.lobby=[{id:myId,nom:mNomJ}]; MU.grutier="ia"; MU.diff=$("mDiff").value;
+  $("lobbyChoice").classList.add("hidden"); $("lobbyRoom").classList.remove("hidden"); lobbyStatut("Création de la partie…"); $("code").textContent="…";
+  try{ TR=await netOpen(MU.code,true); lobbyAfficher(); }catch(e){ MU.role="solo"; netEchec(e); }
+};
+$("joinBtn").onclick=async()=>{
+  nomMulti(); const code=$("joinIn").value.trim().toUpperCase(); if(code.length<4){ lobbyStatut("Entre le code donné par l'hôte.",true); return; }
+  netClose(); MU.role="client"; MU.code=code; MU.lobby=[];
+  $("lobbyChoice").classList.add("hidden"); $("lobbyRoom").classList.remove("hidden"); lobbyStatut("Connexion…"); lobbyAfficher();
+  try{ TR=await netOpen(code,false); lobbyAfficher(); }catch(e){ MU.role="solo"; netEchec(e); }
+};
+$("joinIn").addEventListener("keydown",e=>{ if(e.key==="Enter") $("joinBtn").click(); });
+function netEchec(e){
+  const t=e&&e.type; netClose();
+  lobbyStatut(t==="peer-unavailable"?"Code introuvable : vérifie le code ou demande à l'hôte de recréer la partie."
+    :(t==="rtc"||t==="script"||t==="browser-incompatible")?"Le multijoueur ne marche pas ici. Ouvre le jeu depuis ta page GitHub, dans un navigateur récent."
+    :t==="timeout"?"Pas de réponse… vérifie ta connexion Internet et réessaie."
+    :"Connexion impossible ("+(t||"erreur")+"). Réessaie.",true);
+  $("lobbyChoice").classList.remove("hidden"); $("lobbyRoom").classList.add("hidden");
+}
+$("launchBtn").onclick=()=>{ if(MU.role!=="host") return; MU.diff=$("mDiff").value; mSend({t:"start",list:MU.lobby,g:MU.grutier,d:MU.diff}); demarrerMulti(); };
+
+/* ---------- déroulement ---------- */
+function majRoles(){
+  MU.grutierMoi = MU.grutier===myId;
+  MU.craneSim = MU.grutierMoi || (MU.grutier==="ia" && MU.role==="host");
+  MU.gNom = MU.grutier==="ia" ? "🤖 Ordinateur" : ((MU.lobby.find(p=>p.id===MU.grutier)||{}).nom||"Grutier");
+  $("dropBtn").style.display = MU.grutierMoi ? "block" : "none";
+  $("pad").style.display = !MU.grutierMoi && (("ontouchstart" in window) || navigator.maxTouchPoints>0) ? "flex" : "none";
+  if(!MU.grutierMoi && !J) nouveauJoueur();
+}
+function demarrerMulti(){
+  audioInit();
+  MU.on=true; MU.finie=false; MU.t=0; MU.cases=[]; MU.grille=new Map(); MU.autres={}; MU.chutes=[]; MU.stats={}; MU.viesG=3; MU.ia=null; MU.pivot=430;
+  SOL=[]; ECH=[]; construireMonde();
+  modeJeu="bois"; diffJeu=MU.diff; nomJoueur=mNomJ||champNom.value||"Joueur";
+  tour=[]; debris=[]; particules=[]; textes=[]; ausol=[];
+  vies=3; combo=0; parfaits=0; swayAmp=0; swayCible=0; desequilibre=0; ph=0; camY=camBase(); secousse=0;
+  const D=DIFFS[diffJeu]; omegaCur=D.omega; ampCur=Math.max(D.amp,.72); ventVal=0;
+  piece=null; attenteSpawn=.8; J=null; etat="jeu";
+  cacher("menu"); cacher("over"); cacher("pause"); cacher("lobby");
+  $("bPause").style.display="none";
+  majRoles();
+  if(J) J.x = CX + (MU.lobby.findIndex(p=>p.id===myId)-1)*14;
+  texte(MU.grutierMoi ? "Tu es le grutier : construis !" : "Grimpe le plus haut possible !", "#ffe066", 24);
+  if(window.HighScore && hsOk) HighScore.setMode(labelMulti()).catch(()=>{});
+}
+function labelMulti(){ return MU.grutierMoi ? "Multi · Grutier · "+DIFFS[MU.diff].nom : "Multi · Explorateur"; }
+function arreterMulti(){
+  MU.on=false; J=null; piece=null; $("pad").style.display="none"; $("bPause").style.display=""; $("dropBtn").style.display="none";
+  MU.cases=[]; MU.grille=new Map(); SOL=[]; ECH=[];
+}
+function quitterMulti(){ netClose(); arreterMulti(); MU.role="solo"; MU.lobby=[]; }
+
+/* grue (grutier humain ou ordinateur chez l'hôte) */
+function majGrue(dt){
+  MU.pivot += (Math.max(430, hautMax()*CH+430) - MU.pivot)*Math.min(1,dt*2);
+  if(MU.finie) return;
+  if(!piece){ attenteSpawn-=dt; if(attenteSpawn<=0){ const skin=Math.random()<.5?"bois":"metal"; piece={type:skin, w:CW, h:CH, etat:"pendu", x:CX, y:0, vx:0, vy:0, r:0, vr:0, phi:Math.random()*6.28, corde:40, sq:0, t:0, id:myId+"-"+Date.now()}; MU.ia=null; } return; }
+  piece.t+=dt;
+  if(piece.etat==="pendu"){
+    piece.corde=Math.min(L_CORDE,piece.corde+dt*600); piece.phi+=dt*omegaCur; posPendu(piece);
+    if(MU.grutier==="ia" && MU.role==="host" && piece.corde>=L_CORDE-2) iaGrue();
+  } else if(piece.etat==="chute") chuteMulti(dt);
+}
+function iaGrue(){
+  if(!MU.ia){
+    // vise la colonne de l'explorateur le plus haut (pour l'aider à monter), sinon au hasard
+    let best=null, bh=-1;
+    const tous=[...Object.values(MU.autres)]; if(J) tous.push({x:J.x,y:J.y});
+    for(const p of tous){ if(p.y>bh){ bh=p.y; best=p; } }
+    let col = best ? Math.max(0,Math.min(NCOL-1,Math.round((best.x-75)/110))) : Math.floor(Math.random()*NCOL);
+    if(Math.random()<.35) col = Math.max(0,Math.min(NCOL-1,col+(Math.random()<.5?-1:1)));
+    const err = Math.random()<.12 ? 35+Math.random()*12 : Math.random()*9;
+    MU.ia={col, cible:COLX(col)+(Math.random()<.5?-1:1)*err, att:.8+Math.random()*1.5};
+  }
+  if(piece.t<MU.ia.att) return;
+  const p=piece, M=MODES[p.type], th=ampCur*Math.sin(p.phi), dth=ampCur*Math.cos(p.phi)*omegaCur, R=L_CORDE+p.h/2+8;
+  let x=p.x, y=p.y, vx=R*dth*Math.cos(th), vy=R*dth*Math.sin(th), t=0; const top=hautCol(MU.ia.col)*CH;
+  while(y-p.h/2>top && t<3){ const d=1/60; vy-=M.g*d; x+=vx*d; y+=vy*d; t+=d; }
+  if(Math.abs(x-MU.ia.cible)<5) lacher(true);
+}
+function mFall(){ const p=piece; mSend({t:"fall",id:p.id,x:p.x,y:p.y,vx:p.vx,vy:p.vy,r:p.r,vr:p.vr,skin:p.type,g:MODES[p.type].g}); }
+function chuteMulti(dt){
+  const p=piece, M=MODES[p.type];
+  const basAvant=p.y-p.h/2;
+  p.vy-=M.g*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vr*=Math.exp(-5*dt); p.r*=Math.exp(-6*dt);
+  const bas=p.y-p.h/2, col=Math.round((p.x-75)/110);
+  if(col>=0 && col<NCOL){
+    const top=hautCol(col)*CH;
+    if(bas<=top && basAvant>top-1){
+      const off=p.x-COLX(col);
+      if(Math.abs(off)<=33){
+        const parfait=Math.abs(off)<CW*PERFECT;
+        const c={id:p.id, col, row:hautCol(col), skin:p.type, int:genInterieur(hautCol(col))};
+        piece=null; attenteSpawn=.6; SFX.poser(c.skin,true); secousse=c.skin==="metal"?6:3;
+        mSend({t:"place",c}); ajouterCaisse(c);
+        if(parfait){ combo++; parfaits++; SFX.parfait(combo); if(MU.grutierMoi) texte("PARFAIT !"+(combo>1?" x"+combo:""),"#ffe066",26);
+          if(combo%5===0 && vies<3){ vies++; SFX.vie(); mSend({t:"vies",v:vies}); MU.viesG=vies; } }
+        else combo=0;
+        return;
+      }
+      // mal posée : elle s'écrase sur le bord
+      debris.push({type:p.type,x:p.x,y:top+p.h/2,w:p.w,h:p.h,r:0,vx:Math.sign(off)*120,vy:60,vr:Math.sign(off)*3.5});
+      return rateMulti(p, p.x, top);
+    }
+  }
+  if(bas<=0){ if(MODES[p.type].casse) eclats(p.x,p.h/2,p.type); poussiere(p.x,0,12,"#a8a29e"); SFX.casse(p.type); return rateMulti(p,p.x,0); }
+  if(p.x<-300||p.x>W+300) rateMulti(p,p.x,p.y);
+}
+function rateMulti(p,x,y){
+  piece=null; combo=0; vies--; MU.viesG=vies; attenteSpawn=.8;
+  if(MU.grutierMoi) texte("Raté !","#ff6b6b",28);
+  mSend({t:"miss",id:p.id,v:vies,x,y});
+  if(vies<=0){ const h=hautMax(); mSend({t:"fin",h}); finMulti(h); }
+}
+
+function majMulti(dt){
+  if(etat==="pause") return;
+  MU.t+=dt; ph+=dt;
+  secousse=Math.max(0,secousse-dt*30);
+  for(const n of nuages){ n.x+=n.v*dt; if(n.x>W*1.4) n.x=-W*.4; if(n.x<-W*.4) n.x=W*1.4; }
+  if(MU.craneSim) majGrue(dt);
+  // caisses en chute vues par les autres
+  for(let i=MU.chutes.length-1;i>=0;i--){ const f=MU.chutes[i]; f.t+=dt; f.vy-=f.g*dt; f.x+=f.vx*dt; f.y+=f.vy*dt; f.r*=Math.exp(-6*dt);
+    if(f.t>4 || f.y<-200) MU.chutes.splice(i,1); }
+  if(!MU.grutierMoi && !MU.finie) majJoueur(dt);
+  // effets
+  for(let i=debris.length-1;i>=0;i--){ const d=debris[i]; d.vy-=1800*dt; d.x+=d.vx*dt; d.y+=d.vy*dt; d.r+=d.vr*dt; if(d.y<-100) debris.splice(i,1); }
+  for(let i=particules.length-1;i>=0;i--){ const p=particules[i]; p.t-=dt; p.vy-=(p.g||900)*dt; p.vx*=(p.frein?Math.exp(-p.frein*dt):1); p.x+=p.vx*dt; p.y+=p.vy*dt; p.rot=(p.rot||0)+(p.vr||0)*dt; if(p.t<=0) particules.splice(i,1); }
+  for(let i=textes.length-1;i>=0;i--){ const t=textes[i]; t.t-=dt; t.y+=dt*40; if(t.t<=0) textes.splice(i,1); }
+  // envoi de ma position
+  MU.sendT-=dt;
+  if(J && MU.sendT<=0){ MU.sendT=1/12; mSend({t:"pos",x:+J.x.toFixed(1),y:+J.y.toFixed(1),f:J.face,g:J.grimpe?1:0,m:J.mort>0?1:0,nom:mNomJ,et:J.etMax,pc:J.pieces,c:J.coeurs}); MU.stats[myId]={nom:mNomJ,et:J.etMax,pc:J.pieces}; }
+  if(MU.finie){ finTimer-=dt; if(finTimer<=0 && $("over").hidden) afficherFinMulti(); }
+}
+
+/* ---------- vue ---------- */
+let camXe=CX, camYe=0;
+function vueGrutier(){ sc=Math.min(Hpx/840, Wpx/W); ox=(Wpx-W*sc)/2; camY = MU.pivot - (Hpx-165)/sc; }
+function vueExplorateur(){
+  const z = Math.min(Wpx/190, Hpx/150);
+  if(J){ camXe += (J.x-camXe)*.15; camYe += (J.y+10-camYe)*.12; }
+  sc=z; ox=Wpx/2-camXe*z; camY = Math.max(-22, camYe - (Hpx*.55)/z);
+}
+const _dessinerAvant = dessiner;
+dessiner = function(temps){
+  if(MU.on){ if(MU.grutierMoi) vueGrutier(); else vueExplorateur(); }
+  else { sc=Math.min(Hpx/840, Wpx/W); ox=(Wpx-W*sc)/2; }
+  _dessinerAvant(temps);
+};
+function rect(x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(X(x),Y(y+h),w*sc,h*sc); }
+function dessinerCaisse(c,temps){
+  const x0=COLX(c.col)-CW/2, y0=c.row*CH, I=c.int, metal=c.skin==="metal";
+  if(X(x0+CW)<-20 || X(x0)>Wpx+20 || Y(y0)<-20 || Y(y0+CH)>Hpx+20) return;
+  const dessous=caseEn(c.col,c.row-1), dessus=caseEn(c.col,c.row+1);
+  // fond intérieur
+  rect(x0,y0,CW,CH, metal?"#2b3440":"#3b2717");
+  ctx.strokeStyle = metal?"rgba(148,163,184,.18)":"rgba(0,0,0,.25)"; ctx.lineWidth=Math.max(1,sc*.4); ctx.beginPath();
+  for(let i=1;i<6;i++){ ctx.moveTo(X(x0),Y(y0+i*10)); ctx.lineTo(X(x0+CW),Y(y0+i*10)); } ctx.stroke();
+  // petite lanterne
+  ctx.fillStyle="rgba(253,224,71,.12)"; ctx.beginPath(); ctx.arc(X(x0+55),Y(y0+48),18*sc,0,7); ctx.fill();
+  ctx.fillStyle="#fde047"; ctx.fillRect(X(x0+54),Y(y0+50),2*sc,3*sc);
+  const bord = metal?"#64748b":"#8b5a2b", bordF = metal?"#334155":"#5b3412";
+  // plancher et trappes
+  rect(x0,y0,CW,T,bord);
+  for(const h of I.hatches){
+    if(dessous){ rect(x0+h,y0,20,T,"#0b0a08"); // ouverte : battant rabattu
+      ctx.fillStyle=bordF; ctx.save(); ctx.translate(X(x0+h),Y(y0+T)); ctx.rotate(-1.2); ctx.fillRect(0,-T*sc,20*sc*.9,T*sc*.8); ctx.restore(); }
+    else { rect(x0+h,y0,20,T,"#a16207"); ctx.strokeStyle="#422006"; ctx.lineWidth=Math.max(1,sc*.5); ctx.strokeRect(X(x0+h),Y(y0+T),20*sc,T*sc); }
+  }
+  // couvercle
+  if(!dessus) rect(x0,y0+CH-T,CW,T,bord);
+  // murs et passages
+  for(const cote of ["L","R"]){
+    const wx = cote==="L"?x0:x0+CW-T, d = cote==="L"?I.doorL:I.doorR;
+    rect(wx,y0,T,CH,bord);
+    if(d){
+      const ouv=porteOuverte(c,cote), nb=caseEn(c.col+(cote==="L"?-1:1),c.row);
+      if(ouv){ rect(wx,y0+T,T,25, nb?"#1c1917":"rgba(125,211,252,.55)"); rect(wx-(cote==="L"?0:0),y0+T+25,T,2,"#facc15"); }
+      else { rect(wx,y0+T,T,25,"#78716c"); }
+    }
+  }
+  // escalier + plate-forme
+  for(const st of I.stairs){ rect(x0+st.x,y0+T,st.w,st.h,bord); rect(x0+st.x,y0+T+st.h-1.5,st.w,1.5,bordF); }
+  rect(x0+I.plat.x,y0+T+26,I.plat.w,4,bord);
+  rect(x0+I.plat.x+4,y0+T,2,26,bordF); rect(x0+I.plat.x+I.plat.w-6,y0+T,2,26,bordF);
+  // pièges
+  ctx.fillStyle="#cbd5e1";
+  for(const sx of I.spikes){ ctx.beginPath(); for(let k=0;k<3;k++){ const a=x0+sx+k*3.3; ctx.moveTo(X(a),Y(y0+T)); ctx.lineTo(X(a+1.65),Y(y0+T+5)); ctx.lineTo(X(a+3.3),Y(y0+T)); } ctx.fill(); }
+  for(const f of I.flames){ rect(x0+f.x+2,y0+T,6,2,"#57534e");
+    if(flammeOn(f,MU.t)){ const hh=16+Math.sin(temps*30)*3; ctx.fillStyle="#f97316"; ctx.beginPath(); ctx.moveTo(X(x0+f.x+1),Y(y0+T+2)); ctx.quadraticCurveTo(X(x0+f.x+5),Y(y0+T+2+hh*1.4),X(x0+f.x+9),Y(y0+T+2)); ctx.fill();
+      ctx.fillStyle="#fde047"; ctx.beginPath(); ctx.moveTo(X(x0+f.x+3),Y(y0+T+2)); ctx.quadraticCurveTo(X(x0+f.x+5),Y(y0+T+2+hh*.8),X(x0+f.x+7),Y(y0+T+2)); ctx.fill(); } }
+  // pièces
+  I.coins.forEach((p,i)=>{ if(I.coinsPris.includes(i)) return; const k=Math.abs(Math.sin(temps*3+i)); ctx.fillStyle="#facc15";
+    ctx.beginPath(); ctx.ellipse(X(x0+p.x),Y(y0+p.y),3*sc*k+.5,3*sc,0,0,7); ctx.fill(); ctx.strokeStyle="#a16207"; ctx.lineWidth=Math.max(1,sc*.5); ctx.stroke(); });
+  // monstres
+  for(const m of I.mons){ const b=monstreBox(m,x0,y0,MU.t); dessinMonstre(m,b,temps,y0); }
+  // cadre extérieur
+  ctx.strokeStyle=metal?"#94a3b8":"#b7793f"; ctx.lineWidth=Math.max(1,sc*.8); ctx.strokeRect(X(x0),Y(y0+CH),CW*sc,CH*sc);
+}
+function dessinMonstre(m,b,temps,y0){
+  const cx=X(b.x+b.w/2), by=Y(b.y), s=sc;
+  if(m.k==="slime"){ const sq=1+Math.sin(temps*8+m.ph)*.12; ctx.fillStyle="#22c55e"; ctx.beginPath(); ctx.ellipse(cx,by-3.5*s*sq,5*s/sq,3.5*s*sq,0,Math.PI,0); ctx.lineTo(cx+5*s/sq,by); ctx.lineTo(cx-5*s/sq,by); ctx.fill(); }
+  else if(m.k==="fantome"){ ctx.globalAlpha=.85; ctx.fillStyle="#f1f5f9"; ctx.beginPath(); ctx.arc(cx,by-6*s,4.5*s,Math.PI,0); ctx.lineTo(cx+4.5*s,by);
+    for(let k=0;k<4;k++) ctx.lineTo(cx+4.5*s-(k+.5)*2.25*s, by-(k%2?0:1.5*s)+Math.sin(temps*6+k)*.5*s); ctx.lineTo(cx-4.5*s,by); ctx.fill(); ctx.globalAlpha=1; }
+  else { ctx.strokeStyle="rgba(226,232,240,.6)"; ctx.lineWidth=Math.max(.5,s*.3); ctx.beginPath(); ctx.moveTo(cx,Y(y0+CH-T)); ctx.lineTo(cx,by-6*s); ctx.stroke();
+    ctx.strokeStyle="#111"; ctx.lineWidth=Math.max(.8,s*.5); ctx.beginPath(); for(let k=-1;k<=1;k+=2) for(let j=0;j<3;j++){ ctx.moveTo(cx,by-3*s); ctx.lineTo(cx+k*4.5*s,by-(1.5+j*1.6)*s); } ctx.stroke();
+    ctx.fillStyle="#1f2937"; ctx.beginPath(); ctx.arc(cx,by-3.5*s,2.8*s,0,7); ctx.fill(); }
+  ctx.fillStyle=m.k==="fantome"?"#111":"#fff"; ctx.beginPath(); ctx.arc(cx-1.4*s,by-(m.k==="fantome"?6.5:4)*s,.9*s,0,7); ctx.arc(cx+1.4*s,by-(m.k==="fantome"?6.5:4)*s,.9*s,0,7); ctx.fill();
+  if(m.k!=="fantome"){ ctx.fillStyle="#ef4444"; ctx.beginPath(); ctx.arc(cx-1.4*s,by-4*s,.45*s,0,7); ctx.arc(cx+1.4*s,by-4*s,.45*s,0,7); ctx.fill(); }
+}
+function dessinerPerso(p,coul,nom,temps,moi){
+  if(p.m) return;
+  const s=sc, cx=X(p.x), by=Y(p.y);
+  if(moi && J.inv>0 && Math.floor(temps*12)%2) return;
+  const pas = Math.sin(temps*14)*(Math.abs(p.vx||0)>5?1.5:0);
+  ctx.strokeStyle="#1e293b"; ctx.lineWidth=Math.max(1,1.4*s); ctx.lineCap="round";
+  ctx.beginPath(); ctx.moveTo(cx-1*s,by-4*s); ctx.lineTo(cx-1.2*s+pas*s,by); ctx.moveTo(cx+1*s,by-4*s); ctx.lineTo(cx+1.2*s-pas*s,by); ctx.stroke();
+  ctx.fillStyle=coul; ctx.fillRect(cx-2.5*s,by-8.5*s,5*s,5*s);
+  ctx.fillStyle="#fcd9b6"; ctx.beginPath(); ctx.arc(cx,by-9.5*s,2.4*s,0,7); ctx.fill();
+  ctx.fillStyle=coul; ctx.fillRect(cx-2.6*s,by-12*s,5.2*s,1.6*s);
+  ctx.fillStyle="#111"; ctx.beginPath(); ctx.arc(cx+(p.f||1)*1*s,by-9.7*s,.5*s,0,7); ctx.fill();
+  if(p.g){ ctx.strokeStyle=coul; ctx.beginPath(); ctx.moveTo(cx-2.5*s,by-8*s); ctx.lineTo(cx-3.5*s,by-11*s); ctx.moveTo(cx+2.5*s,by-8*s); ctx.lineTo(cx+3.5*s,by-11*s); ctx.stroke(); }
+  ctx.font="700 "+Math.max(10,3.6*s)+"px system-ui"; ctx.textAlign="center";
+  ctx.lineWidth=3; ctx.strokeStyle="rgba(0,0,0,.6)"; ctx.strokeText(nom,cx,by-13.5*s); ctx.fillStyle=coul; ctx.fillText(nom,cx,by-13.5*s);
+}
+function dessinerMulti(temps){
+  for(const c of MU.cases) dessinerCaisse(c,temps);
+  // échelles
+  for(const l of ECH){ if(X(l.x)>Wpx+10||X(l.x+l.w)<-10) continue;
+    ctx.strokeStyle="#d6b37a"; ctx.lineWidth=Math.max(1,sc*.9); ctx.beginPath();
+    ctx.moveTo(X(l.x),Y(l.y)); ctx.lineTo(X(l.x),Y(l.y+l.h)); ctx.moveTo(X(l.x+l.w),Y(l.y)); ctx.lineTo(X(l.x+l.w),Y(l.y+l.h));
+    for(let y=l.y+4;y<l.y+l.h;y+=5){ ctx.moveTo(X(l.x),Y(y)); ctx.lineTo(X(l.x+l.w),Y(y)); } ctx.stroke(); }
+  // joueurs
+  const ids=MU.lobby.map(p=>p.id);
+  for(const [id,a] of Object.entries(MU.autres)){ if(performance.now()-a.vu>5000) continue; dessinerPerso(a, PCOLS[Math.max(0,ids.indexOf(id))%6], a.nom||"?", temps, false); }
+  if(J) dessinerPerso({x:J.x,y:J.y,vx:J.vx,f:J.face,g:J.grimpe,m:J.mort>0}, PCOLS[Math.max(0,ids.indexOf(myId))%6], mNomJ, temps, true);
+  // caisses qui tombent
+  for(const d of debris) objet(d.type,d.x,d.y,d.w,d.h,d.r,0,1);
+  for(const f of MU.chutes) objet(f.skin,f.x,f.y,CW,CH,f.r,0,1);
+  if(MU.grutierMoi){
+    grue();
+    if(piece){ if(piece.etat==="pendu") corde(piece); objet(piece.type,piece.x,piece.y,piece.w,piece.h,piece.r,0,1); }
+    // repères de colonnes
+    ctx.fillStyle="rgba(255,255,255,.25)"; for(let c=0;c<NCOL;c++){ const y=hautCol(c)*CH; ctx.fillRect(X(COLX(c)-2),Y(y+3),4*sc,3*sc); }
+  }
+}
+function coeursTxt(n){ let h=""; for(let i=0;i<3;i++) h+=i<n?"❤️":"🖤"; return h; }
+function hudMulti(temps){
+  ctx.textAlign="right"; ctx.textBaseline="alphabetic";
+  const h=hautMax();
+  ctx.font="900 40px system-ui"; ctx.lineWidth=6; ctx.strokeStyle="rgba(0,0,0,.55)"; ctx.strokeText(h,Wpx-14,108); ctx.fillStyle="#fff"; ctx.fillText(h,Wpx-14,108);
+  ctx.font="800 11px system-ui"; ctx.fillText("ÉTAGES",Wpx-14,123);
+  ctx.textAlign="left"; ctx.font="20px system-ui";
+  if(MU.grutierMoi){
+    ctx.fillText(coeursTxt(vies),12,88);
+    ctx.font="700 12px system-ui"; ctx.fillStyle="#fff"; let y=146;
+    ctx.fillText("🏗️ Grutier · "+DIFFS[MU.diff].nom,12,y);
+    for(const [id,st] of Object.entries(MU.stats)){ y+=16; ctx.fillText("🧗 "+st.nom+" : étage "+st.et+" · 🪙"+st.pc,12,y); }
+  } else if(J){
+    ctx.fillText(coeursTxt(J.coeurs),12,88);
+    const c=caseSous(J);
+    ctx.font="700 13px system-ui"; ctx.fillStyle="#fff";
+    ctx.fillText("Étage "+(c?c.row+1:0)+" · record "+J.etMax+" · 🪙 "+J.pieces,12,146);
+    ctx.fillStyle="#fde68a"; ctx.fillText("Grutier : "+MU.gNom+" "+coeursTxt(MU.viesG),12,164);
+    if(!MU.cases.length){ ctx.textAlign="center"; ctx.font="800 18px system-ui"; ctx.fillStyle="#fff"; ctx.fillText("En attente de la première caisse…",Wpx/2,Hpx*.3); }
+    miniCarte();
+  }
+  ctx.textAlign="center";
+  for(const t of textes){ ctx.globalAlpha=Math.min(1,t.t/(t.T*.5)); ctx.font="900 "+t.taille+"px system-ui"; const yy=Hpx*.3-t.y;
+    ctx.lineWidth=6; ctx.strokeStyle="rgba(0,0,0,.6)"; ctx.strokeText(t.txt,Wpx/2,yy); ctx.fillStyle=t.c; ctx.fillText(t.txt,Wpx/2,yy); }
+  ctx.globalAlpha=1;
+}
+function miniCarte(){
+  const h=Math.max(4,hautMax()+2), cw=13, chh=Math.min(9, 150/h), w=NCOL*cw+8, hh=h*chh+8;
+  const x=Wpx-w-10, y=136;
+  ctx.fillStyle="rgba(15,23,42,.7)"; ctx.fillRect(x,y,w,hh); ctx.strokeStyle="rgba(255,255,255,.25)"; ctx.strokeRect(x,y,w,hh);
+  for(const c of MU.cases){ ctx.fillStyle=c.skin==="metal"?"#94a3b8":"#b7793f"; ctx.fillRect(x+4+c.col*cw, y+hh-4-(c.row+1)*chh, cw-1, chh-1); }
+  const pt=(px,py,col)=>{ const mx=x+4+((px-20)/110)*cw, my=y+hh-4-(py/CH)*chh; ctx.fillStyle=col; ctx.beginPath(); ctx.arc(mx,my,2.5,0,7); ctx.fill(); };
+  const ids=MU.lobby.map(p=>p.id);
+  for(const [id,a] of Object.entries(MU.autres)) pt(a.x,a.y,PCOLS[Math.max(0,ids.indexOf(id))%6]);
+  if(J) { pt(J.x,J.y,"#fff"); }
+  for(const f of MU.chutes) { ctx.fillStyle="#f97316"; ctx.fillRect(x+4+((f.x-75)/110)*cw, Math.max(y, y+hh-4-((f.y)/CH)*chh), cw-1, 3); }
+}
+
+/* ---------- fin ---------- */
+function finMulti(h){
+  if(MU.finie) return; MU.finie=true; finTimer=1.8; piece=null;
+  $("dropBtn").style.display="none"; $("pad").style.display="none";
+  SFX.effondrement(); texte("FIN DE LA PARTIE","#ff8a3d",30);
+  // record
+  if(window.HighScore && hsOk){
+    const d=new Date(), jour=JOURS[d.getDay()];
+    if(MU.grutierMoi){ if(h>0) HighScore.envoyer(mNomJ,h,labelMulti(),jour+" · "+(Object.keys(MU.stats).length)+" explorateur(s)").then(r=>{ if(r===1) MU.msgFin="🏆 NOUVEAU RECORD de grutier !"; else if(r>1) MU.msgFin="Bravo : "+r+"e du top 5 des grutiers"; majFinMsg(); }).catch(()=>{}); }
+    else if(J && J.etMax>0) HighScore.envoyer(mNomJ,J.etMax,labelMulti(),jour+" · "+J.pieces+" pièce"+(J.pieces>1?"s":"")).then(r=>{ if(r===1) MU.msgFin="🏆 NOUVEAU RECORD d'explorateur !"; else if(r>1) MU.msgFin="Bravo : "+r+"e du top 5 des explorateurs"; majFinMsg(); }).catch(()=>{});
+  }
+  MU.hFin=h; MU.msgFin="";
+}
+function majFinMsg(){ $("overMsg").textContent=MU.msgFin||""; }
+function afficherFinMulti(){
+  $("overTitre").textContent="PARTIE TERMINÉE !";
+  $("overEtages").textContent=MU.hFin;
+  let html="<b>Grutier :</b> "+esc(MU.gNom)+"<table id='recap'><tr><td><b>Explorateur</b></td><td><b>Étage max</b></td><td><b>🪙</b></td></tr>";
+  const st=Object.entries(MU.stats).sort((a,b)=>b[1].et-a[1].et||b[1].pc-a[1].pc);
+  st.forEach(([id,s],i)=>{ html+="<tr><td>"+(i===0?"🥇 ":"")+esc(s.nom)+(id===myId?" (toi)":"")+"</td><td>"+s.et+"</td><td>"+s.pc+"</td></tr>"; });
+  html+="</table>";
+  $("overDetail").innerHTML=html; majFinMsg();
+  $("rejouer").style.display = MU.role==="host" ? "" : "none";
+  montrer("over");
+}
+const _rejouer=$("rejouer").onclick;
+$("rejouer").onclick=()=>{ if(MU.on){ if(MU.role!=="host") return; cacher("over"); MU.on=false; mSend({t:"start",list:MU.lobby,g:MU.grutier,d:MU.diff}); demarrerMulti(); } else { $("rejouer").style.display=""; _rejouer(); } };
+$("overMenu").onclick=()=>{ $("rejouer").style.display=""; versMenu(); };
+
+/* ---------- commandes ---------- */
+const TOUCHES = { ArrowLeft:"g", KeyA:"g", KeyQ:"g", ArrowRight:"d", KeyD:"d", ArrowUp:"h", KeyW:"h", KeyZ:"h", ArrowDown:"b", KeyS:"b", Space:"saut" };
+function mKey(e,bas){
+  if(e.target && e.target.tagName==="INPUT") return;
+  if(MU.grutierMoi){ if(bas && (e.code==="Space"||e.key==="Enter"||e.key==="ArrowDown")){ e.preventDefault(); audioInit(); lacher(); } return; }
+  const k=TOUCHES[e.code]; if(!k) return; e.preventDefault(); IN[k]=bas;
+}
+addEventListener("keyup",e=>{ if(MU.on) mKey(e,false); });
+addEventListener("blur",()=>{ for(const k of ["g","d","h","b","saut"]) IN[k]=false; });
+[["pG","g"],["pD","d"],["pH","h"],["pB","b"],["pSaut","saut"]].forEach(([id,k])=>{
+  const b=$(id);
+  const on=e=>{ e.preventDefault(); audioInit(); IN[k]=true; b.classList.add("on"); };
+  const off=e=>{ e.preventDefault(); IN[k]=false; b.classList.remove("on"); };
+  b.addEventListener("pointerdown",on); b.addEventListener("pointerup",off); b.addEventListener("pointercancel",off); b.addEventListener("pointerleave",off);
+});
+let padM={};
+function manetteMulti(){
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let g=false,d=false,h=false,b=false,a=false, vu=false;
+  for(const p of pads){ if(!p) continue; vu=true;
+    const ax=p.axes[0]||0, ay=p.axes[1]||0, bt=i=>p.buttons[i]&&p.buttons[i].pressed;
+    g=g||ax<-.4||bt(14); d=d||ax>.4||bt(15); h=h||ay<-.5||bt(12); b=b||ay>.5||bt(13); a=a||bt(0); }
+  if(!vu) return;
+  if(MU.grutierMoi){ if(a && !padM.a){ audioInit(); lacher(); } }
+  else if(padM.vu || g||d||h||b||a){ IN.g=g; IN.d=d; IN.h=h; IN.b=b; IN.saut=a; }
+  padM={a, vu:g||d||h||b||a};
+}
+requestAnimationFrame(boucle);
+</script>
+
 </body>
 </html>
