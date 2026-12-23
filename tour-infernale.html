@@ -17,6 +17,10 @@
   #dropBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:20;
     font:900 26px system-ui,sans-serif;letter-spacing:2px;color:#fff;padding:16px 40px;white-space:nowrap;border-radius:999px;border:3px solid #fff3;
     background:radial-gradient(circle at 50% 30%,#ff6b3d,#c81e1e 70%);box-shadow:0 6px 0 #7a0d0d,0 10px 25px rgba(0,0,0,.5);cursor:pointer;display:none}
+  .grueFl{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));z-index:20;transform:translateX(-50%);width:64px;height:64px;border-radius:50%;border:3px solid #fff3;color:#fff;font:900 26px system-ui;cursor:pointer;display:none;touch-action:none;
+    background:radial-gradient(circle at 50% 30%,#fbbf24,#d97706 70%);box-shadow:0 5px 0 #78350f,0 8px 18px rgba(0,0,0,.45)}
+  @media (max-width:420px){ #dropBtn{padding:14px 26px;font-size:21px} .grueFl{width:56px;height:56px;font-size:22px} }
+  .grueFl.on{transform:translateX(-50%) translateY(3px);box-shadow:0 2px 0 #78350f,0 4px 10px rgba(0,0,0,.45)}
   #dropBtn:active{transform:translateX(-50%) translateY(4px);box-shadow:0 2px 0 #7a0d0d,0 6px 14px rgba(0,0,0,.5)}
   .overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(5,8,20,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:14px;overflow:auto}
   .overlay[hidden]{display:none}
@@ -74,7 +78,9 @@
   <button class="ui-btn" id="bSon" title="Bruitages (S)">🔊</button>
 </div>
 <div id="recordBox">🏆 Chargement du record…</div>
+<button class="grueFl" id="grueG" title="Déplacer la grue à gauche (←)">◀</button>
 <button id="dropBtn">LÂCHER !</button>
+<button class="grueFl" id="grueD" title="Déplacer la grue à droite (→)">▶</button>
 
 <!-- MENU -->
 <div class="overlay" id="menu">
@@ -96,7 +102,7 @@
 
     <button class="go" id="jouer">▶ JOUER SEUL</button>
     <button class="go" id="multiBtn" style="margin-top:10px;background:linear-gradient(180deg,#6366f1,#4338ca);box-shadow:0 5px 0 #312e81">🌐 MULTIJOUEUR EN LIGNE</button>
-    <p class="aide">Appuie sur <b>LÂCHER</b>, touche l'écran, ou <b>Espace</b> / bouton <b>A</b> de la manette.<br>
+    <p class="aide">Déplace la grue avec <b>◀ ▶</b> (flèches du clavier ou stick de la manette), puis appuie sur <b>LÂCHER</b>, touche l'écran, ou <b>Espace</b> / bouton <b>A</b>.<br>
       3 vies · 5 lâchers « Parfait » d'affilée = 1 vie en plus · attention au vent et au balancement de la tour !<br>
       Le record est enregistré par objet et par difficulté (clique sur le bandeau 🏆 pour voir le top 5).<br>
       <a class="retour" href="index.html">← Retour au portail</a></p>
@@ -347,7 +353,7 @@ function nouvellePartie(){
   tour=[]; debris=[]; particules=[]; textes=[]; ausol=[];
   vies=3; combo=0; parfaits=0; desequilibre=0; swayAmp=0; swayCible=0; ph=0; camY=camBase(); secousse=0;
   recordAnnonce=false; tempsJeu=0; finTimer=0;
-  const D=DIFFS[diffJeu]; omegaCur=D.omega; ampCur=D.amp;
+  const D=DIFFS[diffJeu]; omegaCur=D.omega; ampCur=D.amp; GR.x=CX;
   changerVent();
   piece=null; attenteSpawn=.3;
   etat="jeu";
@@ -386,6 +392,7 @@ function boucle(now){
   if(MU.on) majMulti(dt);
   else if(etat==="jeu" || etat==="fin") maj(dt);
   else if(etat==="menu") majDecor(dt);
+  syncFleches();
   dessiner(now/1000);
   requestAnimationFrame(boucle);
 }
@@ -402,7 +409,7 @@ function majDecor(dt){
 function posPendu(p){
   const th = ampCur*Math.sin(p.phi);
   const pivY = pivotY();
-  const hx = CX + p.corde*Math.sin(th), hy = pivY - p.corde*Math.cos(th);
+  const hx = GR.x + p.corde*Math.sin(th), hy = pivY - p.corde*Math.cos(th);
   const d = p.h/2 + 8;
   p.x = hx + Math.sin(th)*d; p.y = hy - Math.cos(th)*d; p.r = th;
 }
@@ -414,6 +421,7 @@ function maj(dt){
   secousse = Math.max(0, secousse-dt*30);
   for(const n of nuages){ n.x += n.v*dt; if(n.x>W*1.4) n.x=-W*.4; if(n.x<-W*.4) n.x=W*1.4; }
 
+  if(etat==="jeu") deplacerGrue(dt);
   // caméra : le haut de la tour reste vers le bas de l'écran
   const cible = Math.max(camBase(), hautTour() - ((Hpx-165)/sc - 430));
   camY += (cible-camY)*Math.min(1,dt*2.5);
@@ -969,7 +977,7 @@ function grue(){
   ch(yH-4*sc,5*sc,"#f59e0b"); ch(yB-1*sc,5*sc,"#f59e0b");
   ctx.fillStyle="#78350f"; for(let x=x0; x<Wpx+pas; x+=pas){ ctx.beginPath(); ctx.arc(x,yB+1.5*sc,1.1*sc,0,7); ctx.arc(x+pas/2,yH-1.5*sc,1.1*sc,0,7); ctx.fill(); }
   // chariot
-  const cx=X(CX), cw=50*sc;
+  const cx=X(GR.x), cw=50*sc;
   ctx.fillStyle="#111827"; ctx.beginPath(); ctx.arc(cx-16*sc,yB+1*sc,4*sc,0,7); ctx.arc(cx+16*sc,yB+1*sc,4*sc,0,7); ctx.fill();
   const gt=ctx.createLinearGradient(0,yB,0,yB+18*sc); gt.addColorStop(0,"#64748b"); gt.addColorStop(1,"#1e293b"); ctx.fillStyle=gt;
   rr(cx-cw/2,yB+3*sc,cw,16*sc,3*sc); ctx.fill();
@@ -980,8 +988,8 @@ function grue(){
 
 function corde(p){
   const pivY = pivotY(), th=p.r;
-  const hx = CX + p.corde*Math.sin(th), hy = pivY - p.corde*Math.cos(th);
-  ctx.strokeStyle="#1f2937"; ctx.lineWidth=2.5*sc; ctx.beginPath(); ctx.moveTo(X(CX),Y(pivY)); ctx.lineTo(X(hx),Y(hy)); ctx.stroke();
+  const hx = GR.x + p.corde*Math.sin(th), hy = pivY - p.corde*Math.cos(th);
+  ctx.strokeStyle="#1f2937"; ctx.lineWidth=2.5*sc; ctx.beginPath(); ctx.moveTo(X(GR.x),Y(pivY)); ctx.lineTo(X(hx),Y(hy)); ctx.stroke();
   // crochet
   ctx.save(); ctx.translate(X(hx),Y(hy)); ctx.rotate(-th);
   ctx.fillStyle="#475569"; ctx.fillRect(-6*sc,-2*sc,12*sc,8*sc);
@@ -1225,6 +1233,29 @@ $("bMus").onclick=()=>{ audioInit(); musiqueOn=!musiqueOn; LS.set("mus",musiqueO
 $("bSon").onclick=()=>{ audioInit(); sonOn=!sonOn; LS.set("son",sonOn); majBoutonsSon(); };
 majBoutonsSon();
 
+// ---- déplacement de la grue (boutons ◀ ▶, flèches, manette) ----
+const GR = { x:CX, g:false, d:false, kg:false, kd:false, pg:false, pd:false, v:0 };
+const TOUCHES_GRUE = { ArrowLeft:"g", KeyA:"g", KeyQ:"g", ArrowRight:"d", KeyD:"d" };
+function deplacerGrue(dt){
+  const dir = ((GR.d||GR.kd||GR.pd)?1:0) - ((GR.g||GR.kg||GR.pg)?1:0);
+  GR.v += (dir*170 - GR.v)*Math.min(1,dt*8);            // un peu d'élan, plus doux à l'œil
+  const lim = (typeof MU!=="undefined" && MU.on) ? [40,440] : [70,410];
+  GR.x = Math.max(lim[0], Math.min(lim[1], GR.x + GR.v*dt));
+  if(GR.x<=lim[0] || GR.x>=lim[1]) GR.v=0;
+}
+[["grueG","g"],["grueD","d"]].forEach(([id,k])=>{
+  const b=$(id);
+  const on=e=>{ e.preventDefault(); e.stopPropagation(); audioInit(); GR[k]=true; b.classList.add("on"); };
+  const off=e=>{ e.preventDefault(); GR[k]=false; b.classList.remove("on"); };
+  b.addEventListener("pointerdown",on); b.addEventListener("pointerup",off); b.addEventListener("pointercancel",off); b.addEventListener("pointerleave",off);
+});
+// les flèches suivent toujours le bouton LÂCHER (affichage et position)
+function syncFleches(){
+  const db=$("dropBtn"), vis=db.style.display==="block", L=db.style.left||"50%";
+  const ecart=Math.min(165, (MU.split?innerWidth/4:innerWidth/2)-38);
+  for(const [id,dx] of [["grueG",-ecart],["grueD",ecart]]){ const b=$(id); b.style.display=vis?"block":"none"; b.style.left="calc("+L+" + "+dx+"px)"; }
+  if(!vis){ GR.g=GR.d=false; }
+}
 // lâcher : bouton, écran, clavier
 const btn=$("dropBtn");
 btn.addEventListener("pointerdown",e=>{ e.preventDefault(); audioInit(); lacher(); });
@@ -1234,10 +1265,12 @@ addEventListener("keydown",e=>{
   if(e.target===champNom) { if(e.key==="Enter"){ e.preventDefault(); lancer(); } return; }
   if(e.code==="Space"||e.key==="Enter"||e.key==="ArrowDown"){ e.preventDefault(); audioInit();
     if(etat==="jeu") lacher(); else if(etat==="menu") lancer(); else if(etat==="fin" && !$("over").hidden){ cacher("over"); nouvellePartie(); } }
+  else if(TOUCHES_GRUE[e.code]){ e.preventDefault(); GR["k"+TOUCHES_GRUE[e.code]]=true; }
   else if(e.key==="p"||e.key==="P"||e.key==="Escape") basculerPause();
   else if(e.key==="m"||e.key==="M") $("bMus").click();
   else if(e.key==="s"||e.key==="S") $("bSon").click();
 });
+addEventListener("keyup",e=>{ if(MU.on) return; if(TOUCHES_GRUE[e.code]) GR["k"+TOUCHES_GRUE[e.code]]=false; });
 document.addEventListener("visibilitychange",()=>{ if(document.hidden && etat==="jeu" && !MU.on) basculerPause(); });
 
 // manette Bluetooth (Xbox…) : A = lâcher / jouer, Start = pause
@@ -1248,6 +1281,8 @@ function manette(){
   for(const p of pads){ if(!p) continue;
     const a = p.buttons[0] && p.buttons[0].pressed, st = p.buttons[9] && p.buttons[9].pressed;
     const pr = padPrec[p.index]||{};
+    const ax=p.axes[0]||0, bt=i=>p.buttons[i]&&p.buttons[i].pressed;
+    GR.pg = ax<-.35||bt(14); GR.pd = ax>.35||bt(15);
     if(a && !pr.a){ audioInit(); if(etat==="jeu") lacher(); else if(etat==="menu") lancer(); else if(etat==="fin" && !$("over").hidden){ cacher("over"); nouvellePartie(); } else if(etat==="pause") basculerPause(); }
     if(st && !pr.st) basculerPause();
     padPrec[p.index]={a,st};
@@ -1699,7 +1734,7 @@ function majRoles(){
   if((!MU.grutierMoi || MU.split) && !J){ J=nouveauPerso(); $("pad").style.display = tactile ? "flex" : "none"; }
 }
 function demarrerMulti(){
-  audioInit();
+  audioInit(); GR.x=CX;
   MU.on=true; MU.finie=false; MU.t=0; MU.cases=[]; MU.grille=new Map(); MU.autres={}; MU.chutes=[]; MU.stats={}; MU.ia=null; MU.pivot=430;
   SOL=[]; ECH=[]; construireMonde();
   modeJeu="bois"; diffJeu=MU.diff; nomJoueur=mNomJ||champNom.value||"Joueur";
@@ -1730,6 +1765,7 @@ $("bFin").onclick=()=>{ if(!MU.on || MU.finie || MU.role!=="host") return; const
 
 /* grue (grutier humain, ou ordinateur chez l'hôte) — plus de vies : le but est d'aller le plus haut possible */
 function majGrue(dt){
+  if(MU.grutierMoi && !MU.finie) deplacerGrue(dt);
   MU.pivot += (Math.max(430, hautMax()*CH+430) - MU.pivot)*Math.min(1,dt*2);
   if(MU.finie) return;
   if(!piece){ attenteSpawn-=dt; if(attenteSpawn<=0){ const skin=Math.random()<.5?"bois":"metal"; piece={type:skin, w:CW, h:CH, etat:"pendu", x:CX, y:0, vx:0, vy:0, r:0, vr:0, phi:Math.random()*6.28, corde:40, sq:0, t:0, id:myId+"-"+Date.now()}; MU.ia=null; } return; }
@@ -2012,9 +2048,12 @@ function mKey(e,bas){
   if(e.target && e.target.tagName==="INPUT") return;
   if(MU.split){
     if(e.code==="Space"){ e.preventDefault(); if(bas && !e.repeat){ audioInit(); lacher(); } return; }
+    if(e.code==="KeyA"||e.code==="KeyQ"){ e.preventDefault(); GR.kg=bas; return; }
+    if(e.code==="KeyD"){ e.preventDefault(); GR.kd=bas; return; }
     const k=TOUCHES_SPLIT[e.code]; if(!k) return; e.preventDefault(); IN[k]=bas; return;
   }
-  if(MU.grutierMoi){ if(bas && (e.code==="Space"||e.key==="Enter"||e.key==="ArrowDown")){ e.preventDefault(); audioInit(); lacher(); } return; }
+  if(MU.grutierMoi){ if(TOUCHES_GRUE[e.code]){ e.preventDefault(); GR["k"+TOUCHES_GRUE[e.code]]=bas; return; }
+    if(bas && (e.code==="Space"||e.key==="Enter"||e.key==="ArrowDown")){ e.preventDefault(); audioInit(); lacher(); } return; }
   const k=TOUCHES[e.code]; if(!k) return; e.preventDefault(); IN[k]=bas;
 }
 addEventListener("keyup",e=>{ if(MU.on) mKey(e,false); });
@@ -2037,7 +2076,7 @@ function manetteMulti(){
     if(pads.length>=2){ pG=pads[MU.inv?1:0]; pC=pads[MU.inv?0:1]; }
     else { if(MU.inv) pG=pads[0]; else pC=pads[0]; }
   } else if(MU.grutierMoi) pG=pads[0]; else pC=pads[0];
-  if(pG){ const s=lirePad(pG); if(s.a && !padM.ga){ audioInit(); lacher(); } padM.ga=s.a; }
+  if(pG){ const s=lirePad(pG); GR.pg=s.g; GR.pd=s.d; if(s.a && !padM.ga){ audioInit(); lacher(); } padM.ga=s.a; }
   if(pC && J){ const s=lirePad(pC), actif=s.g||s.d||s.h||s.b||s.a;
     if(actif || padM.cv){ IN.g=s.g; IN.d=s.d; IN.h=s.h; IN.b=s.b; IN.saut=s.a; }
     padM.cv=actif; }
