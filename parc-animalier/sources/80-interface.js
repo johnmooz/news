@@ -75,9 +75,9 @@ class Interface{
     const sc=T.querySelector('.rang')?.scrollLeft||0,mm=T.dataset.k==k+this.tri;T.dataset.k=k+this.tri;T.innerHTML=`<div class="tete">${tete}</div><div class="rang">${h}</div>`;if(mm)T.querySelector('.rang').scrollLeft=sc;this.aide()}
   aide(){const O=this.app.outil,t=!O?'':({chemin:'Clique et glisse pour tracer le chemin',barriere:this.app.ligneB?'Clique et glisse pour poser une ligne de clôture':'Clique et glisse pour entourer un enclos',terrain:'Clique et glisse sur la zone à transformer',objet:'Clique pour placer, R pour tourner',animal:'Clique dans un enclos pour y installer l’animal',gomme:'Clique sur un chemin, une barrière ou un bâtiment pour le retirer'})[O.t]+' (clic droit : annuler, survole la barre pour changer)';$('#aide').textContent=t;$('#aide').hidden=!t}
   a_zone(v){this.app.zone=+v;this.tiroir()} a_ligneb(v){this.app.ligneB=+v;this.tiroir()} a_tri(k){this.tri=k;this.tiroir()}
-  a_espece(k){this.esp=k;const O=this.app.outil;this.a_animal(k,O?.t=='animal'?+O.m:1,O?.t=='animal'?+O.ad:1)}
-  prendre(o){const O=this.app.outil;this.app.finOutil();if(O&&JSON.stringify([O.t,O.k,O.m,O.ad])==JSON.stringify([o.t,o.k,o.m,o.ad])){this.tiroir();return}this.app.outil=o;this.sel=null;this.tiroir();this.maj()}
-  a_chemin(k){this.prendre({t:'chemin',k:+k})} a_barriere(k){this.prendre({t:'barriere',k})} a_terrain(k){this.prendre({t:'terrain',k:+k})} a_objet(k){this.prendre({t:'objet',k})} a_animal(k,m,a){this.prendre({t:'animal',k,m:!!+m,ad:!!+a})}
+  a_espece(k){this.esp=k;const O=this.app.outil;this.a_animal(k,O?.t=='animal'?+O.m:1,O?.t=='animal'?+O.ad:1,true)}
+  prendre(o,garde){this.app.finOutil();this.app.outil=o;document.body.classList.toggle('pose',!garde);this.sel=null;this.tiroir();this.maj()}
+  a_chemin(k){this.prendre({t:'chemin',k:+k})} a_barriere(k){this.prendre({t:'barriere',k})} a_terrain(k){this.prendre({t:'terrain',k:+k})} a_objet(k){this.prendre({t:'objet',k})} a_animal(k,m,a,garde){this.prendre({t:'animal',k,m:!!+m,ad:!!+a},garde===true)}
   a_embauche(t){if(this.g.embaucher(t))this.tiroir()}
   a_pan(k){this.sel=null;this.pan=this.pan==k?null:k;this.maj(1)}
   nouvelEnclos(e){if(!e||this.g.demo)return;this.g.info(`${e.nom} est fermé (${e.cells.length} cases). Tu peux y installer des animaux.`,'bien')}

@@ -11,7 +11,7 @@ const PREN={m:['Simba','Oscar','Rocky','Balou','Filou','Max','Titan','Félix','G
 const EQ={m:['Hugo','Karim','Louis','Marc','Théo','Yanis','Paul','Antoine'],f:['Léa','Inès','Camille','Sofia','Julie','Manon','Aïcha','Claire']};
 const DIFF={facile:{nom:'Facile',vis:1.25,cout:.8,maladie:.5,dette:120000},normal:{nom:'Normal',vis:1,cout:1,maladie:1,dette:80000},difficile:{nom:'Difficile',vis:.8,cout:1.25,maladie:1.6,dette:50000}};
 const OBJECTIFS=[
- {t:'Trace un chemin d’au moins 12 cases',f:g=>g.nbChem()>=12,r:300},
+ {t:'Prolonge le chemin de l’entrée de 10 cases',f:g=>g.nbChem()>=24,r:300},
  {t:'Ferme un premier enclos',f:g=>g.m.enclos.length>0,r:300},
  {t:'Accueille ton premier animal',f:g=>g.an.length>0,r:500},
  {t:'Embauche un soigneur',f:g=>g.st.some(s=>s.t=='soigneur'),r:300},
