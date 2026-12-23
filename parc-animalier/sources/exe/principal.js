@@ -1,0 +1,31 @@
+const { app, BrowserWindow, ipcMain, screen, Menu } = require('electron');
+const fs = require('fs'), path = require('path');
+app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+if (!app.requestSingleInstanceLock()) app.quit();
+let win;
+const dossier = () => { const d = path.join(app.getPath('documents'), 'Parc Animalier'); fs.mkdirSync(d, { recursive: true }); return d; };
+const fichier = k => { if (!/^[\w-]+$/.test(k)) throw new Error('nom invalide'); return path.join(dossier(), k + '.json'); };
+const lire = k => { for (const f of [fichier(k), fichier(k) + '.bak']) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {} } return null; };
+ipcMain.handle('lire', (_, k) => lire(k));
+ipcMain.handle('ecrire', (_, k, v) => { // écriture sûre : fichier temporaire puis remplacement, avec copie de secours
+  try { const f = fichier(k); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak'); fs.renameSync(f + '.tmp', f); return true; } catch (e) { return false; } });
+ipcMain.handle('effacer', (_, k) => { for (const x of ['', '.bak']) try { fs.unlinkSync(fichier(k) + x); } catch (e) {} });
+ipcMain.handle('liste', () => { try { return fs.readdirSync(dossier()).filter(f => /^partie-[\w-]+\.json$/.test(f)).map(f => f.slice(0, -5)); } catch (e) { return []; } });
+function ecran(plein, w, h) {
+  if (!win) return; const d = screen.getDisplayMatching(win.getBounds()), s = d.scaleFactor || 1;
+  if (plein) { win.setFullScreen(true); return; }
+  const poser = () => { const a = d.workArea; win.setContentSize(Math.min(Math.round(w / s), a.width), Math.min(Math.round(h / s), a.height - 32)); win.center(); };
+  if (win.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(poser, 60)); win.setFullScreen(false); } else { if (win.isMaximized()) win.unmaximize(); poser(); }
+}
+ipcMain.on('ecran', (_, p, w, h) => ecran(p, w, h));
+ipcMain.on('quitter', () => app.quit());
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null); const o = lire('options') || {};
+  win = new BrowserWindow({ width: 1280, height: 760, minWidth: 960, minHeight: 600, backgroundColor: '#12382f', title: 'Parc Animalier', icon: path.join(__dirname, 'icone.ico'), fullscreen: o.plein !== 0, show: false,
+    webPreferences: { preload: path.join(__dirname, 'pont.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  win.once('ready-to-show', () => win.show()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.loadFile(path.join(__dirname, 'jeu', 'index.html'));
+});
+app.on('window-all-closed', () => app.quit());
