@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sténotype — machine à sténographier</title>
+<meta name="claude:search" content="Simulateur de machine sténotype (clavier Grandjean) avec écran LCD et ruban de papier. On appuie sur plusieurs touches en même temps pour former des accords qui écrivent des mots et des phrases en français. Dictionnaire d'accords, exemples animés, lecture à voix haute. Sténographie, sténotypie, chord keyboard.">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Mono:wght@400;600&family=Archivo+Black&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#1b1a18; --panel:#26241f; --ink:#ece6d6; --muted:#9b9483;
+  --body1:#3a3833; --body2:#22211e; --metal:#8d8a82;
+  --key:#efe8d6; --key-edge:#b9b09a; --vowel:#e9b45a; --vowel-edge:#a9772a;
+  --star:#d1553f; --star-edge:#8e3426;
+  --lcd:#a9c79a; --lcd-dark:#1f2c1b; --lcd-glow:#c6e3b4;
+  --tape:#f4eedd; --tape-ink:#3a3426; --accent:#e9b45a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:radial-gradient(ellipse at top,#2b2924 0%,var(--bg) 60%);color:var(--ink);font-family:Archivo,system-ui,sans-serif;min-height:100%}
+a{color:var(--accent)}
+header{display:flex;align-items:center;gap:14px;padding:14px 20px;flex-wrap:wrap}
+header h1{font-family:"Archivo Black",sans-serif;font-size:clamp(20px,3vw,30px);margin:0;letter-spacing:.5px}
+header h1 span{color:var(--accent)}
+header .sub{color:var(--muted);font-size:14px;flex:1;min-width:200px}
+.back{font-size:14px;text-decoration:none;border:1px solid #4a473f;padding:6px 10px;border-radius:8px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;padding:0 20px 20px;max-width:1300px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+
+/* ---------- Machine ---------- */
+.machine{background:linear-gradient(180deg,var(--body1),var(--body2));border-radius:28px 28px 40px 40px;padding:18px 18px 26px;box-shadow:0 30px 60px -20px #000,inset 0 2px 0 #55524a,inset 0 -6px 0 #141310;position:relative}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px}
+.brand{font-family:"Archivo Black";font-size:13px;letter-spacing:4px;color:#cfc8b6;background:linear-gradient(180deg,#a7a397,#6f6c63);-webkit-background-clip:text;background-clip:text;color:transparent}
+.leds{display:flex;gap:8px;align-items:center;font-size:11px;color:var(--muted)}
+.led{width:9px;height:9px;border-radius:50%;background:#3d5a2f;box-shadow:inset 0 1px 2px #000}
+.led.on{background:#8dff6a;box-shadow:0 0 8px #8dff6a}
+.led.red.on{background:#ff6a4a;box-shadow:0 0 8px #ff6a4a}
+
+/* écran LCD */
+.bezel{background:#111;border-radius:14px;padding:10px;box-shadow:inset 0 3px 8px #000,0 1px 0 #55524a}
+.lcd{background:linear-gradient(180deg,var(--lcd-glow),var(--lcd));color:var(--lcd-dark);border-radius:6px;min-height:150px;max-height:220px;overflow-y:auto;padding:10px 12px;font-family:VT323,monospace;font-size:clamp(20px,2.6vw,28px);line-height:1.15;position:relative;box-shadow:inset 0 0 30px rgba(0,0,0,.25)}
+.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 2px,transparent 2px 4px)}
+#screenText{white-space:pre-wrap;word-wrap:break-word}
+#screenText .raw{background:rgba(31,44,27,.18);border-bottom:2px dotted var(--lcd-dark)}
+#screenText .last{text-decoration:underline;text-decoration-thickness:2px}
+.cursor{display:inline-block;width:.55em;height:1em;background:var(--lcd-dark);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.placeholder{opacity:.45}
+.statusbar{display:flex;justify-content:space-between;gap:8px;font-family:"IBM Plex Mono",monospace;font-size:12px;color:#c9d8bd;padding:6px 4px 0;flex-wrap:wrap}
+.statusbar b{color:#e9ffd9}
+
+/* clavier */
+.kb-wrap{margin-top:16px;background:linear-gradient(180deg,#2c2a26,#1d1c19);border-radius:18px;padding:14px;box-shadow:inset 0 2px 6px #000}
+.kb{display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(2,minmax(62px,1fr)) 14px minmax(62px,1fr);gap:7px;touch-action:none;user-select:none;-webkit-user-select:none;max-width:780px;margin:0 auto}
+.key{position:relative;border-radius:10px 10px 14px 14px;background:linear-gradient(180deg,#fffaf0,var(--key));border:1px solid var(--key-edge);box-shadow:0 5px 0 var(--key-edge),0 7px 10px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:#2b2720;transition:transform .05s,box-shadow .05s;touch-action:none}
+.key .l{font-family:"Archivo Black";font-size:clamp(18px,2.6vw,28px);line-height:1}
+.key .k{font-family:"IBM Plex Mono";font-size:10px;color:#8a8170;margin-top:4px}
+.kb.nohint .key .k{display:none}
+.key.v{background:linear-gradient(180deg,#ffd98f,var(--vowel));border-color:var(--vowel-edge);box-shadow:0 5px 0 var(--vowel-edge),0 7px 10px rgba(0,0,0,.5);border-radius:14px}
+.key.star{background:linear-gradient(180deg,#ef7a63,var(--star));border-color:var(--star-edge);box-shadow:0 5px 0 var(--star-edge),0 7px 10px rgba(0,0,0,.5);color:#fff}
+.key.star .k{color:#ffd8cf}
+.key.right .l{font-family:"Archivo";font-weight:600;font-style:italic}
+.key.down{transform:translateY(4px);box-shadow:0 1px 0 var(--key-edge),0 2px 4px rgba(0,0,0,.5);filter:brightness(1.08)}
+.key.v.down{box-shadow:0 1px 0 var(--vowel-edge)}
+.key.star.down{box-shadow:0 1px 0 var(--star-edge)}
+.key.latched{outline:3px solid #8dff6a;outline-offset:1px}
+.key.demo{outline:3px solid #6ad4ff;outline-offset:1px}
+.tall{grid-row:1 / span 2}
+.sep{grid-column:1/-1;grid-row:3;display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#6f6a5e;font-family:"IBM Plex Mono";padding:0 6px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;justify-content:center}
+button.btn{font-family:Archivo;font-weight:600;font-size:14px;border:1px solid #57534a;background:#33312c;color:var(--ink);padding:9px 13px;border-radius:10px;cursor:pointer}
+button.btn:hover{background:#3d3a34}
+button.btn.primary{background:var(--accent);color:#231d12;border-color:#b88935}
+button.btn.on{background:#4b6a3d;border-color:#7ea86a}
+.hint{color:var(--muted);font-size:13px;text-align:center;margin-top:10px;line-height:1.45}
+
+/* ---------- Ruban de papier ---------- */
+.tapebox{background:var(--panel);border-radius:18px;padding:12px;display:flex;flex-direction:column;min-height:300px;max-height:640px}
+.tapebox h2,.guide h2{font-family:"Archivo Black";font-size:15px;margin:0 0 8px;letter-spacing:.5px}
+.tape{flex:1;overflow-y:auto;background:var(--tape);color:var(--tape-ink);border-radius:4px;font-family:"IBM Plex Mono",monospace;font-size:12px;padding:8px 6px;box-shadow:inset 6px 0 0 #e6dcc2,inset -6px 0 0 #e6dcc2;background-image:repeating-linear-gradient(180deg,transparent 0 21px,rgba(0,0,0,.04) 21px 22px)}
+.trow{display:flex;justify-content:space-between;align-items:center;height:22px;padding:0 6px;white-space:nowrap}
+.trow .cols{letter-spacing:1px;font-weight:600}
+.trow .cols i{font-style:normal;opacity:.12}
+.trow .tr{font-size:11px;color:#8a7d5e;overflow:hidden;text-overflow:ellipsis;max-width:80px;margin-left:6px}
+.trow.new{animation:feed .25s ease-out}
+@keyframes feed{from{background:#ffe9a8}to{background:transparent}}
+.tapehead{font-family:"IBM Plex Mono";font-size:12px;letter-spacing:1px;color:#6b6250;padding:0 12px 4px;font-weight:600}
+@media (max-width:900px){.tapebox{max-height:260px}}
+
+/* ---------- Guide ---------- */
+.guide{grid-column:1/-1;background:var(--panel);border-radius:18px;padding:14px}
+.gtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}
+.gtabs button{font-family:Archivo;font-size:13px;border:1px solid #4d4a42;background:#2f2d28;color:var(--ink);border-radius:20px;padding:6px 12px;cursor:pointer}
+.gtabs button.sel{background:var(--accent);color:#231d12;border-color:var(--accent)}
+.gtabs input{margin-left:auto;background:#1c1b18;border:1px solid #4d4a42;color:var(--ink);border-radius:20px;padding:7px 12px;font-size:13px;min-width:160px}
+.glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.gitem{background:#1f1e1a;border:1px solid #3a3832;border-radius:10px;padding:8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.gitem:hover{border-color:var(--accent)}
+.gitem .w{font-weight:600}
+.gitem .c{font-family:"IBM Plex Mono";font-size:12px;color:var(--accent)}
+.phr{background:#1f1e1a;border:1px solid #3a3832;border-radius:10px;padding:10px;cursor:pointer;margin-bottom:8px}
+.phr:hover{border-color:var(--accent)}
+.phr .c{font-family:"IBM Plex Mono";font-size:12px;color:var(--accent);margin-top:4px;line-height:1.6}
+.how{color:#cfc8b6;font-size:14px;line-height:1.55}
+.how code{font-family:"IBM Plex Mono";background:#1c1b18;padding:1px 5px;border-radius:4px;color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">← Portail</a>
+  <h1>Sténo<span>type</span></h1>
+  <div class="sub">Appuyez sur plusieurs touches <b>en même temps</b> (un « accord »), relâchez : un mot ou une phrase entière s'écrit à l'écran.</div>
+</header>
+
+<main>
+  <section class="machine">
+    <div class="topbar">
+      <div class="brand">STÉNO·21 — GRANDJEAN</div>
+      <div class="leds"><span class="led on" id="ledPow"></span>marche <span class="led red" id="ledKey"></span>frappe</div>
+    </div>
+    <div class="bezel">
+      <div class="lcd" id="lcd"><span id="screenText"></span><span class="cursor"></span></div>
+      <div class="statusbar">
+        <span>Dernier accord : <b id="lastChord">—</b></span>
+        <span><b id="wordCount">0</b> mots · <b id="wpm">0</b> mots/min</span>
+      </div>
+    </div>
+
+    <div class="kb-wrap">
+      <div class="kb" id="kb"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn primary" id="btnSend" title="Envoie l'accord sélectionné à la souris (Entrée)">Frapper ⏎</button>
+      <button class="btn" id="btnUndo">↶ Annuler</button>
+      <button class="btn" id="btnClear">Effacer tout</button>
+      <button class="btn" id="btnCopy">Copier</button>
+      <button class="btn" id="btnSpeak">🔊 Lire</button>
+      <button class="btn on" id="btnSound">Sons : oui</button>
+      <button class="btn on" id="btnHints">Touches PC : oui</button>
+    </div>
+    <div class="hint" id="hintText"></div>
+  </section>
+
+  <aside class="tapebox">
+    <h2>Ruban de papier</h2>
+    <div class="tapehead" id="tapeHead"></div>
+    <div class="tape" id="tape"></div>
+  </aside>
+
+  <section class="guide">
+    <h2>Dictionnaire des accords</h2>
+    <div class="gtabs" id="gtabs"><input id="gsearch" placeholder="Chercher un mot…"></div>
+    <div id="gbody"></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =================== Touches =================== */
+// Ordre sténographique : main gauche, voyelles, astérisque, main droite (minuscules)
+const ORDER = ["S","P","C","T","H","V","R","I","A","E","O","U","*","é","y","l","n","r","b","g"];
+const KEYS = [
+  {id:"S", label:"S", codes:["KeyQ","KeyA"], col:1, row:"tall"},
+  {id:"P", label:"P", codes:["KeyW"], col:2, row:1},
+  {id:"C", label:"C", codes:["KeyS"], col:2, row:2},
+  {id:"T", label:"T", codes:["KeyE"], col:3, row:1},
+  {id:"H", label:"H", codes:["KeyD"], col:3, row:2},
+  {id:"V", label:"V", codes:["KeyR"], col:4, row:1},
+  {id:"R", label:"R", codes:["KeyF"], col:4, row:2},
+  {id:"*", label:"✱", codes:["KeyT","KeyG","KeyY","KeyH"], col:5, row:"tall", cls:"star"},
+  {id:"é", label:"É", codes:["KeyU"], col:6, row:1, cls:"right"},
+  {id:"y", label:"Y", codes:["KeyJ"], col:6, row:2, cls:"right"},
+  {id:"l", label:"L", codes:["KeyI"], col:7, row:1, cls:"right"},
+  {id:"n", label:"N", codes:["KeyK"], col:7, row:2, cls:"right"},
+  {id:"r", label:"R", codes:["KeyO"], col:8, row:1, cls:"right"},
+  {id:"b", label:"B", codes:["KeyL"], col:8, row:2, cls:"right"},
+  {id:"g", label:"G", codes:["KeyP","Semicolon"], col:9, row:"tall", cls:"right"},
+  {id:"I", label:"I", codes:["KeyC"], col:3, row:4, cls:"v"},
+  {id:"A", label:"A", codes:["KeyV"], col:4, row:4, cls:"v"},
+  {id:"E", label:"E", codes:["KeyB"], col:5, row:4, cls:"v"},
+  {id:"O", label:"O", codes:["KeyN"], col:6, row:4, cls:"v"},
+  {id:"U", label:"U", codes:["KeyM"], col:7, row:4, cls:"v"},
+];
+const CODE2KEY = {}; KEYS.forEach(k=>k.codes.forEach(c=>CODE2KEY[c]=k.id));
+// Étiquettes AZERTY par défaut (remplacées par la vraie disposition si le navigateur la donne)
+let LAYOUT = {KeyQ:"A",KeyW:"Z",KeyE:"E",KeyR:"R",KeyT:"T",KeyY:"Y",KeyU:"U",KeyI:"I",KeyO:"O",KeyP:"P",
+  KeyA:"Q",KeyS:"S",KeyD:"D",KeyF:"F",KeyG:"G",KeyH:"H",KeyJ:"J",KeyK:"K",KeyL:"L",Semicolon:"M",
+  KeyC:"C",KeyV:"V",KeyB:"B",KeyN:"N",KeyM:","};
+
+/* =================== Dictionnaire =================== */
+// Accord écrit dans n'importe quel ordre : MAJUSCULES = main gauche/voyelles, minuscules = main droite
+const RAW_DICT = {
+ "Pronoms": [["CHE","je"],["TU","tu"],["Il","il"],["El","elle"],["On","on"],["HOU","nous"],["VOU","vous"],["Ily","ils"],["Ely","elles"],["CE","que"],["CI","qui"],["SE","se"],["SEé","c'est"],["SA","ça"]],
+ "Petits mots": [["l","le"],["Al","la"],["él","les"],["Un","un"],["Uén","une"],["Té","des"],["TE","de"],["TUy","du"],["O","au"],["é","et"],["A","à"],["OU","ou"],["PEy","mais"],["SI","si"],["SAy","sa"],["SOn","son"],["SAn","sans"],["POr","pour"],["PAr","par"],["VAEg","avec"],["TAn","dans"],["SUr","sur"],["n","ne"],["PA","pas"],["PUl","plus"],["TRé","très"],["PIEn","bien"],["IU","oui"],["Ong","non"]],
+ "Verbes": [["TEr","être"],["VAOr","avoir"],["VEr","faire"],["Alé","aller"],["VEnr","venir"],["VOIr","voir"],["TIr","dire"],["PVOr","pouvoir"],["VOUl","vouloir"],["SVAr","savoir"],["PRAn","prendre"],["PAél","parler"],["CRIr","écrire"],["PEé","aimer"],["PAné","manger"],["TVRAy","travailler"],["CHOUé","jouer"],["SUI","suis"],["E","est"],["Eé","ai"],["Ony","ont"],["VAOn","avons"],["VAé","avez"],["SOny","sont"],["VA","va"],["VEé","vais"],["VE","fait"],["PE","peux"],["VEU","veux"]],
+ "Noms": [["PCHOUr","bonjour"],["SPEr","merci"],["SAUl","salut"],["VROr","au revoir"],["SPEOn","maison"],["CEOl","école"],["TVRAI","travail"],["TAng","temps"],["CHOUr","jour"],["IUn","nuit"],["PAI","ami"],["VPAIy","famille"],["CHA","chat"],["CHIEn","chien"],["PROb","robot"],["PTOn","monde"],["VI","vie"],["VAn","enfant"],["PO","mot"],["VRAg","phrase"],["PCHAIn","machine"],["CVAél","clavier"],["CRAn","écran"],["STEny","sténotype"],["EOln","Noël"],["CTAO","cadeau"],["SPAIn","sapin"],["CHEné","neige"]],
+ "Temps & adjectifs": [["CHIOUr","aujourd'hui"],["PTEn","demain"],["IEr","hier"],["PTAn","maintenant"],["CRAng","grand"],["PTI","petit"],["Ob","beau"],["Elb","belle"],["Onb","bon"],["VOUn","nouveau"],["SPUr","super"],["CHIOy","joyeux"],["CTAn","content"],["HEUr","heureux"]],
+ "Phrases entières": [["SPCTHVR","bonjour à tous"],["éylnrbg","je vous remercie"],["IAEOU","il était une fois"],["SPCTHVRIAEOUéylnrbg","joyeux Noël et bonne année"],["SPCTHVRIAEOU","comment allez-vous ?"]],
+ "Ponctuation & commandes": [["*","↶ annuler le dernier accord",{undo:true}],["*é",".",{p:"."}],["*y",",",{p:","}],["*n","?",{p:"?"}],["*r","!",{p:"!"}],["*l",":",{p:":"}],["*g","↵ retour à la ligne",{p:"\n"}],["*b","Majuscule au mot suivant",{p:"^"}],["*CH","j'",{e:"j'"}],["*T","d'",{e:"d'"}],["*S","c'",{e:"c'"}],["*V","l'",{e:"l'"}],["*P","n'",{e:"n'"}],["*C","qu'",{e:"qu'"}]]
+};
+function normChord(s){
+  const set=new Set();
+  for(const ch of s){ if(!ORDER.includes(ch)) throw new Error("Touche inconnue "+ch+" dans "+s); set.add(ch); }
+  return ORDER.filter(k=>set.has(k)).join("");
+}
+function prettyChord(norm){ // affichage façon ruban : gauche-voyelles-droite
+  return norm.split("").map(c=>c==="*"?"✱":(c===c.toLowerCase()&&c!==c.toUpperCase()?c.toUpperCase():c)).join("")
+    .replace(/^(?=.)/,"") ;
+}
+function chordLabel(norm){
+  const left=[],vow=[],right=[];let star="";
+  for(const c of norm){ if("SPCTHVR".includes(c)&&c===c.toUpperCase()&&!"IAEOU".includes(c)) left.push(c);
+    else if("IAEOU".includes(c)) vow.push(c); else if(c==="*") star="✱"; else right.push(c.toUpperCase()); }
+  let s=left.join("")+vow.join("")+star;
+  if(right.length) s+=(vow.length||star?"":"-")+right.join("");
+  return s;
+}
+const DICT = {}; const ENTRIES = [];
+for(const [cat,list] of Object.entries(RAW_DICT)){
+  for(const [ch,word,extra] of list){
+    const n=normChord(ch);
+    if(DICT[n]) console.warn("Accord en double",ch,word,DICT[n].word);
+    const e={chord:n,word,cat,...(extra||{})}; DICT[n]=e; ENTRIES.push(e);
+  }
+}
+const EXAMPLES = [
+  ["Je suis content.",["CHE","SUI","CTAn","*é"]],
+  ["Bonjour, il fait beau aujourd'hui !",["PCHOUr","*y","Il","VE","Ob","CHIOUr","*r"]],
+  ["Nous avons un chat et un chien.",["HOU","VAOn","Un","CHA","é","Un","CHIEn","*é"]],
+  ["Il était une fois un robot très content.",["IAEOU","Un","PROb","TRé","CTAn","*é"]],
+  ["Joyeux Noël et bonne année !",["SPCTHVRIAEOUéylnrbg","*r"]],
+];
+
+/* =================== État =================== */
+let history=[]; // {chord, tokens:[{t, raw}]}
+let down=new Set(), chord=new Set(), latched=new Set();
+let soundOn=true, startTime=null;
+
+/* =================== Construction du clavier =================== */
+const kb=document.getElementById("kb"); const keyEls={};
+KEYS.forEach(k=>{
+  const el=document.createElement("div");
+  el.className="key "+(k.cls||"")+(k.row==="tall"?" tall":"");
+  el.style.gridColumn=k.col;
+  if(k.row!=="tall") el.style.gridRow=k.row;
+  el.innerHTML=`<span class="l">${k.label}</span><span class="k"></span>`;
+  el.dataset.id=k.id; kb.appendChild(el); keyEls[k.id]=el;
+});
+const sep=document.createElement("div"); sep.className="sep";
+sep.innerHTML="<span>main gauche</span><span>pouces : voyelles</span><span>main droite</span>"; kb.appendChild(sep);
+function refreshHints(){ KEYS.forEach(k=>{ keyEls[k.id].querySelector(".k").textContent=k.codes.slice(0,2).map(c=>(LAYOUT[c]||"?").toUpperCase()).join(" / "); }); }
+refreshHints();
+if(navigator.keyboard && navigator.keyboard.getLayoutMap){
+  navigator.keyboard.getLayoutMap().then(m=>{ Object.keys(LAYOUT).forEach(c=>{ if(m.get(c)) LAYOUT[c]=m.get(c); }); refreshHints(); updateTapeHead(); }).catch(()=>{});
+}
+
+/* =================== Sons =================== */
+let actx=null;
+function ac(){ if(!actx){ try{actx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} } return actx; }
+function click(vol=.25,dur=.03,freq=1800){
+  if(!soundOn) return; const a=ac(); if(!a) return;
+  const len=Math.floor(a.sampleRate*dur), buf=a.createBuffer(1,len,a.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);
+  const src=a.createBufferSource(); src.buffer=buf;
+  const f=a.createBiquadFilter(); f.type="bandpass"; f.frequency.value=freq; f.Q.value=1.2;
+  const g=a.createGain(); g.gain.value=vol; src.connect(f).connect(g).connect(a.destination); src.start();
+}
+function thunk(){ click(.5,.08,420); setTimeout(()=>click(.18,.02,3000),40); }
+
+/* =================== Gestion des appuis =================== */
+function press(id){
+  if(!down.has(id)){ down.add(id); chord.add(id); keyEls[id].classList.add("down"); click(); document.getElementById("ledKey").classList.add("on"); }
+}
+function release(id){
+  if(!down.has(id)) return; down.delete(id); keyEls[id].classList.remove("down");
+  if(down.size===0 && chord.size){ const c=[...chord]; chord.clear(); document.getElementById("ledKey").classList.remove("on"); stroke(c); }
+}
+function toggleLatch(id){
+  if(latched.has(id)){ latched.delete(id); keyEls[id].classList.remove("latched"); }
+  else { latched.add(id); keyEls[id].classList.add("latched"); }
+  click(.15);
+}
+function sendLatched(){
+  if(!latched.size) return;
+  const c=[...latched]; latched.forEach(id=>keyEls[id].classList.remove("latched")); latched.clear(); stroke(c);
+}
+// Pointeur : tactile/stylet = accords simultanés ; souris = sélection puis « Frapper »
+kb.addEventListener("pointerdown",e=>{
+  const el=e.target.closest(".key"); if(!el) return; e.preventDefault(); ac();
+  const id=el.dataset.id;
+  if(e.pointerType==="mouse"){ toggleLatch(id); return; }
+  try{el.setPointerCapture(e.pointerId);}catch(_){}
+  el._pid=el._pid||new Set(); el._pid.add(e.pointerId); press(id);
+});
+function ptrEnd(e){
+  const el=e.target.closest&&e.target.closest(".key"); if(!el||!el._pid||!el._pid.has(e.pointerId)) return;
+  el._pid.delete(e.pointerId); if(el._pid.size===0) release(el.dataset.id);
+}
+kb.addEventListener("pointerup",ptrEnd); kb.addEventListener("pointercancel",ptrEnd);
+kb.addEventListener("contextmenu",e=>e.preventDefault());
+// Clavier PC
+const codeDown=new Set();
+window.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT") return;
+  if(e.code==="Enter"||e.code==="Space"){ if(latched.size){ e.preventDefault(); sendLatched(); } return; }
+  if(e.code==="Backspace"){ e.preventDefault(); undo(); return; }
+  const id=CODE2KEY[e.code]; if(!id||e.ctrlKey||e.metaKey||e.altKey) return;
+  e.preventDefault(); if(e.repeat) return; ac();
+  codeDown.add(e.code); press(id);
+});
+window.addEventListener("keyup",e=>{
+  const id=CODE2KEY[e.code]; if(!id) return; codeDown.delete(e.code);
+  // une touche peut avoir plusieurs codes (S, ✱, G)
+  const still=KEYS.find(k=>k.id===id).codes.some(c=>codeDown.has(c));
+  if(!still) release(id);
+});
+window.addEventListener("blur",()=>{ codeDown.clear(); [...down].forEach(release); });
+
+/* =================== Traduction =================== */
+function stroke(keys){
+  const n=ORDER.filter(k=>keys.includes(k)).join("");
+  thunk();
+  const entry=DICT[n];
+  document.getElementById("lastChord").textContent=chordLabel(n)+(entry?" → "+entry.word:" → ?");
+  if(entry&&entry.undo){ addTape(n,"↶"); undo(true); return; }
+  if(!startTime) startTime=Date.now();
+  let tokens;
+  if(entry){
+    if(entry.p) tokens=[{t:entry.p,punct:true}];
+    else if(entry.e) tokens=[{t:entry.e,elide:true}];
+    else tokens=[{t:entry.word}];
+  } else {
+    // accord inconnu : on écrit les lettres phonétiquement (en surbrillance)
+    tokens=[{t:n.replace("*","").toLowerCase(),raw:true}];
+  }
+  history.push({chord:n,tokens});
+  addTape(n,entry?entry.word:"?");
+  render();
+}
+function undo(fromStar){
+  if(!history.length) return;
+  history.pop(); if(!fromStar){ thunk(); addTape("*","↶"); }
+  render();
+}
+function capFirst(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+function buildText(){
+  const segs=[]; let out=""; let capNext=true; let noSpace=true;
+  history.forEach((h,hi)=>{
+    h.tokens.forEach(tk=>{
+      let txt="", t=tk.t;
+      if(tk.punct){
+        if(t==="^"){ capNext=true; return; }
+        if(t==="\n"){ txt="\n"; noSpace=true; capNext=true; }
+        else if(t==="."||t===","){ txt=t; }
+        else { txt="\u202F"+t; }
+        if(".?!".includes(t)) capNext=true;
+        if(t!=="\n") noSpace=false;
+      } else {
+        txt=(noSpace?"":" ")+(capNext?capFirst(t):t);
+        capNext=false; noSpace=!!tk.elide;
+      }
+      out+=txt; segs.push({txt,raw:tk.raw,last:hi===history.length-1});
+    });
+  });
+  return {segs,out};
+}
+function esc(s){ return s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function render(){
+  const {segs,out}=buildText();
+  const st=document.getElementById("screenText");
+  if(!segs.length){ st.innerHTML='<span class="placeholder">Prêt. Frappez un accord…</span>'; }
+  else st.innerHTML=segs.map(s=>{
+    const cls=[s.raw?"raw":"",s.last?"last":""].join(" ").trim();
+    const lead=s.txt.match(/^[ \u202F]*/)[0], body=s.txt.slice(lead.length);
+    return esc(lead)+(cls?`<span class="${cls}">${esc(body)}</span>`:esc(body));
+  }).join("");
+  const lcd=document.getElementById("lcd"); lcd.scrollTop=lcd.scrollHeight;
+  const words=(out.match(/[\p{L}\p{N}'’-]+/gu)||[]).length;
+  document.getElementById("wordCount").textContent=words;
+  const mins=startTime?(Date.now()-startTime)/60000:0;
+  document.getElementById("wpm").textContent=mins>0.05?Math.round(words/mins):0;
+  return out;
+}
+
+/* =================== Ruban =================== */
+const tape=document.getElementById("tape");
+function tapeCols(n){
+  return ORDER.map(k=>{ const lab=k==="*"?"✱":k.toUpperCase(); return n.includes(k)?lab:`<i>${lab}</i>`; }).join("");
+}
+function addTape(n,tr){
+  const row=document.createElement("div"); row.className="trow new";
+  row.innerHTML=`<span class="cols">${tapeCols(n)}</span><span class="tr">${esc(tr)}</span>`;
+  tape.appendChild(row); while(tape.children.length>300) tape.removeChild(tape.firstChild);
+  tape.scrollTop=tape.scrollHeight;
+}
+function updateTapeHead(){ document.getElementById("tapeHead").textContent=ORDER.map(k=>k==="*"?"✱":k.toUpperCase()).join(""); }
+updateTapeHead();
+
+/* =================== Boutons =================== */
+function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),1600); }
+document.getElementById("btnSend").onclick=()=>{ if(!latched.size) toast("Sélectionnez d'abord des touches à la souris"); sendLatched(); };
+document.getElementById("btnUndo").onclick=()=>undo();
+document.getElementById("btnClear").onclick=()=>{ history=[]; startTime=null; tape.innerHTML=""; document.getElementById("lastChord").textContent="—"; render(); };
+document.getElementById("btnCopy").onclick=async()=>{ const t=buildText().out; try{ await navigator.clipboard.writeText(t); toast("Texte copié"); }catch(e){ toast("Copie impossible"); } };
+document.getElementById("btnSpeak").onclick=()=>{
+  const t=buildText().out.trim(); if(!t){ toast("Rien à lire"); return; }
+  if(!("speechSynthesis" in window)){ toast("Lecture non disponible"); return; }
+  speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang="fr-FR";
+  const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith("fr")); if(v) u.voice=v;
+  speechSynthesis.speak(u);
+};
+const bS=document.getElementById("btnSound");
+bS.onclick=()=>{ soundOn=!soundOn; bS.textContent="Sons : "+(soundOn?"oui":"non"); bS.classList.toggle("on",soundOn); };
+const bH=document.getElementById("btnHints");
+bH.onclick=()=>{ const on=kb.classList.toggle("nohint"); bH.textContent="Touches PC : "+(on?"non":"oui"); bH.classList.toggle("on",!on); };
+
+const isTouch=matchMedia("(pointer:coarse)").matches;
+document.getElementById("hintText").innerHTML=isTouch
+ ? "📱 Posez plusieurs doigts sur les touches en même temps, puis relâchez tout : l'accord est envoyé. Tournez le téléphone à l'horizontale pour plus de place."
+ : "⌨️ Au clavier : maintenez plusieurs touches ensemble (indiquées en petit sur chaque touche), relâchez → l'accord part. Retour arrière = annuler.<br>🖱️ À la souris : cliquez les touches pour les sélectionner, puis « Frapper » (ou Entrée).";
+
+/* =================== Démonstration =================== */
+let demoBusy=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function demo(chords){
+  if(demoBusy) return; demoBusy=true; ac();
+  for(const ch of chords){
+    const n=normChord(ch);
+    for(const k of n){ keyEls[k].classList.add("demo","down"); click(); await sleep(45); }
+    await sleep(380);
+    for(const k of n) keyEls[k].classList.remove("demo","down");
+    stroke([...n]); await sleep(260);
+  }
+  demoBusy=false;
+}
+
+/* =================== Guide =================== */
+const cats=["Comment ça marche","Exemples",...Object.keys(RAW_DICT)];
+let curCat="Comment ça marche";
+const gtabs=document.getElementById("gtabs"), gsearch=document.getElementById("gsearch");
+cats.forEach(c=>{ const b=document.createElement("button"); b.textContent=c; b.onclick=()=>{curCat=c; gsearch.value=""; drawGuide();}; gtabs.insertBefore(b,gsearch); });
+gsearch.oninput=drawGuide;
+function itemHTML(e){ return `<div class="gitem" data-c="${e.chord}"><span class="w">${esc(e.word)}</span><span class="c">${chordLabel(e.chord)}</span></div>`; }
+function drawGuide(){
+  [...gtabs.querySelectorAll("button")].forEach(b=>b.classList.toggle("sel",b.textContent===curCat&&!gsearch.value));
+  const body=document.getElementById("gbody"); const q=gsearch.value.trim().toLowerCase();
+  if(q){
+    const r=ENTRIES.filter(e=>e.word.toLowerCase().includes(q)||chordLabel(e.chord).toLowerCase().includes(q));
+    body.innerHTML=r.length?`<div class="glist">${r.map(itemHTML).join("")}</div>`:`<div class="how">Aucun accord pour « ${esc(q)} ». Un accord inconnu s'écrit lettre par lettre (souligné en pointillé).</div>`;
+  } else if(curCat==="Comment ça marche"){
+    body.innerHTML=`<div class="how">
+      La sténotypie permet d'écrire <b>aussi vite qu'on parle</b> : au lieu de taper lettre par lettre, on appuie sur <b>plusieurs touches à la fois</b>. Chaque « accord » donne un mot entier, voire une phrase.<br><br>
+      • <b>Main gauche</b> (S P C T H V R) : les consonnes du début du mot.<br>
+      • <b>Pouces</b> (I A E O U, touches jaunes) : les voyelles.<br>
+      • <b>Main droite</b> (É Y L N R B G) : la fin du mot.<br>
+      • <b>✱</b> seul annule le dernier accord ; combiné à la main droite il donne la ponctuation (<code>✱É</code> = point, <code>✱Y</code> = virgule, <code>✱N</code> = ?, <code>✱R</code> = !).<br><br>
+      Exemple : <code>CHE</code> → « je », <code>SUI</code> → « suis », <code>CTAN</code> → « content ».
+      Le ruban de papier à droite note chaque accord dans ses colonnes, comme sur une vraie machine. Touchez un mot du dictionnaire pour voir l'accord se jouer tout seul.
+    </div>`;
+  } else if(curCat==="Exemples"){
+    body.innerHTML=EXAMPLES.map((ex,i)=>`<div class="phr" data-ex="${i}"><b>▶ ${esc(ex[0])}</b><div class="c">${ex[1].map(c=>chordLabel(normChord(c))).join("  ·  ")}</div></div>`).join("");
+  } else {
+    body.innerHTML=`<div class="glist">${ENTRIES.filter(e=>e.cat===curCat).map(itemHTML).join("")}</div>`;
+  }
+}
+document.getElementById("gbody").addEventListener("click",e=>{
+  const it=e.target.closest(".gitem"); if(it){ demo([it.dataset.c]); return; }
+  const ex=e.target.closest(".phr"); if(ex){ demo(EXAMPLES[+ex.dataset.ex][1]); }
+});
+drawGuide(); render();
+</script>
+</body>
+</html>
