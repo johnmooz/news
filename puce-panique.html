@@ -800,20 +800,27 @@ const KMAP={ArrowUp:[0,'up'],ArrowDown:[0,'down'],ArrowLeft:[0,'left'],ArrowRigh
 addEventListener('keydown',e=>{
   if(e.target&&e.target.tagName==='INPUT'){if(e.code==='Enter'&&e.target.id==='codeIn')joinGame();return;}
   const m=KMAP[e.code];
-  if(m){e.preventDefault();const id=mode===2?m[0]:0,i=inputs[id];
+  if(m){e.preventDefault();const id=kbSlot(m[0]),i=inputs[id];
     if(!i.keys.includes(m[1])){i.keys.push(m[1]);i.pending=m[1];}
     if(hintShown&&running)hideHintCard();}
   else if(e.code==='KeyR'&&running)restart();
+  else if(e.code==='KeyF'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}catch(x){}}
   else if((e.code==='Enter'||e.code==='Space')&&overlay.classList.contains('on')){const b=overlay.querySelector('.btn');if(b){e.preventDefault();b.click();}}
 });
-addEventListener('keyup',e=>{if(e.target&&e.target.tagName==='INPUT')return;const m=KMAP[e.code];if(m){const id=mode===2?m[0]:0,i=inputs[id];i.keys=i.keys.filter(k=>k!==m[1]);}});
+addEventListener('keyup',e=>{if(e.target&&e.target.tagName==='INPUT')return;const m=KMAP[e.code];if(m){inputs.forEach(i=>i.keys=i.keys.filter(k=>k!==m[1]));}});
 addEventListener('blur',()=>inputs.forEach(i=>{i.keys=[];i.pad=null;}));
 
+// Mode 2 joueurs : quelle manette pour quel joueur ? save.gpFor = joueur qui prend la 1re manette (0 = J1, 1 = J2)
+function gpOwner(){return save.gpFor===1?1:0;}
+function gpSlot(k){if(mode!==2)return 0;if(k>1)return -1;const a=gpOwner(),n=gpList().length;return n>=2?(k===0?a:1-a):a;}
+// Clavier : flèches = J1, ZQSD = J2 ; s'il n'y a qu'une manette, tout le clavier va au joueur sans manette
+function kbSlot(set){if(mode!==2)return 0;const n=gpList().length;if(n===1)return 1-gpOwner();return set;}
+function padPlayers(){if(mode!==2)return [0];const n=Math.min(2,gpList().length),used=new Set();for(let k=0;k<n;k++)used.add(gpSlot(k));return [0,1].filter(i=>!used.has(i));}
 function makePad(id,solo){
   const pad=document.createElement('div');pad.className='pad'+(solo?' solo':'');
   pad.innerHTML='<i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i>'+
-    (solo?'':`<span style="color:${PCOL[id]}">J${id+1}</span>`);
-  if(!solo)pad.style.borderColor=PCOL[id];
+    (solo&&mode!==2?'':`<span style="color:${PCOL[id]}">J${id+1}</span>`);
+  if(mode===2)pad.style.borderColor=PCOL[id];
   const dirFrom=(X,Y)=>{const r=pad.getBoundingClientRect(),dx=X-(r.left+r.width/2),dy=Y-(r.top+r.height/2);
     if(Math.hypot(dx,dy)<r.width*.1)return null;return Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');};
   const press=(X,Y)=>{unlockAudio();const d=dirFrom(X,Y);inputs[id].pad=d;if(d)inputs[id].pending=d;pad.classList.add('act');if(hintShown&&running)hideHintCard();};
@@ -832,15 +839,20 @@ function makePad(id,solo){
   return pad;
 }
 // Croix à l'écran : automatique (affichée sur écran tactile, cachée si une manette est branchée), ou forcée par le bouton 🕹️
-function padsVisible(){if(save.pads==='show')return true;if(save.pads==='hide')return false;return coarse&&!gpList().length;}
+function padsVisible(){if(save.pads==='show')return true;if(save.pads==='hide')return false;return coarse&&padPlayers().length>0;}
 function buildControls(){
   const L=$('ctlL'),R=$('ctlR'),M=$('main');L.innerHTML='';R.innerHTML='';
   const vis=padsVisible();
   M.classList.toggle('nopad',!vis);M.classList.toggle('solo',mode!==2);
   $('bPads').classList.toggle('off',!vis);
-  if(vis){if(mode!==2)R.appendChild(makePad(0,true));else{L.appendChild(makePad(1));R.appendChild(makePad(0));}}
+  if(vis){
+    if(mode!==2)R.appendChild(makePad(0,true));
+    else{const who=save.pads==='show'?[0,1]:padPlayers();
+      if(who.length===2){L.appendChild(makePad(1));R.appendChild(makePad(0));}
+      else{M.classList.add('solo');R.appendChild(makePad(who[0],true));}}}
   requestAnimationFrame(resize);
-  const gpTxt=gpList().length?' · 🎮 manette : A valider, B menu, Y recommencer':' · 🎮 manette Bluetooth acceptée';
+  const ng=gpList().length;
+  const gpTxt=mode===2&&ng===1?` · 🎮 manette = J${gpOwner()+1}, clavier (flèches ou ZQSD) = J${2-gpOwner()}`:ng?' · 🎮 manette : A valider, B menu, Y recommencer':' · 🎮 manette Bluetooth acceptée';
   $('help').innerHTML=(coarse?'':(mode!==2?'Flèches ou ZQSD pour bouger · R pour recommencer':
     `<span class="who" style="background:${PCOL[0]}"></span>J1 : flèches &nbsp; <span class="who" style="background:${PCOL[1]}"></span>J2 : ZQSD (WASD) · R pour recommencer`))+(mode===2?' · 2 manettes : une par joueur':'')+gpTxt;
 }
@@ -1001,7 +1013,7 @@ function menu(){
   submitRun();running=false;
   show(`<h1>PUCE PANIQUE</h1><p>Aide le petit robot Bip à récupérer toutes les puces et à atteindre la sortie !</p>
   <div><button class="btn ${mode===1?'sel':''}" data-act="setMode" data-arg="1">1 joueur</button><button class="btn ${mode===2?'sel':''}" data-act="setMode" data-arg="2">2 joueurs</button><button class="btn ${mode===3?'sel':''}" data-act="setMode" data-arg="3">🌐 En ligne</button></div>
-  ${nameField(0)}${mode===2?nameField(1):''}
+  ${nameField(0)}${mode===2?nameField(1)+`<div class="nmrow" style="flex-wrap:wrap"><span style="font-size:14px">🎮 Manette Bluetooth pour :</span><button class="btn ${gpOwner()===0?'sel':''}" style="padding:7px 12px" data-act="gpFor" data-arg="0">J1</button><button class="btn ${gpOwner()===1?'sel':''}" style="padding:7px 12px" data-act="gpFor" data-arg="1">J2</button></div><p style="font-size:12px;opacity:.75;margin-top:0">${gpList().length?'Manette(s) détectée(s) : '+gpList().length+'. ':'Appuie sur un bouton de la manette pour la faire reconnaître. '}Avec 2 manettes, chacun la sienne ; avec une seule, l'autre joue au clavier ou à l'écran.</p>`:''}
   ${mode===3?`<p style="font-size:13px;opacity:.85">Joue à deux sur deux appareils, gratuitement : l'un crée la partie et donne le code à 5 caractères, l'autre le tape.</p>
     <button class="btn" data-act="host" data-arg="">Créer une partie</button>
     <div class="nmrow"><input id="codeIn" maxlength="5" placeholder="CODE" style="text-transform:uppercase;letter-spacing:3px;text-align:center;width:110px"><button class="btn alt" data-act="join" data-arg="">Rejoindre</button></div>`
@@ -1078,7 +1090,7 @@ function handleEvents(t,evs){
 const GP={prev:{},sel:-1,active:false};
 function gpToast(t){let el=$('gpToast');if(!el){el=document.createElement('div');el.id='gpToast';document.body.appendChild(el);}
   el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2500);}
-addEventListener('gamepadconnected',e=>{GP.active=true;gpToast('🎮 Manette connectée');buildControls();gpReset();});
+addEventListener('gamepadconnected',e=>{GP.active=true;gpToast('🎮 Manette connectée'+(mode===2&&gpList().length===1?' → J'+(gpOwner()+1):''));buildControls();if(!running&&!S.tick&&mode===2&&!NET.on)menu();gpReset();});
 addEventListener('gamepaddisconnected',()=>{gpToast('🎮 Manette déconnectée');inputs.forEach(i=>i.gp=null);setTimeout(buildControls,100);});
 function gpList(){try{return [...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected!==false);}catch(e){return [];}}
 function gpButtons(){return [...overlay.querySelectorAll('[data-act]')].filter(b=>!b.disabled&&b.offsetParent!==null);}
@@ -1107,7 +1119,7 @@ function pollGamepads(now){
     const dir=gpDir(g),pressed=i=>!!(g.buttons[i]&&g.buttons[i].pressed),just=i=>pressed(i)&&!prev.btn[i];
     const anyNew=dir&&dir!==prev.dir||g.buttons.some((x,i)=>x.pressed&&!prev.btn[i]);
     if(anyNew){if(!GP.active){GP.active=true;gpMark();}unlockAudio();}
-    const slot=mode===2?Math.min(k,1):0;
+    const slot=gpSlot(k);if(slot<0)return;
     if(menuOpen){
       inputs[slot].gp=null;
       if(dir&&(dir!==prev.dir||now-prev.rep>260)){gpMove(dir);prev.rep=now;}
@@ -1205,6 +1217,7 @@ const ACTS={
   newgame:()=>{newRun();startLevel(curLevel);},
   setMode:a=>setMode(+a),toggleMute:(a,el)=>toggleMute(el),go:()=>go(),restart:()=>restart(),
   menu:()=>{if(NET.on&&NET.host){NET.send({t:'menu'});}menu();},
+  gpFor:a=>{readNames();save.gpFor=+a;persist();inputs.forEach(i=>{i.gp=null;i.keys=[];});buildControls();menu();},
   rnd:a=>{const el=$('nm'+a);if(el){el.value=randName();readNames();}},
   host:()=>hostCreate(),join:()=>joinGame(),
   leave:()=>{netClose();buildControls();menu();}
