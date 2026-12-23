@@ -5,12 +5,14 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.quit();
 let win;
-const dossier = () => { const d = path.join(app.getPath('documents'), 'Parc Animalier'); fs.mkdirSync(d, { recursive: true }); return d; };
+// Documents d'abord ; si Windows le protège (accès contrôlé aux dossiers, OneDrive), dossier du jeu dans AppData.
+let base = null;
+const dossier = () => { if (base) return base; for (const p of [() => path.join(app.getPath('documents'), 'Parc Animalier'), () => path.join(app.getPath('userData'), 'Sauvegardes')]) { try { const d = p(); fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.essai'); fs.writeFileSync(t, 'ok'); fs.unlinkSync(t); return base = d; } catch (e) {} } return base = app.getPath('userData'); };
 const fichier = k => { if (!/^[\w-]+$/.test(k)) throw new Error('nom invalide'); return path.join(dossier(), k + '.json'); };
 const lire = k => { for (const f of [fichier(k), fichier(k) + '.bak']) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {} } return null; };
 ipcMain.handle('lire', (_, k) => lire(k));
 ipcMain.handle('ecrire', (_, k, v) => { // écriture sûre : fichier temporaire puis remplacement, avec copie de secours
-  try { const f = fichier(k); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak'); fs.renameSync(f + '.tmp', f); return true; } catch (e) { return false; } });
+  try { const f = fichier(k); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); try { if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak'); fs.renameSync(f + '.tmp', f); } catch (e) { fs.writeFileSync(f, JSON.stringify(v)); } return true; } catch (e) { console.error(e); return false; } });
 ipcMain.handle('effacer', (_, k) => { for (const x of ['', '.bak']) try { fs.unlinkSync(fichier(k) + x); } catch (e) {} });
 ipcMain.handle('liste', () => { try { return fs.readdirSync(dossier()).filter(f => /^partie-[\w-]+\.json$/.test(f)).map(f => f.slice(0, -5)); } catch (e) { return []; } });
 function ecran(plein, w, h) {

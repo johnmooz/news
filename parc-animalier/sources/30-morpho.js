@@ -2,7 +2,7 @@
 const SPH=(r,a=10,b=8)=>new THREE.SphereGeometry(r,a,b);
 function oeil(S,b,o,dir,r,iris='#2a1608',fendu=false){for(const s of[1,-1]){const h=S.hit(o,[dir[0]*s,dir[1],dir[2]]),n=h.n,p=h.p;
   const P=k=>p.map((v,i)=>v+n[i]*r*k);
-  S.add(b,xf(SPH(r*1.25,10,8),P(-.55)),'#15100c',1);S.add(b,xf(SPH(r,12,9),P(-.12)),iris,2);
+  S.add(b,xf(SPH(r*1.22,10,8),P(-.5)),'#15100c',1);{const c=new C3,t=[0,0,0];let w=0;for(const q of S.prims){const e=Math.exp(-S.d1(q,...p)/(r*.8));c.r+=0;t[0]+=q.col.r*e;t[1]+=q.col.g*e;t[2]+=q.col.b*e;w+=e}c.setRGB(t[0]/w*.8,t[1]/w*.8,t[2]/w*.8);const pau=new THREE.SphereGeometry(r*1.2,12,5,0,TAU,0,1.12);pau.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0,1,0),new V3(n[0]*.25,1,n[2]*.25-.25).normalize()));S.add(b,xf(pau,P(-.1)),c,1)}S.add(b,xf(SPH(r,12,9),P(-.12)),iris,2);
   const f=[n[0]*.8,n[1]*.6,n[2]+.25],l=Math.hypot(...f),e=p.map((v,i)=>v+n[i]*r*-.12+f[i]/l*r*.62);
   S.add(b,xf(SPH(r*.52,8,7),e,[0,0,0],fendu?[.6,1.15,.8]:[1,1,1]),'#050404',2);
   S.add(b,xf(SPH(r*.2,6,5),[e[0]+n[0]*r*.38,e[1]+r*.42,e[2]+r*.3]),'#ffffff',3)}}

@@ -63,7 +63,7 @@ class Sculpt{
       g=this.grad(x,y,z,step*.35);
       W.fill(0);let R=0,G=0,Bc=0,t=0,dm=1e9;const D=[];for(const p of this.prims){const d=this.d1(p,x,y,z);D.push(d);if(d<dm)dm=d}
       this.prims.forEach((p,q)=>{const e=D[q]-dm;if(e>size*.3)return;W[p.b]+=Math.exp(-e/ss);const w=Math.exp(-e/sc);R+=p.col.r*w;G+=p.col.g*w;Bc+=p.col.b*w;t+=w});
-      out.setRGB(R/t,G/t,Bc/t);if(paint)paint(out,x,y,z,g);
+      out.setRGB(R/t,G/t,Bc/t);if(paint)paint(out,x,y,z,g);{const h1=size*.035,h2=size*.1,a=clamp(this.sdf(x+g[0]*h1,y+g[1]*h1,z+g[2]*h1)/h1,0,1),b=clamp(this.sdf(x+g[0]*h2,y+g[1]*h2,z+g[2]*h2)/h2,0,1);out.multiplyScalar((.5+.5*a)*(.62+.38*b))}
       pos.set([x,y,z],i*3);nor.set(g,i*3);co.set([out.r,out.g,out.b],i*3);
       let tot=0;for(let q=0;q<4;q++){let b=0;for(let u=1;u<nb;u++)if(W[u]>W[b])b=u;si[i*4+q]=b;sw[i*4+q]=W[b];tot+=W[b];W[b]=0}
       for(let q=0;q<4;q++)sw[i*4+q]/=tot}
@@ -78,7 +78,11 @@ class Sculpt{
 
 /* Matière des animaux : motifs calculés au pixel dans l'espace de repos */
 const PATTERN_GLSL=`
-uniform int uPat;uniform vec4 uP;uniform vec3 uPc,uPc2;uniform float uFur,uSz;
+uniform int uPat;uniform vec4 uP;uniform vec3 uPc,uPc2;uniform float uFur,uSz,uDens;
+#ifdef POILS
+varying float vC;
+#endif
+
 varying vec3 vR;varying float vMt;
 float h31(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -87,24 +91,29 @@ vec2 vor(vec3 p){vec3 b=floor(p),f=fract(p);float a=9.,c=9.;for(int k=-1;k<=1;k+
 vec3 pelage(vec3 c,vec3 p){float s=uP.x,lt=uP.y;
  if(uPat==1){float w=smoothstep(lt*.8,lt*1.15,p.y);float ph=mix(p.y*s*1.35,(p.z*1.+p.y*.35*sign(p.z+.1))*s,w)+fb(p*s*.18)*3.4;float v=sin(ph);c=mix(c,uPc,smoothstep(-.12,.12,v)*step(uP.z,p.y));}
  else if(uPat==2){vec2 v=vor(p*s+fb(p*s*2.)*.5);float e=smoothstep(.07,.13,v.y-v.x);vec3 b=mix(uPc,uPc2,smoothstep(.0,.6,v.x));c=mix(c,b,e*smoothstep(lt*.45,lt*.9,p.y)*uP.z);}
- else if(uPat==3){float w=smoothstep(lt*.7,lt*1.2,p.y);float ph=mix(p.y*s*1.2,p.z*s+p.y*s*.25,w)+fb(p*s*.3)*6.;float th=.45+.55*n3(p*s*.45+9.);float v=sin(ph);c=mix(c,uPc,smoothstep(th-.1,th+.12,v)*uP.z);}
+ else if(uPat==3){float w=smoothstep(lt*.7,lt*1.2,p.y);float ph=mix(p.y*s*1.2,p.z*s+p.y*s*.25,w)+fb(p*s*.3)*6.;float th=.45+.55*n3(p*s*.45+9.);float v=sin(ph);c=mix(c,uPc,smoothstep(th-.1,th+.12,v)*uP.z*(uP.w>0.?1.-smoothstep(uP.w,uP.w+.09,p.z):1.));}
  else if(uPat==4){vec3 q=p*s+(fb(p*s*1.3)-.4)*.5;vec2 v=vor(q);float r=v.x;float ring=smoothstep(.2,.26,r)*(1.-smoothstep(.36,.42,r));float br=smoothstep(.28,.42,n3(q*3.1));float leg=smoothstep(lt*.6,lt*1.05,p.y);float dot1=1.-smoothstep(.26,.32,r);c=mix(c,uPc2,(1.-smoothstep(.25,.36,r))*leg*uP.z);c=mix(c,uPc,mix(dot1,max(ring*br,uP.w*(1.-smoothstep(.05,.09,r))),leg)*uP.z);}
  else if(uPat==5){vec2 v=vor(p*s);c=mix(c,uPc,(1.-smoothstep(uP.z,uP.z+.06,v.x))*smoothstep(lt*.3,lt*.7,p.y));}
  else if(uPat==6){float v=fb(p*s+4.);c=mix(c,uPc,smoothstep(uP.z,uP.z+.03,v));}
  else if(uPat==7){vec2 v=vor(p*s*vec3(1.,1.4,1.));c*=mix(.55,1.12,smoothstep(.0,.16,v.y-v.x))*(.85+.3*h31(floor(p*s)));}
- else if(uPat==8){float v=abs(n3(p*s)-.5)+.6*abs(n3(p*s*2.3)-.5);c*=mix(.68,1.06,smoothstep(.02,.16,v));}
+ else if(uPat==8){p=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*p;float v=abs(n3(p*s)-.5)+.6*abs(n3(p*s*2.3)-.5);c*=mix(.68,1.06,smoothstep(.02,.16,v));}
  return c;}
 float relief(vec3 p){if(uPat==7){vec2 v=vor(p*uP.x*vec3(1.,1.4,1.));return smoothstep(.0,.2,v.y-v.x)*.07/uP.x;}
- if(uPat==8){return (abs(n3(p*uP.x)-.5)+.6*abs(n3(p*uP.x*2.3)-.5))*.16/uP.x;}
+ if(uPat==8){p=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*p;return (abs(n3(p*uP.x)-.5)+.6*abs(n3(p*uP.x*2.3)-.5))*.16/uP.x;}
  vec3 q=p/uSz;return (n3(q*vec3(150.,100.,45.))+.6*n3(q*vec3(290.,190.,90.)))*.0011*uSz*uFur;}
 `;
 const uTime={value:0};
+/* Pelage : couches superposées dessinées par instances, découpées en mèches */
+const uPoil={value:1};
 function peau(pat=0,o={}){
-  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:o.rough??.86,metalness:0,side:THREE.DoubleSide,envMapIntensity:o.env??.6});
-  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uPat:{value:pat},uP:{value:new THREE.Vector4(...(o.p||[1,1,1,0]))},uPc:{value:col(o.c||'#000')},uPc2:{value:col(o.c2||o.c||'#000')},uFur:{value:o.fur??1},uSz:{value:o.sz||2}});
-    s.vertexShader='attribute float aMat;varying vec3 vR;varying float vMt;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=position;vMt=aMat;');
-    s.fragmentShader=PATTERN_GLSL+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vMt<.5){diffuseColor.rgb=pelage(diffuseColor.rgb,vR);diffuseColor.rgb*=.88+.24*fb(vR*vec3(30.,20.,9.));}')
+  const fab=poils=>{const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:o.rough??.86,metalness:0,side:poils?THREE.FrontSide:THREE.DoubleSide,envMapIntensity:o.env??.6});
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uPat:{value:pat},uP:{value:new THREE.Vector4(...(o.p||[1,1,1,0]))},uPc:{value:col(o.c||'#000')},uPc2:{value:col(o.c2||o.c||'#000')},uFur:{value:o.fur??1},uSz:{value:o.sz||2},uDens:{value:(o.dens||125)/(o.sz||2)},uLg:{value:(o.poil||0)*(o.sz||2)}});
+    s.vertexShader='attribute float aMat;varying vec3 vR;varying float vMt;\n'+(poils?'attribute float aC;varying float vC;uniform float uLg;\n':'')+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=position;vMt=aMat;'+(poils?'vC=aC;transformed+=(normal*.8+vec3(0.,-.42,-.5)*aC)*uLg*aC;':''));
+    s.fragmentShader=(poils?'#define POILS\n':'')+PATTERN_GLSL+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>\nif(vMt<.5){diffuseColor.rgb=pelage(diffuseColor.rgb,vR);diffuseColor.rgb*=.88+.24*fb(vR*vec3(30.,20.,9.));}
+#ifdef POILS
+if(vMt>.5)discard;{vec3 q=vR*uDens+vC*vec3(.0,.55,.35);vec3 ce=floor(q),fr=fract(q)-.5;float hh=.35+.65*h31(ce+3.1);float ra=.62*(1.-vC/hh);if(vC>hh||length(fr)>ra+.08)discard;diffuseColor.rgb*=(.58+.62*vC)*(.8+.4*h31(ce+7.7));}
+#endif`)
      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(vMt>1.5)roughnessFactor=.08;')
      .replace('#include <normal_fragment_maps>',`if(vMt<.5){float hh=relief(vR);vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition);vec3 R1=cross(sy,normal),R2=cross(normal,sx);float det=dot(sx,R1)*faceDirection;vec3 gr=sign(det)*(dFdx(hh)*R1+dFdy(hh)*R2);float fade=1.-smoothstep(14.,40.,length(vViewPosition));normal=normalize(abs(det)*normal+gr*fade);}`)
      .replace('#include <opaque_fragment>','if(vMt<.5){float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=diffuseColor.rgb*fr*.45*uFur*(.25+saturate(reflectedLight.directDiffuse.g+reflectedLight.indirectDiffuse.g));}\n#include <opaque_fragment>')};
-  m.customProgramCacheKey=()=>'peau';return m}
+  m.customProgramCacheKey=()=>'peau'+(poils?'P':'');return m};const m=fab(0);if(o.poil)m.poils=fab(1);return m}
