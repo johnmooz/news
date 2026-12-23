@@ -119,7 +119,11 @@ select{font-size:16px;padding:8px;border-radius:10px;background:#0b1222;color:#f
       <li>🚇 À gauche et à droite, chaque voie entre dans un <b>tunnel de couleur</b> (cadre coloré + symbole).</li>
       <li>🔢 À côté des tunnels d'où partent les trains, un <b>rond de la couleur du prochain train</b> compte de <b>5 à 0</b> ; les petits rectangles dessous montrent sa longueur. À <b>0</b>, le train sort.</li>
       <li>🎯 Les trains de gauche traversent vers la droite, ceux de droite vers la gauche. Chaque train doit rentrer dans le <b>tunnel de sa couleur</b>, de l'autre côté.</li>
-      <li>🔀 Touche un <b>aiguillage</b> (rond vert) pour le basculer (il devient orange avec une flèche) : les trains qui passent dessus changent de voie.</li>
+      <li>🔀 Touche un <b>aiguillage</b> pour choisir parmi <b>4 positions</b> (chaque toucher passe à la suivante) :
+        <br>• <b>vers la droite</b> (orange, flèche ➡) : les trains qui roulent vers la droite montent ou descendent sur la voie voisine ;
+        <br>• <b>vers la gauche</b> (orange, flèche ⬅) : pareil pour les trains qui roulent vers la gauche ;
+        <br>• <b>des 2 côtés</b> (rouge, 2 flèches) : tous les trains changent de voie ;
+        <br>• <b>rien</b> (vert, trait) : tout le monde va tout droit.</li>
       <li>✋ Touche un <b>train</b> pour l'arrêter, et encore une fois pour qu'il reparte.</li>
       <li>💥 Deux trains qui se touchent, ou un train dans le mauvais tunnel, coûtent un ❤️. Il y en a 3 par niveau.</li>
       <li>🚃 Certains trains sont courts, d'autres longs : un long train met plus de temps à libérer un aiguillage !</li>
@@ -332,7 +336,7 @@ function moveTrain(t,dist){
       if(f>=1){ t.lane=t.dg.to; t.y=laneY(t.lane); t.x=t.dg.x1; t.dg=null; }
     } else {
       const nx=t.x+t.dir*st; let hit=null;
-      for(const s of SW){ if(s.lane===t.lane && s.sel && (t.dir>0?(s.x>t.x&&s.x<=nx):(s.x<t.x&&s.x>=nx))){ hit=s; break; } }
+      for(const s of SW){ if(s.lane===t.lane && (s.sel&(t.dir>0?1:2)) && (t.dir>0?(s.x>t.x&&s.x<=nx):(s.x<t.x&&s.x>=nx))){ hit=s; break; } }
       t.x=nx;
       if(hit){ t.dg={x0:hit.x,x1:hit.x+t.dir*D,y0:laneY(hit.lane),y1:laneY(hit.to),to:hit.to};
         const f=clamp((t.x-t.dg.x0)/(t.dg.x1-t.dg.x0),0,1); t.y=t.dg.y0+(t.dg.y1-t.dg.y0)*f; }
@@ -438,10 +442,11 @@ function pickAt(wx,wy,rad){
   SW.forEach((s,i)=>{ const d=Math.hypot(s.x-wx,laneY(s.lane)-wy); if(d<bd){ bd=d; best={k:'sw',i}; } });
   return best;
 }
+const SWNAME=['🔀 Aiguillage : tout droit','🔀 Aiguillage : changement de voie vers la droite ➡','🔀 Aiguillage : changement de voie vers la gauche ⬅','🔀 Aiguillage : changement de voie des 2 côtés ⬅➡'];
 function doAct(k,i){ initAudio(); if(ROLE==='client'){ netSend({t:'act',k,i}); if(k==='sw') sfx('switch'); return; } act(k,i); }
 function act(k,i){
   if(state!=='play'&&state!=='countdown') return;
-  if(k==='sw'){ const s=SW[i]; if(!s) return; s.sel=s.sel?0:1; ev('sw'); }
+  if(k==='sw'){ const s=SW[i]; if(!s) return; s.sel=(s.sel+1)%4; ev('sw'); if(ROLE==='solo') message(SWNAME[s.sel]); }
   else if(k==='tr'){ const t=TR.find(x=>x.id===i); if(!t) return; t.stopped=!t.stopped; ev(t.stopped?'stop':'go'); }
 }
 
@@ -632,11 +637,14 @@ function drawWorld(c,V,cw,ch,opt){
   // aiguillages basculés : lueur + rails brillants + pointillés animés
   for(const sw of SW){ if(!sw.sel) continue;
     const y0=laneY(sw.lane), y1=laneY(sw.to);
-    c.lineCap='round'; c.strokeStyle='rgba(255,214,0,'+(.22+.1*Math.sin(tt*5))+')'; c.lineWidth=.62*s;
-    c.beginPath(); c.moveTo(X(sw.x-D),Y(y1)); c.lineTo(X(sw.x),Y(y0)); c.lineTo(X(sw.x+D),Y(y1)); c.stroke();
-    drawRails(c,V,{x0:sw.x,y0,x1:sw.x+D,y1},'bright'); drawRails(c,V,{x0:sw.x,y0,x1:sw.x-D,y1},'bright');
-    c.setLineDash([.18*s,.22*s]); c.lineDashOffset=-tt*s*1.5; c.strokeStyle='rgba(255,235,59,.9)'; c.lineWidth=Math.max(1,.06*s);
-    c.beginPath(); c.moveTo(X(sw.x-D),Y(y1)); c.lineTo(X(sw.x),Y(y0)); c.lineTo(X(sw.x+D),Y(y1)); c.stroke(); c.setLineDash([]);
+    for(const side of [1,-1]){ if(!(sw.sel&(side>0?1:2))) continue;
+      const xe=sw.x+side*D;
+      c.lineCap='round'; c.strokeStyle='rgba(255,214,0,'+(.22+.1*Math.sin(tt*5))+')'; c.lineWidth=.62*s;
+      c.beginPath(); c.moveTo(X(sw.x),Y(y0)); c.lineTo(X(xe),Y(y1)); c.stroke();
+      drawRails(c,V,{x0:sw.x,y0,x1:xe,y1},'bright');
+      c.setLineDash([.18*s,.22*s]); c.lineDashOffset=-tt*s*1.5; c.strokeStyle='rgba(255,235,59,.9)'; c.lineWidth=Math.max(1,.06*s);
+      c.beginPath(); c.moveTo(X(sw.x),Y(y0)); c.lineTo(X(xe),Y(y1)); c.stroke(); c.setLineDash([]);
+    }
   }
   // fumée des locomotives
   const alive=new Set();
@@ -670,12 +678,19 @@ function drawWorld(c,V,cw,ch,opt){
     c.fillStyle='rgba(0,0,0,.4)'; c.beginPath(); c.arc(x+.05*s,y+.07*s,r*1.1,0,6.283); c.fill();
     c.fillStyle='#37474f'; c.beginPath(); c.arc(x,y,r*1.1,0,6.283); c.fill();
     const gg=c.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);
-    if(sw.sel){ gg.addColorStop(0,'#ffe082'); gg.addColorStop(.6,'#f59e0b'); gg.addColorStop(1,'#b45309'); }
+    if(sw.sel===3){ gg.addColorStop(0,'#fca5a5'); gg.addColorStop(.6,'#ef4444'); gg.addColorStop(1,'#991b1b'); }
+    else if(sw.sel){ gg.addColorStop(0,'#ffe082'); gg.addColorStop(.6,'#f59e0b'); gg.addColorStop(1,'#b45309'); }
     else { gg.addColorStop(0,'#a7f3c4'); gg.addColorStop(.6,'#22c55e'); gg.addColorStop(1,'#15803d'); }
     c.fillStyle=gg; c.strokeStyle='#fff'; c.lineWidth=Math.max(1.5,.05*s); c.beginPath(); c.arc(x,y,r,0,6.283); c.fill(); c.stroke();
     c.lineCap='round'; c.lineJoin='round';
     const glyph=()=>{ c.beginPath();
-      if(sw.sel){ const up=sw.to<sw.lane?-1:1; c.moveTo(x,y-up*r*.5); c.lineTo(x,y+up*r*.55); c.moveTo(x-r*.38,y+up*r*.18); c.lineTo(x,y+up*r*.58); c.lineTo(x+r*.38,y+up*r*.18); }
+      if(sw.sel){ const up=sw.to<sw.lane?-1:1;
+        for(const side of [1,-1]){ if(!(sw.sel&(side>0?1:2))) continue;
+          const one=sw.sel!==3, ox=one?-side*r*.28:0, oy=one?-up*r*.28:0;
+          const tx=x+ox+side*r*.62, ty=y+oy+up*r*.62, bx=x+ox, by=y+oy;
+          const ux=(tx-bx), uy=(ty-by), L=Math.hypot(ux,uy), ax=ux/L, ay=uy/L, hw=r*.3;
+          c.moveTo(bx,by); c.lineTo(tx,ty);
+          c.moveTo(tx-ax*hw-ay*hw,ty-ay*hw+ax*hw); c.lineTo(tx,ty); c.lineTo(tx-ax*hw+ay*hw,ty-ay*hw-ax*hw); } }
       else { c.moveTo(x-r*.5,y); c.lineTo(x+r*.5,y); } c.stroke(); };
     c.strokeStyle='rgba(0,0,0,.35)'; c.lineWidth=Math.max(3,.12*s); glyph();
     c.strokeStyle='#fff'; c.lineWidth=Math.max(2,.08*s); glyph();
@@ -1001,7 +1016,7 @@ function openIntro(n){
    <li>🚇 Départs : <b>${nL}</b> à gauche${nR?`, <b>${nR}</b> à droite (ils roulent vers la gauche !)`:''}.</li>
    <li>🚆 <b>${CFG.trains}</b> trains à faire passer, de 2 à ${CFG.maxLen} wagons.</li>
    <li>🎯 Chaque train doit rentrer dans le <b>tunnel de sa couleur</b> de l'autre côté.</li>
-   <li>🔀 Touche les ronds verts pour changer les aiguillages, ✋ touche un train pour l'arrêter.</li>
+   <li>🔀 Chaque aiguillage a 4 positions : ➡ droite, ⬅ gauche, ⬅➡ les deux, — rien. ✋ Touche un train pour l'arrêter.</li>
    <li>❤️ 3 cœurs : une collision ou un mauvais tunnel en coûte un.</li>`;
   only('sIntro');
 }
