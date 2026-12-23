@@ -56,7 +56,11 @@
     if (decimales != null) return n.toLocaleString("fr-FR", { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
     return n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
   }
-  function formatScore(s, unite, decimales) { return formatNombre(s, decimales) + (unite || ""); }
+  // unité spéciale "#m-n" : un niveau codé monde*100 + niveau (402 -> "4-2")
+  function formatScore(s, unite, decimales) {
+    if (unite === "#m-n") { const n = Math.round(Number(s)); return Math.floor(n / 100) + "-" + (n % 100); }
+    return formatNombre(s, decimales) + (unite || "");
+  }
   // "2026-12-18" -> "18/12/2026" ; "2026-12-18 18:58" -> "18/12/2026 à 18h58"
   function formatDate(d) {
     if (!d) return "";
