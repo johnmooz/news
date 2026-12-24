@@ -159,8 +159,8 @@ const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const clean=(s,n)=>String(s==null?'':s).replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g,' ').replace(/\s+/g,' ').trim().slice(0,n);
 const store={get(k){try{return sessionStorage.getItem('croque-'+k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem('croque-'+k,v)}catch(e){}},del(k){try{sessionStorage.removeItem('croque-'+k)}catch(e){}}};
 const keep={get(k){try{return localStorage.getItem('croque-'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('croque-'+k,v)}catch(e){}}};
-const COVERS=['#2742c7','#c62f3b','#0f7a55','#7a35b8','#b5500a','#0b7285','#b02a78','#5b4a3a'];
-const MAX=8,PREFIX='croquemots-',WMAX=60;
+const COVERS=['#2742c7','#c62f3b','#0f7a55','#7a35b8','#b5500a','#0b7285','#b02a78','#5b4a3a','#16243f','#5c6b12','#5c6272','#6d1433'];
+const MAX=12,PREFIX='croquemots-',WMAX=60;
 
 /* ---------- idées de mots ---------- */
 const IDEAS={
@@ -169,6 +169,8 @@ Expressions:"poser un lapin|avoir un chat dans la gorge|tomber dans les pommes|d
 Situations:"un escargot qui fait du ski|une vache en montgolfière|un pingouin chez le coiffeur|un robot amoureux d'un grille-pain|un fantôme qui a peur du noir|une girafe dans l'ascenseur|un vampire chez le dentiste|un pirate qui a le mal de mer|un cactus qui veut un câlin|une taupe au cinéma|un ours qui fait du yoga|un requin végétarien|une mamie en skateboard|un éléphant sur un vélo|un chat qui conduit un bus|une licorne chez le garagiste|un hérisson qui gonfle des ballons|un dragon enrhumé|un crocodile chez le coiffeur|une sorcière en panne de balai|un astronaute qui pêche|un mouton qui n'arrive pas à dormir|un ninja qui fait la vaisselle|une pieuvre qui fait la cuisine|un canard en costume cravate|une momie qui prend sa douche|un bonhomme de neige à la plage|un chien qui promène son maître|une poule au volant|un kangourou qui a perdu ses clés|un roi coincé aux toilettes|un extraterrestre au supermarché|un squelette à la piscine|un facteur poursuivi par une oie|un poisson rouge qui regarde la télé|une tortue flashée pour excès de vitesse|un magicien qui rate son tour|un hippopotame danseur étoile|un paresseux en retard|une abeille allergique aux fleurs".split('|'),
 Noël:"le père Noël coincé dans la cheminée|une bûche|un sapin|un renne|une boule de neige|un lutin|une guirlande qui clignote|un bonhomme de neige|un traîneau|une chaussette pleine de cadeaux|un pull de Noël moche|une dinde trop cuite|un calendrier de l'avent|un cadeau raté|un renne qui fait grève|un lutin qui fait la sieste|le chat dans le sapin|une crise de foie|des marrons chauds|un pain d'épices|un sucre d'orge|le père Noël à la plage|le père Noël au régime|une bataille de boules de neige|une étoile filante|un casse-noisette|un tonton qui s'endort à table|une montagne de papier cadeau|un traîneau en panne d'essence|un sapin qui perd ses aiguilles".split('|')};
 const NAMES=['Gribouille','Mine de Rien','Pastel','Tache d’Encre','Zigzag','Taille-Crayon','Barbouille','Patate','Gommette','Coloriage','Moustache','Rature','Crayonou','Fusain','Pinceau','Croûton','Bidouille','Mirliton','Cornichon','Tartine'];
+
+const BOTS=['Pixel','Boulon','Circuit','Puce','Bug','Octet','Turbine','Robotin','Bidule','Zinzin','Ampère','Ressort'];
 
 /* ---------- sons : tout est synthétisé, aucun fichier à charger ---------- */
 let AC=null,BUS=null,NOISE=null,mute=keep.get('mute')==='1',music=keep.get('music')!=='0';
@@ -313,13 +315,15 @@ const CHRONO={0:null,1:{write:60,draw:120,guess:60},2:{write:30,draw:60,guess:30
 const kindOf=r=>r===0?'write':r%2?'draw':'guess';
 const bookOf=(i,r,n)=>((i-r)%n+n)%n;
 const conns=new WeakMap();
-function hostNew(code,name){H={code,gid:0,phase:'lobby',players:[{pid:'host',name,c:0,on:true,gone:false}],set:{chrono:0},round:0,books:[],done:[],show:null,endAt:0}}
+/* jusqu'à 6 joueurs : autant de tours que de joueurs. Au-delà : au choix, de 6 au nombre de joueurs */
+const roundsFor=()=>{const n=H.players.length;return n<=6?n:Math.max(6,Math.min(n,H.set.rounds||n))};
+function hostNew(code,name){H={code,gid:0,phase:'lobby',players:[{pid:'host',name,c:0,on:true,gone:false}],set:{chrono:0,rounds:0},round:0,books:[],done:[],show:null,endAt:0}}
 function hostSave(){if(!H)return;store.set('host',JSON.stringify({...H,players:H.players.map(({conn,seen,...p})=>p),at:Date.now()}))}
 function sendTo(p,m){if(p.pid==='host'){onMsg(m);return}try{if(p.conn&&p.conn.open)p.conn.send(m)}catch(e){}}
 function stateFor(i){
- return {t:'st',phase:H.phase,gid:H.gid,code:H.code,you:i,set:H.set,round:H.round,total:H.players.length,
+ return {t:'st',phase:H.phase,gid:H.gid,code:H.code,you:i,set:H.set,round:H.round,total:H.phase==='lobby'?roundsFor():H.T||H.players.length,
   left:H.endAt?Math.max(0,H.endAt-Date.now()):null,show:H.show,
-  players:H.players.map((p,k)=>({n:p.name,c:p.c,on:p.on,done:!!H.done[k],gone:p.gone}))};
+  players:H.players.map((p,k)=>({n:p.name,c:p.c,on:p.on,done:!!H.done[k],gone:p.gone,b:!!p.bot}))};
 }
 function taskFor(i){
  const n=H.players.length,b=bookOf(i,H.round,n),book=H.books[b],prev=book[H.round-1]||null,kind=kindOf(H.round);
@@ -329,19 +333,36 @@ function pushState(){if(!H)return;H.players.forEach((p,i)=>sendTo(p,stateFor(i))
 function pushBook(b,p){const m={t:'book',gid:H.gid,b,items:H.books[b]};p?sendTo(p,m):H.players.forEach(q=>sendTo(q,m))}
 function hostStart(){
  if(!H||H.phase==='play'||H.phase==='show')return;H.players=H.players.filter(p=>p.on);if(H.players.length<2){pushState();return}
- H.players.forEach((p,i)=>{p.gone=false;p.c=i});H.gid=Date.now()%1e9;H.phase='play';H.round=-1;H.show=null;H.books=H.players.map(()=>[]);nextRound();
+ H.players.forEach((p,i)=>{p.gone=false;p.c=i});H.gid=Date.now()%1e9;H.phase='play';H.round=-1;H.show=null;H.books=H.players.map(()=>[]);H.T=roundsFor();nextRound();
 }
 function nextRound(){
  H.round++;const n=H.players.length;
- if(H.round>=n){H.phase='show';H.round=n-1;H.endAt=0;H.show={b:0,n:0};pushBook(0);pushState();return}
+ if(H.round>=(H.T||n)){H.phase='show';H.round=(H.T||n)-1;H.endAt=0;H.show={b:0,n:0};pushBook(0);pushState();return}
  H.done=H.players.map(()=>false);const ch=CHRONO[H.set.chrono];H.endAt=ch?Date.now()+ch[kindOf(H.round)]*1000+800:0;
- H.players.forEach((p,i)=>{if(p.gone)fill(i)});
+ H.players.forEach((p,i)=>{if(p.gone)fill(i,true)});
  H.players.forEach((p,i)=>sendTo(p,taskFor(i)));
  if(H.done.every(Boolean)){nextRound();return}
- pushState();
+ pushState();botsGo();
 }
+/* ordinateurs : joués par le téléphone de l'hôte */
+let iaP=null;
+function loadIA(){return window.CROQUE_IA?Promise.resolve():iaP=iaP||new Promise((ok,ko)=>{const s=document.createElement('script');s.src='croque-mots-ia.js';s.onload=ok;s.onerror=()=>{iaP=null;ko()};document.head.appendChild(s)})}
+function botAnswer(i){
+ const I=window.CROQUE_IA,k=kindOf(H.round),b=H.books[bookOf(i,H.round,H.players.length)],pv=b[H.round-1];
+ if(k==='write'||(k==='guess'&&(!pv||pv.x))){const L=Object.values(IDEAS).slice(0,3).flat(),ok=I?L.filter(t=>I.subjects(t).length):L;return {k:'t',v:rnd(ok),by:i}}
+ if(!I)return null;
+ try{if(k==='draw'){const d=I.draw(pv.v);return {k:'d',s:cleanOps(d.s),by:i,g:d.g}}return {k:'t',v:clean(I.guess(pv.s,pv.g),WMAX),by:i}}catch(e){return null}
+}
+function botsGo(){
+ if(!H||H.phase!=='play')return;const gid=H.gid,r=H.round,k=kindOf(r);
+ H.players.forEach((p,i)=>{if(!p.bot||H.done[i])return;setTimeout(()=>loadIA().catch(()=>{}).then(()=>{
+  if(!H||H.phase!=='play'||H.gid!==gid||H.round!==r||H.done[i])return;const e=botAnswer(i);if(!e)fill(i);else{H.books[bookOf(i,r,H.players.length)][r]=e;H.done[i]=true}check()}),
+  (k==='draw'?4000:2000)+Math.random()*(k==='draw'?6000:4000))});
+}
+function addBot(){if(!H||H.phase!=='lobby'||H.players.length>=MAX)return;loadIA().catch(()=>{});H.players.push({pid:'bot'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),bot:true,name:uniq(rnd(BOTS.filter(b=>!H.players.some(p=>p.name===b)))||'Robot'),c:H.players.length,on:true,gone:false});pushState()}
 /* joueur absent ou hors délai : le carnet avance quand même */
-function fill(i){
+function fill(i,sub){
+ if(sub){const e=botAnswer(i);if(e){e.r=1;H.books[bookOf(i,H.round,H.players.length)][H.round]=e;H.done[i]=true;return}}
  const b=H.books[bookOf(i,H.round,H.players.length)],k=kindOf(H.round);
  let e;if(k==='draw')e={k:'d',s:[],by:i,x:1};
  else{const last=[...b].reverse().find(q=>q.k==='t');e={k:'t',v:last?last.v:rnd(IDEAS.Mots),by:i,x:1}}
@@ -355,7 +376,7 @@ function hostSubmit(i,m){
  check();
 }
 function check(){if(H.done.every(Boolean))nextRound();else pushState()}
-function hostSkip(i){if(!H||H.phase!=='play'||H.done[i]||!H.players[i])return;if(!H.players[i].on)H.players[i].gone=true;fill(i);check()}
+function hostSkip(i){if(!H||H.phase!=='play'||H.done[i]||!H.players[i])return;if(!H.players[i].on)H.players[i].gone=true;fill(i,true);check()}
 function hostNext(i,m){
  if(!H||H.phase!=='show'||!H.show||m.b!==H.show.b||m.n!==H.show.n||(i!==0&&i!==H.show.b))return;
  const L=H.books[H.show.b].length;
@@ -370,11 +391,11 @@ function refuse(c,why){try{c.send({t:'no',why})}catch(e){}setTimeout(()=>{try{c.
 function hostData(c,m){
  if(!H||!m||typeof m!=='object')return;
  if(m.t==='hello'){
-  const pid=clean(m.pid,40),nm=clean(m.name,14);if(!pid||pid==='host')return;
+  const pid=clean(m.pid,40).replace(/^bot/,'j-bot'),nm=clean(m.name,14);if(!pid||pid==='host'||/^bot/.test(pid))return;
   let p=H.players.find(q=>q.pid===pid)||H.players.find(q=>q.pid!=='host'&&!q.on&&nm&&q.name.toLowerCase()===nm.toLowerCase());
   if(!p){
    if(H.phase!=='lobby')return refuse(c,'La partie a déjà commencé. Attends la prochaine !');
-   if(H.players.length>=MAX)return refuse(c,'La partie est complète (8 joueurs).');
+   if(H.players.length>=MAX){let k=H.players.length-1;while(k>0&&!H.players[k].bot)k--;if(k<1)return refuse(c,'La partie est complète ('+MAX+' joueurs).');H.players.splice(k,1);H.players.forEach((q,j)=>q.c=j)}
    p={pid,name:uniq(nm),c:H.players.length,gone:false};H.players.push(p);
   }
   const old=p.conn;p.pid=pid;p.conn=c;p.on=true;p.gone=false;p.seen=Date.now();conns.set(c,p);if(old&&old!==c){try{old.close()}catch(e){}}
@@ -392,7 +413,7 @@ function hostData(c,m){
 function lost(p,bye){
  if(!H||!H.players.includes(p))return;p.on=false;
  if(H.phase==='lobby'){if(bye||!p.conn||!p.conn.open){H.players=H.players.filter(q=>q!==p);H.players.forEach((q,i)=>q.c=i)}}
- else if(bye&&H.phase==='play'){const i=H.players.indexOf(p);p.gone=true;if(!H.done[i]){fill(i);check();return}}
+ else if(bye&&H.phase==='play'){const i=H.players.indexOf(p);p.gone=true;if(!H.done[i]){fill(i,true);check();return}}
  pushState();
 }
 function kick(i){const p=H&&H.players[i];if(!p||i===0||H.phase!=='lobby')return;H.players.splice(i,1);H.players.forEach((q,k)=>q.c=k);if(p.conn)refuse(p.conn,'L’hôte t’a retiré de la partie.');pushState()}
@@ -416,15 +437,15 @@ function hostOpen(code,tries){
  })).catch(e=>{if(e&&e.type==='unavailable-id'&&tries>0)return new Promise(r=>setTimeout(r,H?2500:0)).then(()=>hostOpen(H?code:mkCode(),tries-1));throw e});
 }
 async function createGame(name){
- const code=await hostOpen(mkCode(),4);N.role='host';N.code=code;N.stop=false;hostNew(code,name);awake();pushState();
+ const code=await hostOpen(mkCode(),4);N.role='host';N.code=code;N.stop=false;hostNew(code,name);awake();pushState();loadIA().catch(()=>{});
 }
 async function resumeHost(s){
- H=s;H.players.forEach(p=>{p.on=p.pid==='host';p.conn=null});
- if(H.phase==='lobby')H.players=H.players.slice(0,1);
+ H=s;H.players.forEach(p=>{p.on=p.pid==='host'||!!p.bot;p.conn=null});
+ if(H.phase==='lobby'){H.players=H.players.filter(p=>p.on);H.players.forEach((p,i)=>p.c=i)}
  if(H.endAt)H.endAt=Math.max(H.endAt,Date.now()+20000);
  try{await hostOpen(H.code,14)}catch(e){H=null;throw e}
  N.role='host';N.code=H.code;N.stop=false;awake();
- if(H.phase==='play')onMsg(taskFor(0));
+ loadIA().catch(()=>{});if(H.phase==='play'){onMsg(taskFor(0));botsGo()}
  if(H.books.length&&H.phase!=='play')H.books.forEach((_,b)=>{if(H.phase==='end'||b<=H.show.b)pushBook(b,H.players[0])});
  pushState();
 }
@@ -460,7 +481,7 @@ function toHost(m){if(N.role==='host'){m.t==='sub'?hostSubmit(0,m):hostNext(0,m)
 setInterval(()=>{
  const now=Date.now();
  if(N.role==='host'&&H){
-  let ch=false;H.players.forEach(p=>{if(p.pid==='host')return;sendTo(p,{t:'ping'});if(p.on&&now-p.seen>16000){p.on=false;ch=true}});
+  let ch=false;H.players.forEach(p=>{if(p.pid==='host'||p.bot)return;sendTo(p,{t:'ping'});if(p.on&&now-p.seen>16000){p.on=false;ch=true}});
   if(ch)pushState();
   if(H.phase==='play'&&H.endAt&&now>H.endAt+5000){H.players.forEach((p,i)=>{if(!H.done[i])fill(i)});nextRound()}
  }else if(N.role==='guest'&&!retrying&&now-N.last>16000)guestLost();
@@ -488,8 +509,8 @@ function onMsg(m){
   const pv=m.prev;C.task={gid:+m.gid,round:+m.round,kind:['write','draw','guess'].includes(m.kind)?m.kind:'write',book:+m.book||0,prev:pv?item(pv):null};return}
  if(m.t==='book'&&Array.isArray(m.items)){if(C.gid!==m.gid){C.books={};C.gid=m.gid}C.books[+m.b]=m.items.map(item);return}
  if(m.t==='st'&&Array.isArray(m.players)){
-  m.players=m.players.slice(0,MAX).map(p=>({n:clean(p.n,16)||'?',c:(+p.c||0)%8,on:!!p.on,done:!!p.done,gone:!!p.gone}));
-  m.you=+m.you||0;m.code=clean(m.code,8);m.round=+m.round||0;m.total=m.players.length;m.set={chrono:+((m.set||{}).chrono)||0};if(m.show)m.show={b:+m.show.b||0,n:+m.show.n||0};
+  m.players=m.players.slice(0,MAX).map(p=>({n:clean(p.n,16)||'?',c:(+p.c||0)%12,on:!!p.on,done:!!p.done,gone:!!p.gone,b:!!p.b}));
+  m.you=+m.you||0;m.code=clean(m.code,8);m.round=+m.round||0;m.total=+m.total||m.players.length;m.set={chrono:+((m.set||{}).chrono)||0};if(m.show)m.show={b:+m.show.b||0,n:+m.show.n||0};
   const o=C.st;if(o&&o.gid===m.gid&&o.phase===m.phase){const a=o.players.length,b=m.players.length,cnt=q=>q.players.filter(p=>p.done).length;
    if(m.phase==='lobby'&&a!==b)sfx(b>a?'join':'left');else if(m.phase==='play'&&o.round===m.round){if(o.players.filter(p=>p.on).length>m.players.filter(p=>p.on).length)sfx('left');else if(cnt(m)>cnt(o)&&o.players[m.you]&&o.players[m.you].done===m.players[m.you].done)sfx('ready')}}
   C.st=m;C.end=m.left==null?0:Date.now()+(+m.left||0);
@@ -497,8 +518,8 @@ function onMsg(m){
   render();
  }
 }
-const item=e=>e&&e.k==='d'?{k:'d',s:cleanOps(e.s),by:+e.by||0,x:!!e.x}:{k:'t',v:clean(e&&e.v,WMAX),by:+(e&&e.by)||0,x:!!(e&&e.x)};
-const cover=c=>{document.documentElement.style.setProperty('--cover',COVERS[c%8]);$('meta[name=theme-color]').content=COVERS[c%8]};
+const item=e=>e&&e.k==='d'?{k:'d',s:cleanOps(e.s),by:+e.by||0,x:!!e.x,r:!!e.r}:{k:'t',v:clean(e&&e.v,WMAX),by:+(e&&e.by)||0,x:!!(e&&e.x),r:!!(e&&e.r)};
+const cover=c=>{document.documentElement.style.setProperty('--cover',COVERS[c%12]);$('meta[name=theme-color]').content=COVERS[c%12]};
 const nb=p=>`<span class="nb" style="--c:${COVERS[p.c]}" aria-hidden="true">${esc(p.n[0].toUpperCase())}</span>`;
 const de=n=>/^[aeiouyhàâéèêëîïôùûœ]/i.test(n)?'d’'+n:'de '+n;
 const muteBtn=()=>'<button class="ghost" id="mute" aria-label="Réglages du son">Son</button>';
@@ -520,7 +541,7 @@ function render(){
  else if(s.phase==='show')showScreen(fresh);
  else endScreen(fresh);
 }
-function ready(){const r=$('#rdy');if(r)r.textContent=C.st.players.filter(p=>p.done).length+'/'+C.st.total+' prêts'}
+function ready(){const r=$('#rdy');if(r)r.textContent=C.st.players.filter(p=>p.done).length+'/'+C.st.players.length+' prêts'}
 const roundTop=()=>{const s=C.st;return `<div class="top"><b>Tour ${s.round+1}/${s.total}</b><span id="rdy" class="note" style="color:#fff"></span><span class="timer" id="timer" role="timer"></span>${muteBtn()}<button class="ghost" id="quit">Quitter</button></div>`};
 
 /* accueil */
@@ -538,13 +559,13 @@ function home(msg){
   ${code?'':`<button class="go big" id="create">Créer une partie</button><div class="or">ou</div>`}
   <div><label for="code">${code?'Code de la partie':'Rejoindre avec un code'}</label><div class="row"><input type="text" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="4 lettres" value="${esc(code)}"><button class="${code?'go':'alt'}" id="join" style="min-height:52px">Rejoindre</button></div></div>
   ${code?'<button class="alt" id="create">Créer plutôt ma partie</button>':''}
-  <p id="msg" class="${msg?'err':'note'}" role="status">${esc(msg||'De 2 à 8 joueurs, chacun sur son téléphone ou son ordinateur.')}</p>
+  <p id="msg" class="${msg?'err':'note'}" role="status">${esc(msg||'Jusqu’à 12 joueurs, chacun sur son écran. Des ordinateurs peuvent compléter la partie.')}</p>
  </section>
  <section class="sheet"><h3>Comment on joue</h3><ol class="steps">
   <li><i>1</i><span>Chacun écrit un mot ou une expression dans son carnet, puis le passe au voisin.</span></li>
   <li><i>2</i><span>Tu reçois un mot : dessine-le, sans lettres ni chiffres.</span></li>
   <li><i>3</i><span>Tu reçois un dessin : écris ce que tu y vois.</span></li>
-  <li><i>4</i><span>Il y a autant de tours que de joueurs. À la fin, on ouvre chaque carnet tous ensemble.</span></li></ol></section>
+  <li><i>4</i><span>Il y a autant de tours que de joueurs (au-delà de 6, l’hôte choisit). À la fin, on ouvre chaque carnet tous ensemble.</span></li></ol></section>
  </main>`;
  const nm=()=>{const v=clean($('#name').value,14)||rnd(NAMES);$('#name').value=v;keep.set('name',v);return v};
  const say=(t,e)=>{const m=$('#msg');if(m){m.textContent=t;m.className=e?'err':'note'}if(e)sfx('err')};
@@ -562,8 +583,9 @@ function lobby(){
  $('#app').innerHTML=`<main class="wrap"><div class="top"><b>Croque-Mots</b>${muteBtn()}<button class="ghost" id="quit">Quitter</button></div>
  <section class="sheet codebox stack"><div><span class="note">Code de la partie</span><strong>${esc(s.code)}</strong></div>
  <button class="alt" id="share">Partager le code</button></section>
- <section class="sheet"><h3>Joueurs ${n}/${MAX}</h3><ul class="plist">${s.players.map((p,i)=>`<li>${nb(p)}<span class="n">${esc(p.n)}</span>${i===s.you?'<span class="tag">toi</span>':i===0?'<span class="tag">hôte</span>':''}${host&&i?`<button class="alt" data-kick="${i}" aria-label="Retirer ${esc(p.n)}">Retirer</button>`:''}</li>`).join('')}</ul>
- ${n===2?'<p class="note" style="margin-top:12px">À 2, il n’y a qu’un mot puis un dessin. Le jeu prend tout son sel à partir de 3.</p>':''}</section>
+ <section class="sheet"><h3>Joueurs ${n}/${MAX}</h3><ul class="plist">${s.players.map((p,i)=>`<li>${nb(p)}<span class="n">${esc(p.n)}</span>${i===s.you?'<span class="tag">toi</span>':i===0?'<span class="tag">hôte</span>':p.b?'<span class="tag">ordinateur</span>':''}${host&&i?`<button class="alt" data-kick="${i}" aria-label="Retirer ${esc(p.n)}">Retirer</button>`:''}</li>`).join('')}</ul>
+ ${n===2?'<p class="note" style="margin-top:12px">À 2, il n’y a qu’un mot puis un dessin. Le jeu prend tout son sel à partir de 3.</p>':''}${host?`<button class="alt" id="bot" style="width:100%;margin-top:12px" ${n>=MAX?'disabled':''}>Ajouter un ordinateur</button>${s.players.some(p=>p.b)?'<p class="note" style="margin-top:10px">Si la partie est pleine, un ordinateur laisse sa place au joueur qui arrive.</p>':''}`:''}</section>
+ ${n>6?(host?`<section class="sheet"><h3>Nombre de tours</h3><div class="seg" role="group" aria-label="Nombre de tours">${Array.from({length:n-5},(_,k)=>`<button data-r="${k+6}" aria-pressed="${s.total===k+6}">${k+6}</button>`).join('')}</div><p class="note" style="margin-top:10px">Chaque carnet passera entre ${s.total} mains${s.total===n?', donc chez tout le monde':''}.</p></section>`:`<p style="color:#fff;text-align:center;font-weight:700">Partie en ${s.total} tours</p>`):''}
  ${host?`<section class="sheet"><h3>Chrono</h3><div class="seg" role="group" aria-label="Chrono">${['Sans','Normal','Rapide'].map((t,k)=>`<button data-ch="${k}" aria-pressed="${s.set.chrono===k}">${t}</button>`).join('')}</div>
  <p class="note" style="margin-top:10px">${['Chacun prend son temps.','2 minutes pour dessiner, 1 minute pour écrire.','1 minute pour dessiner, 30 secondes pour écrire.'][s.set.chrono]}</p></section>
  <button class="go big" id="start" ${n<2?'disabled':''}>${n<2?'En attente de joueurs…':'Commencer à '+n+' joueurs'}</button>`
@@ -571,7 +593,7 @@ function lobby(){
  bindTop();
  $('#share').onclick=async()=>{const u=location.origin+location.pathname+'?code='+s.code,t='Rejoins ma partie de Croque-Mots avec le code '+s.code;sfx('tap');
   const b=$('#share');try{if(navigator.share&&matchMedia('(pointer:coarse)').matches)await navigator.share({title:'Croque-Mots',text:t,url:u});else{await navigator.clipboard.writeText(t+' : '+u);b.textContent='Lien copié'}}catch(e){if(!e||e.name!=='AbortError')b.textContent='Donne le code : '+s.code}};
- if(host){$$('[data-kick]').forEach(b=>b.onclick=()=>kick(+b.dataset.kick));$$('[data-ch]').forEach(b=>b.onclick=()=>{sfx('tap');H.set.chrono=+b.dataset.ch;pushState()});$('#start').onclick=hostStart}
+ if(host){$$('[data-kick]').forEach(b=>b.onclick=()=>kick(+b.dataset.kick));$$('[data-ch]').forEach(b=>b.onclick=()=>{sfx('tap');H.set.chrono=+b.dataset.ch;pushState()});$$('[data-r]').forEach(b=>b.onclick=()=>{sfx('tap');H.set.rounds=+b.dataset.r;pushState()});$('#bot').onclick=addBot;$('#start').onclick=hostStart}
 }
 
 /* écrire ou deviner */
@@ -649,9 +671,9 @@ function submit(e){const s=C.st;if(!s||s.phase!=='play'||s.players[s.you].done)r
 function waiting(){
  const s=C.st,host=N.role==='host',late=s.players.filter(p=>!p.done).length,last=s.round===s.total-1;C.auto=null;cover(s.players[s.you].c);
  $('#app').innerHTML=`<main class="wrap">${roundTop()}<section class="sheet"><h2>${last?'Dernier tour bouclé !':'C’est envoyé !'}</h2><p style="margin-bottom:14px">${late===1?'Il ne manque plus qu’un joueur.':'On attend encore '+late+' joueurs.'}</p>
- <ul class="plist">${s.players.map((p,i)=>`<li>${nb(p)}<span class="n">${esc(p.n)}</span><span class="tag ${p.done?'ok':p.on?'':'off'}">${p.gone?'parti':p.done?'prêt':!p.on?'déconnecté':['écrit…','dessine…','devine…'][s.round===0?0:s.round%2?1:2]}</span>${host&&!p.done?`<button class="alt" data-skip="${i}">Passer</button>`:''}</li>`).join('')}</ul>
- ${host?'<p class="note" style="margin-top:12px">« Passer » fait avancer la partie sans attendre ce joueur.</p>':''}</section></main>`;
- bindTop();ready();$$('[data-skip]').forEach(b=>b.onclick=()=>{const i=+b.dataset.skip,r=H.round;ask('Passer son tour ?','La partie avancera sans la réponse '+de(s.players[i].n)+'.','Passer',()=>{if(H&&H.round===r)hostSkip(i)})});
+ <ul class="plist">${s.players.map((p,i)=>`<li>${nb(p)}<span class="n">${esc(p.n)}</span><span class="tag ${p.done?'ok':p.on?'':'off'}">${p.gone?'parti':p.done?'prêt':!p.on?'déconnecté':['écrit…','dessine…','devine…'][s.round===0?0:s.round%2?1:2]}</span>${host&&!p.done&&!p.b?`<button class="alt" data-skip="${i}">Passer</button>`:''}</li>`).join('')}</ul>
+ ${host?'<p class="note" style="margin-top:12px">« Passer » laisse un ordinateur jouer ce tour à la place du joueur.</p>':''}</section></main>`;
+ bindTop();ready();$$('[data-skip]').forEach(b=>b.onclick=()=>{const i=+b.dataset.skip,r=H.round;ask('Passer son tour ?','Un ordinateur jouera ce tour à la place '+de(s.players[i].n)+'.','Passer',()=>{if(H&&H.round===r)hostSkip(i)})});
 }
 
 /* ouverture des carnets, sur tous les écrans en même temps */
@@ -659,7 +681,7 @@ const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().re
 function itemEl(e,k,P,anim){
  const p=P[e.by]||{n:'?',c:0},d=document.createElement('section');d.className='sheet item';
  const verb=k===0?'a écrit':e.k==='d'?'a dessiné':'a deviné';
- d.innerHTML=`<div class="who">${nb(p)}<span><b>${esc(p.n)}</b> ${e.x?(e.k==='d'?'n’a rien dessiné':'a passé son tour'):verb}</span></div>`+(e.k==='t'?`<p class="said ruled">${esc(e.v)}</p>`:e.x?'<div class="nodraw">Page blanche</div>':`<canvas class="view" width="${R}" height="${R}" role="img" aria-label="Dessin ${esc(de(p.n))}"></canvas>`);
+ d.innerHTML=`<div class="who">${nb(p)}<span><b>${esc(p.n)}</b> ${e.x?(e.k==='d'?'n’a rien dessiné':'a passé son tour'):(e.r?'(remplacé) ':'')+verb}</span></div>`+(e.k==='t'?`<p class="said ruled">${esc(e.v)}</p>`:e.x?'<div class="nodraw">Page blanche</div>':`<canvas class="view" width="${R}" height="${R}" role="img" aria-label="Dessin ${esc(de(p.n))}"></canvas>`);
  const cv=d.querySelector('canvas');if(cv)anim?requestAnimationFrame(()=>replay(cv,e.s)):drawAll(cv.getContext('2d',{willReadFrequently:true}),e.s);
  return d;
 }
@@ -675,7 +697,7 @@ function showScreen(fresh){
  for(let k=from;k<n&&k<items.length;k++){const el=itemEl(items[k],k,P,k===n-1&&k>=from);box.append(el);if(k===items.length-1){const v=verdictEl(items);if(v)box.append(v)}}
  if(n>from){const e=items[n-1],end=n===items.length&&items.filter(q=>q.k==='t').length>1;sfx(e.k==='t'?'word':'page');if(end){const T=items.filter(q=>q.k==='t'),good=norm(T[0].v)===norm(T[T.length-1].v);setTimeout(()=>{if(C.key.endsWith('b'+b)&&C.st.phase==='show')sfx(good?'intact':'croque')},e.k==='d'&&!e.x?4300:750)}C.shown=n;if(n>1||from)setTimeout(()=>{const l=box.querySelectorAll('.sheet');l[l.length-1]&&l[l.length-1].scrollIntoView({behavior:'smooth',block:n===items.length?'start':'center'})},60)}
  const can=N.role==='host'||s.you===b,full=n>=items.length,lastB=b===P.length-1;
- $('#foot').innerHTML=can?`<button class="go big" id="nx">${!n?'Ouvrir le carnet':!full?'Voir la suite':lastB?'Terminer':'Joueur suivant : '+esc(P[b+1].n)}</button>${!full&&n?'<button class="ghost" id="all">Tout afficher</button>':''}`:`<p>${s.you!==b?(b?esc(o.n)+' ou ':'')+esc(P[0].n)+' tourne les pages.':''}</p>`;
+ $('#foot').innerHTML=can?`<button class="go big" id="nx">${!n?'Ouvrir le carnet':!full?'Voir la suite':lastB?'Terminer':'Joueur suivant : '+esc(P[b+1].n)}</button>${!full&&n?'<button class="ghost" id="all">Tout afficher</button>':''}`:`<p>${s.you!==b?(b&&!o.b?esc(o.n)+' ou ':'')+esc(P[0].n)+' tourne les pages.':''}</p>`;
  if(can){const nx=all=>{$$('#foot button').forEach(x=>x.disabled=true);setTimeout(()=>$$('#foot button').forEach(x=>x.disabled=false),1500);toHost({t:'next',b,n,all})};$('#nx').onclick=()=>nx(false);const a=$('#all');if(a)a.onclick=()=>nx(true)}
 }
 function endScreen(fresh){
@@ -694,7 +716,7 @@ function peek(b){
 setInterval(()=>{const t=$('#timer'),s=C.st;if(!t||!s||s.phase!=='play'){return}if(!C.end){t.textContent='';return}
  const l=Math.max(0,Math.ceil((C.end-Date.now())/1000));t.textContent=Math.floor(l/60)+':'+String(l%60).padStart(2,'0');const low=l<=10&&!s.players[s.you].done;t.classList.toggle('low',low);if(low&&l&&C.tick!==l){C.tick=l;sfx(l===10?'hurry':'tick')}
  if(!l&&C.auto){const f=C.auto;C.auto=null;f()}},250);
-$('meta[name=description]').content='Un mot, un dessin, un mot… Jeu de dessin en réseau de 2 à 8 joueurs, avec un code à partager.';
+$('meta[name=description]').content='Un mot, un dessin, un mot… Jeu de dessin en réseau jusqu’à 12 joueurs, avec un code à partager et des ordinateurs pour compléter.';
 home();
 </script>
 </body>
