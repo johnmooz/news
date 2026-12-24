@@ -196,9 +196,11 @@ input[type=range]{width:180px;accent-color:var(--o)}
   </div>
   <div class="row"><button id="play" class="bigbtn">JOUER</button><button id="playMP" class="bigbtn mpb">MULTIJOUEUR</button><button id="playVR" class="bigbtn vrb hidden">JOUER EN VR</button></div>
   <p id="vrNote" class="note"></p>
+  <p id="padNote" class="note"></p>
   <div class="help">
     <div><b>Clavier &amp; souris</b><br><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> (ou WASD / flèches) se déplacer · souris viser · clic tirer · <kbd>R</kbd> recharger · <kbd>1</kbd>…<kbd>8</kbd> / molette armes · clic droit (ou <kbd>F</kbd>) lunette · <kbd>Espace</kbd> sauter · <kbd>Maj</kbd> courir · <kbd>M</kbd> carte · <kbd>N</kbd> radar · <kbd>Échap</kbd> pause</div>
     <div><b>Tactile</b><br>Moitié gauche : joystick pour se déplacer · moitié droite : glisser pour viser · boutons FEU, SAUT, R (recharger), ⇄ (changer d'arme) et VISÉE (lunette). Jouez de préférence en paysage.</div>
+    <div><b>Manette (Bluetooth / USB)</b><br>Stick gauche : bouger (clic = courir) · stick droit : viser · <kbd>RT</kbd> tirer · <kbd>LT</kbd> lunette · <kbd>A</kbd> sauter · <kbd>X</kbd> recharger · <kbd>RB</kbd>/<kbd>Y</kbd> arme suivante · <kbd>LB</kbd> arme précédente · croix : carte et radar · <kbd>Start</kbd> pause. Sur téléphone, appairez la manette en Bluetooth puis appuyez sur un bouton.</div>
     <div><b>Casque VR (Meta Quest)</b><br>Stick gauche : se déplacer (gâchette arrière gauche : courir) · stick droit : pivoter · gâchette droite : tirer · gâchette gauche : sauter · <kbd>A</kbd> arme suivante · <kbd>B</kbd> recharger · <kbd>X</kbd> arme précédente · <kbd>Y</kbd> musique. Visez avec le laser rouge.</div>
   </div>
 </div>
@@ -398,8 +400,14 @@ const SPIKE_C = (() => { const c = mk(TS, TS), g = c.getContext('2d');
     const gr = g.createRadialGradient(cx - 3, cy - 3, 0, cx, cy, 13); gr.addColorStop(0, '#f2f4f6'); gr.addColorStop(.25, '#a8b0b8'); gr.addColorStop(.7, '#4a4f55'); gr.addColorStop(1, 'rgba(10,8,6,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 13, 0, TAU); g.fill(); }
   grain(g, TS, TS, 400, .15); return c; })();
+const PLANK_C = (() => { const c = mk(TS, TS), g = c.getContext('2d');
+  g.fillStyle = lgrad(g, 0, 0, 0, TS, [[0, '#4a2e14'], [.12, '#9a6a3a'], [.5, '#86592e'], [.88, '#9a6a3a'], [1, '#3a2410']]); g.fillRect(0, 0, TS, TS);
+  for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(40,20,8,${.15 + Math.random() * .25})`; g.lineWidth = 1; const y = 10 + Math.random() * 108; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= TS; x += 16) g.lineTo(x, y + Math.sin(x * .08 + i) * 2); g.stroke(); }
+  for (const x of [0, 64]) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x, 0, 2, TS); }
+  for (const x of [8, 56, 72, 120]) for (const y of [24, 104]) { g.fillStyle = '#2a2a2a'; g.beginPath(); g.arc(x, y, 3, 0, TAU); g.fill(); g.fillStyle = '#9aa2aa'; g.beginPath(); g.arc(x - .8, y - .8, 1.4, 0, TAU); g.fill(); }
+  grain(g, TS, TS, 500, .12); return c; })();
 const texU32 = c => new Uint32Array(c.getContext('2d').getImageData(0, 0, TS, TS).data.buffer.slice(0));
-const FT = texU32(FLOOR_C), BT = texU32(BELT_C), CT = texU32(CEIL_C), ST = texU32(SPIKE_C);
+const FT = texU32(FLOOR_C), BT = texU32(BELT_C), CT = texU32(CEIL_C), ST = texU32(SPIKE_C), PKT = texU32(PLANK_C);
 
 /* ---------- Sprites détaillés (128 px) ---------- */
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fill(); }
@@ -763,10 +771,11 @@ const mazeCells = (lv, size) => size === 's' ? Math.min(3 + lv, 8) : size === 'l
 
 function resetSpecial(n) {
   G.conv = new Int8Array(n); G.portalAt = new Int8Array(n).fill(-1); G.portals = []; G.doors = []; G.badges = new Set();
+  G.plank = new Uint8Array(n); G.pitRuns = [];
   G.pit = new Uint8Array(n); G.pitEdge = new Uint8Array(n); G.props = []; G.propAt = new Int16Array(n).fill(-1); G.chain = [];
 }
 // Parcours en largeur depuis le départ : murs bloquants, portes selon les badges, tapis exclus, portails traversables
-function reachFrom(start, m, MW, have, avoidBelts) {
+function reachFrom(start, m, MW, have, avoidBelts, blockPits) {
   const seen = new Uint8Array(m.length), q = [start]; seen[start] = 1;
   for (let h = 0; h < q.length; h++) {
     const i = q[h], nb = [i - 1, i + 1, i - MW, i + MW];
@@ -776,6 +785,7 @@ function reachFrom(start, m, MW, have, avoidBelts) {
       const v = m[n];
       if (v && !(v >= 5 && have && have.has(v - 5))) continue;
       if (avoidBelts && G.conv[n]) continue;
+      if (blockPits && G.pit[n] && !G.plank[n]) continue;
       seen[n] = 1; q.push(n);
     }
   }
@@ -875,7 +885,7 @@ function genLevel(lv) {
       for (let i = 0; i < n; i++) {
         if (!straight(i) || straight(i - ax - ay * MW)) continue;
         const run = []; let j = i; while (straight(j)) { run.push(j); j += ax + ay * MW; }
-        if (run.length >= 3) runs.push(run);
+        if (run.length >= 3) { run.ax = ax; runs.push(run); }
       }
     }
     for (let i = runs.length - 1; i > 0; i--) { const j = ri(i + 1); [runs[i], runs[j]] = [runs[j], runs[i]]; }
@@ -887,7 +897,17 @@ function genLevel(lv) {
       if (cells.some(i => special[i]) || special[run[st - 1]] && G.pit[run[st - 1]]) continue;
       cells.forEach(i => { G.pit[i] = 1; special[i] = 1; });
       special[run[st - 1]] = 1; special[run[st + L]] = 1;
+      G.pitRuns.push({ cells, axis: run.ax ? 1 : 2, before: run[st - 1], after: run[st + L] });
       placed++;
+    }
+    // Passerelle étroite au-dessus d'un trou quand il n'existe aucun autre chemin
+    for (let guard = 0; guard < 30; guard++) {
+      const seen = reachFrom(start, m, MW, null, true, true);
+      let missing = false; for (let i = 0; i < n; i++) if (!m[i] && !G.conv[i] && !G.pit[i] && !seen[i]) { missing = true; break; }
+      if (!missing) break;
+      const r = G.pitRuns.find(q => !G.plank[q.cells[0]] && (seen[q.before] !== seen[q.after]));
+      if (!r) break;
+      r.cells.forEach(i => G.plank[i] = r.axis);
     }
     computePitEdge();
   }
@@ -1000,9 +1020,12 @@ function computeLight() {
 function overPit(x, y) {
   if (!G.pit) return false;
   const cx = x | 0, cy = y | 0; if (!G.pit[cy * G.MW + cx]) return false;
-  const u = x - cx, v = y - cy; return u > .14 && u < .86 && v > .14 && v < .86;
+  const u = x - cx, v = y - cy;
+  const pk = G.plank && G.plank[cy * G.MW + cx];
+  if (pk && (pk === 1 ? Math.abs(v - .5) < .17 : Math.abs(u - .5) < .17)) return false;
+  return u > .14 && u < .86 && v > .14 && v < .86;
 }
-function jump() { if (G.state === 'play' && !P.dead && !(P.falling > 0) && !(P.z > 0)) { P.vz = 3.05; P.z = .001; S.jump(); } }
+function jump() { if (G.state === 'play' && !P.dead && !(P.falling > 0) && !(P.z > 0)) { P.vz = 3.35; P.z = .001; S.jump(); } }
 function physZ(dt) {
   if (P.dead) { P.z = 0; P.falling = 0; return; }
   if (P.falling > 0) { P.falling += dt; P.z = Math.max(-.55, P.z - dt * 2.4); if (P.falling > .55) landSpikes(); return; }
@@ -1064,7 +1087,7 @@ function computeFlow() {
     const i = q[h++], d = f[i] + 1;
     for (const [dx, dy] of D4) {
       const nn = i - dx - dy * MW; // nn -> i en faisant un pas (dx, dy)
-      if (map[nn] || f[nn] <= d || (G.pit && G.pit[nn])) continue;
+      if (map[nn] || f[nn] <= d || (G.pit && G.pit[nn] && !G.plank[nn])) continue;
       if (conv) { const a = conv[nn], b = conv[i]; if (a && DIRV[a][0] * dx + DIRV[a][1] * dy < 0) continue; if (b && DIRV[b][0] * dx + DIRV[b][1] * dy < 0) continue; }
       f[nn] = d; q[t++] = nn;
     }
@@ -1098,7 +1121,7 @@ function freeAt(x, y, r, o) {
   if (isWall(x - r, y - r) || isWall(x + r, y - r) || isWall(x - r, y + r) || isWall(x + r, y + r)) return false;
   const pa = G.propAt, MW = G.MW;
   if (pa) { const cx = x | 0, cy = y | 0; for (let yy = cy - 1; yy <= cy + 1; yy++) for (let xx = cx - 1; xx <= cx + 1; xx++) { if (xx < 0 || yy < 0 || xx >= MW || yy >= G.MH) continue; const k = pa[yy * MW + xx]; if (k >= 0) { const p = G.props[k]; if (!p.dead && Math.hypot(p.x - x, p.y - y) < r + .27) return false; } } }
-  if (o && o.en && G.pit) for (const [qx, qy] of [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]]) if (G.pit[(qy | 0) * MW + (qx | 0)]) return false;
+  if (o && o.en && G.pit) for (const [qx, qy] of [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]]) { const qi = (qy | 0) * MW + (qx | 0); if (G.pit[qi] && !G.plank[qi]) return false; }
   return true;
 }
 function move(o, dx, dy, r) {
@@ -1134,6 +1157,7 @@ function tryFire() {
     else { S.empty(); P.cool = .35; const alt = P.ammo.findIndex(x => x.inMag + x.mags > 0); msg(alt >= 0 ? 'Vide ! Changez d\'arme (' + (alt + 1) + ')' : 'Plus aucune munition !'); }
     return;
   }
+  if (PAD.on) { const big = w.type === 'rocket' || w.type === 'pellets' || w.type === 'sniper' || w.type === 'grenade'; padRumble(big ? .8 : 0, big ? .5 : .25, big ? 160 : 50); }
   a.inMag--; P.cool = w.rate; P.kick = 1; P.flashT = w.type === 'flame' ? .03 : .06; P.lastShot = performance.now(); S[w.snd]();
   if (w.rocket || w.type === 'pellets' || w.type === 'sniper') { G.shake = Math.max(G.shake, w.type === 'pellets' ? .1 : .15); }
   if (!isClient()) for (const e of G.enemies) if (e.alive && !e.alert && G.flow[(e.y | 0) * G.MW + (e.x | 0)] < 12) e.alert = true;
@@ -1253,7 +1277,7 @@ function hurtTarget(t, d, att) {
 function hurtP(d, att) {
   if (G.state !== 'play' && !(G.net && G.state === 'pause')) return;
   if (P.dead) return;
-  P.hp = Math.max(0, P.hp - d); P.hurtT = .5; G.shake = Math.max(G.shake, .12); S.hurt();
+  P.hp = Math.max(0, P.hp - d); P.hurtT = .5; G.shake = Math.max(G.shake, .12); S.hurt(); padRumble(.6, .6, 180);
   if (G.vr) { window.vrPulse('left', .6, 120); window.vrPulse('right', .6, 120); }
   if (P.hp <= 0) { if (G.net) netDeath(null, att); else gameOver(); }
 }
@@ -1280,6 +1304,50 @@ function explode(x, y, o, dmgX, radX) {
 const keys = {};
 let fireHeld = false;
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
+/* ---------- Manette (Bluetooth ou USB, sur téléphone et PC) ---------- */
+const PAD = { x: 0, y: 0, lx: 0, run: false, fire: false, prev: [], on: false, idx: -1, firing: false };
+const dz = v => Math.abs(v) < .18 ? 0 : (v - Math.sign(v) * .18) / .82;
+function padRumble(strong, weak, ms) {
+  if (!PAD.on) return;
+  try { const gp = navigator.getGamepads()[PAD.idx], va = gp && gp.vibrationActuator; if (va && va.playEffect) va.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {}); } catch (e) {}
+}
+function pollPad(dt) {
+  if (G.vr || !navigator.getGamepads) return;
+  let gp = null;
+  try { const list = navigator.getGamepads(); for (const g of list) if (g && g.connected && g.mapping !== 'xr-standard' && g.buttons.length >= 10) { gp = g; break; } } catch (e) { return; }
+  if (!gp) { if (PAD.on) { PAD.on = false; PAD.x = PAD.y = PAD.lx = 0; PAD.run = false; if (PAD.firing) { fireHeld = false; PAD.firing = false; } msg('Manette déconnectée', 1.6); } return; }
+  if (!PAD.on) { PAD.on = true; PAD.idx = gp.index; msg('Manette connectée', 1.6); $('touch').classList.add('hidden'); }
+  const b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .5));
+  const edge = i => { const v = b(i), was = PAD.prev[i]; PAD.prev[i] = v; return v && !was; };
+  const E = {}; for (let i = 0; i < Math.min(gp.buttons.length, 17); i++) E[i] = edge(i);
+  const ax = i => dz(gp.axes[i] || 0);
+  if (G.state === 'play') {
+    PAD.x = ax(0); PAD.y = ax(1);
+    PAD.run = b(10) || Math.hypot(PAD.x, PAD.y) > .97;
+    const rx = ax(2), zoomK = 1 - .72 * (P.zoom || 0);
+    P.a += Math.sign(rx) * Math.pow(Math.abs(rx), 1.6) * 3.1 * G.sens * zoomK * dt;
+    const rt = gp.buttons[7] ? Math.max(gp.buttons[7].value || 0, gp.buttons[7].pressed ? 1 : 0) : 0;
+    if (rt > .3) { fireHeld = true; PAD.firing = true; } else if (PAD.firing) { fireHeld = false; PAD.firing = false; }
+    P.aimPad = b(6);
+    if (E[0]) jump();
+    if (E[2]) startReload();
+    if (E[5] || E[3] || E[15]) switchW((P.w + 1) % WEAP.length);
+    if (E[4] || E[14]) switchW((P.w + WEAP.length - 1) % WEAP.length);
+    if (E[12]) cycleMap();
+    if (E[13] || E[8]) toggleRadar();
+    if (E[9]) pause();
+  } else {
+    PAD.x = PAD.y = 0; PAD.run = false; P.aimPad = false;
+    if (PAD.firing) { fireHeld = false; PAD.firing = false; }
+    if (E[0] || E[9]) {
+      if (G.state === 'menu' && $('menu') && !$('menu').classList.contains('hidden')) startGame();
+      else if (G.state === 'pause') resume();
+      else if (G.state === 'levelup') $('next').click();
+      else if (G.state === 'over') startGame();
+    }
+  }
+}
+addEventListener('gamepadconnected', () => { const n = $('padNote'); if (n) n.textContent = 'Manette détectée : appuyez sur A ou Start pour jouer.'; });
 let lookId = null, lookX = 0;
 
 function update(dt) {
@@ -1294,9 +1362,9 @@ function update(dt) {
   if (keys.KeyS || keys.ArrowDown) f -= 1;
   if (keys.KeyA) s -= 1;
   if (keys.KeyD) s += 1;
-  f -= joy.y; s += joy.x;
+  f -= joy.y + PAD.y; s += joy.x + PAD.x;
   const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; }
-  const sp = (keys.ShiftLeft || keys.ShiftRight || Math.hypot(joy.x, joy.y) > .95) ? 4.6 : 3.1;
+  const sp = (keys.ShiftLeft || keys.ShiftRight || Math.hypot(joy.x, joy.y) > .9 || PAD.run) ? 4.6 : 3.1;
   const ca = Math.cos(P.a), sa = Math.sin(P.a);
   walkStep(P, (ca * f - sa * s) * sp, (sa * f + ca * s) * sp, dt, .22);
   const tq = checkPortal(P); if (tq) { P.a = tq.ang; S.tp(); fx(P.x + Math.cos(P.a) * .5, P.y + Math.sin(P.a) * .5, SPR.spark, .3, .8, 'c', 0); }
@@ -1316,7 +1384,7 @@ function update(dt) {
   if (P.autoR > 0) { P.autoR -= dt; if (P.autoR <= 0) startReload(); }
   if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { const a = P.ammo[P.w]; a.mags--; a.inMag = WEAP[P.w].mag; P.reloadT = 0; } }
   physZ(dt);
-  const zt = !G.vr && WEAP[P.w].type === 'sniper' && (P.aim || keys.KeyF) && P.reloadT <= 0 && P.switchT <= 0 && !P.dead ? 1 : 0;
+  const zt = !G.vr && WEAP[P.w].type === 'sniper' && (P.aim || P.aimPad || keys.KeyF) && P.reloadT <= 0 && P.switchT <= 0 && !P.dead ? 1 : 0;
   P.zoom = (P.zoom || 0) + (zt - (P.zoom || 0)) * Math.min(1, dt * 12);
   if (fireHeld && !(P.falling > 0)) tryFire();
 
@@ -1590,7 +1658,7 @@ function render() {
 
 // Sol et plafond : textures, lumière, brouillard, tapis animés, portails, trous à piques avec bord de sécurité
 function drawFloorCeil(dX, dY, pX, pY, e) {
-  const buf = frameBuf, MW = G.MW, MH = G.MH, conv = G.conv, pa = G.portalAt, pit = G.pit, edge = G.pitEdge;
+  const buf = frameBuf, MW = G.MW, MH = G.MH, conv = G.conv, pa = G.portalAt, pit = G.pit, edge = G.pitEdge, plk = G.plank;
   const bt = (performance.now() / 1000 * BELT) % 1, hz = H / 2;
   const px = P.x, py = P.y, inv = 2 / W, TM = TS - 1;
   const PD = .62;
@@ -1611,7 +1679,9 @@ function drawFloorCeil(dX, dY, pX, pY, e) {
       if (fx < 0 || fy < 0 || cx >= MW || cy >= MH) { buf[o] = 0xff000000; continue; }
       const idx = cy * MW + cx, u = fx - cx, v = fy - cy;
       let t, br = lightAt(fx, fy) * fog, r0 = 0;
+      const pk = plk ? plk[idx] : 0, onPk = pk && (pk === 1 ? (v > .33 && v < .67) : (u > .33 && u < .67));
       if (!floor) t = CT[(((v * TS) | 0) & TM) * TS + (((u * TS) | 0) & TM)];
+      else if (onPk) { const al = pk === 1 ? u : v, ac = ((pk === 1 ? v : u) - .33) / .34; t = PKT[((((ac * TS) | 0) & TM) * TS) + (((al * TS) | 0) & TM)]; }
       else if (pit && pit[idx]) {
         const k = (e + PD) / e, bx = px + (fx - px) * k, by = py + (fy - py) * k, bcx = bx | 0, bcy = by | 0;
         if (bcx >= 0 && bcy >= 0 && bcx < MW && bcy < MH && pit[bcy * MW + bcx]) {
@@ -1916,6 +1986,7 @@ function drawMap() {
     }
   }
   if (G.pit) for (let i = 0; i < MW * MH; i++) if (G.pit[i]) { ctx.fillStyle = '#000'; ctx.fillRect(ox + (i % MW) * cs, oy + ((i / MW) | 0) * cs, cs, cs); ctx.fillStyle = '#a8b0b8'; if (cs >= 4) for (let q = 0; q < 3; q++) ctx.fillRect(ox + (i % MW) * cs + cs * (.2 + q * .3), oy + ((i / MW) | 0) * cs + cs * .45, 1, 1); }
+  if (G.plank) for (let i = 0; i < MW * MH; i++) if (G.plank[i]) { ctx.fillStyle = '#9a6a3a'; const x0 = ox + (i % MW) * cs, y0 = oy + ((i / MW) | 0) * cs; if (G.plank[i] === 1) ctx.fillRect(x0, y0 + cs * .38, cs, Math.max(1, cs * .24)); else ctx.fillRect(x0 + cs * .38, y0, Math.max(1, cs * .24), cs); }
   if (G.props && big) for (const pr of G.props) if (!pr.dead && pr.t !== 'lamp') { ctx.fillStyle = pr.t === 'barrel' ? '#b3231c' : pr.t === 'barrelB' ? '#2b5f9e' : '#8a6238'; dot(pr.x, pr.y, Math.max(1.5, cs * .3)); }
   if (G.portals) for (const p of G.portals) { ctx.fillStyle = PORTAL_COL[p.col]; ctx.beginPath(); ctx.arc(ox + p.x * cs, oy + p.y * cs, Math.max(1.5, cs * .45), 0, TAU); ctx.fill(); }
   for (const p of G.pickups) if (p.type[0] === 'b') { ctx.fillStyle = BADGE_COL[+p.type[1]]; dot(p.x, p.y, big ? pr : 1.5); }
@@ -1967,7 +2038,7 @@ function updHUD() {
 const scr = id => ['menu', 'pause', 'levelup', 'over', 'mp'].forEach(s => $(s).classList.toggle('hidden', s !== id));
 let touchMode = false, lockFailed = false, hadLock = false;
 function lock() {
-  if (touchMode) return;
+  if (touchMode || PAD.on) return;
   try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => { lockFailed = true; msg('Maintenez le clic et glissez pour viser', 3); }); }
   catch (e) { lockFailed = true; }
 }
@@ -1981,7 +2052,7 @@ function beginLevel() {
 }
 function enterPlay() {
   G.endT = 0; P.reloadT = 0; P.cool = .3; P.switchT = .35; P.dead = false;
-  G.state = 'play'; scr(null); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !touchMode);
+  G.state = 'play'; scr(null); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !touchMode || PAD.on);
   if (G.vr) { window.vrBuildLevel(); return; }
   if (G.net && NET.mode === 'pvp') msg('COMBAT — ' + PVP_WIN + ' éliminations pour gagner', 3);
   else if (G.net) msg('NIVEAU ' + G.level + ' — détruisez ' + G.enemies.length + ' robots en équipe', 3);
@@ -2007,7 +2078,7 @@ function pause() {
   $('pNote').textContent = G.net ? 'Partie en ligne : le jeu continue pendant la pause.' : ''; $('touch').classList.add('hidden');
 }
 function resume() {
-  G.state = 'play'; scr(null); $('touch').classList.toggle('hidden', !touchMode); auInit(); lock();
+  G.state = 'play'; scr(null); $('touch').classList.toggle('hidden', !touchMode || PAD.on); auInit(); lock();
 }
 
 /* ---------- Entrées ---------- */
@@ -2182,7 +2253,7 @@ function netSendLevel(r, first) {
   NET.sendTo(r, { t: 'lv', map: Array.from(G.map), MW: G.MW, lv: G.level, mode: NET.mode, first,
     en: G.enemies.map(e => [e.x, e.y, e.type === 'brute' ? 1 : 0]), k: G.pickups.map(p => [p.x, p.y, PK.indexOf(p.type)]), sp: s,
     conv: Array.from(G.conv), po: G.portals.map(p => [p.cell, p.pair, p.col, +p.ang.toFixed(3)]), dr: G.doors.map(d => [d.cell, d.col]), b: [...G.badges], opts: G.opts,
-    pit: [...G.pit.keys()].filter(i => G.pit[i]), pr: G.props.map(p => [p.x, p.y, p.t, p.dead ? 1 : 0]) });
+    pit: [...G.pit.keys()].filter(i => G.pit[i]), pk: [...G.plank.keys()].filter(i => G.plank[i]).map(i => [i, G.plank[i]]), pr: G.props.map(p => [p.x, p.y, p.t, p.dead ? 1 : 0]) });
 }
 function netStartLevel(first) {
   const pvp = NET.mode === 'pvp';
@@ -2451,7 +2522,7 @@ function clientRecv(d) {
       (d.po || []).forEach(([cell, pair, col, ang], i) => { G.portalAt[cell] = i; G.portals.push({ cell, x: (cell % G.MW) + .5, y: ((cell / G.MW) | 0) + .5, pair, col, ang }); });
       (d.dr || []).forEach(([cell, col]) => G.doors.push({ cell, col }));
       G.badges = new Set(d.b || []); if (d.opts) G.opts = d.opts; P.inP = -1;
-      (d.pit || []).forEach(i => G.pit[i] = 1); computePitEdge();
+      (d.pit || []).forEach(i => G.pit[i] = 1); (d.pk || []).forEach(([i, a]) => G.plank[i] = a); computePitEdge();
       G.props = (d.pr || []).map(([x, y, t, dead]) => ({ x, y, t, dead: !!dead, hp: 30 })); buildPropAt();
       computeLight(); P.z = 0; P.vz = 0; P.falling = 0; P.safe = [d.sp[0], d.sp[1], d.sp[2]];
       P.x = d.sp[0]; P.y = d.sp[1]; P.a = d.sp[2];
@@ -2662,6 +2733,7 @@ function vrBuildLevel() {
     const cx = ((i % MW) + .5) * S, cz = (((i / MW) | 0) + .5) * S;
     const bot = new T.Mesh(new T.PlaneGeometry(S, S), new T.MeshLambertMaterial({ map: VR.spikeTex })); bot.rotation.x = -Math.PI / 2; bot.position.set(cx, -PD, cz); bot.userData.ownMat = true; g.add(bot);
     for (const [dx, dz, ry] of [[.5, 0, Math.PI / 2], [-.5, 0, Math.PI / 2], [0, .5, 0], [0, -.5, 0]]) { const wm = new T.Mesh(new T.PlaneGeometry(S, PD), wallM); wm.position.set(cx + dx * S, -PD / 2, cz + dz * S); wm.rotation.y = ry; g.add(wm); }
+    if (G.plank[i]) { const pm = new T.Mesh(new T.BoxGeometry(G.plank[i] === 1 ? S : .62, .08, G.plank[i] === 1 ? .62 : S), new T.MeshLambertMaterial({ map: vtex(PLANK_C) })); pm.position.set(cx, -.04, cz); pm.userData.ownMat = true; g.add(pm); }
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const sp = new T.Mesh(cone, spikeM); sp.position.set(cx + (a - 1) * .55, -PD + .35, cz + (b - 1) * .55); g.add(sp); }
   }
   // Décors : bidons, caisses et lampes
@@ -2970,6 +3042,7 @@ function loop(t) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
   if (G.vr) return;
+  pollPad(dt);
   if (G.state === 'play' || (G.net && G.state === 'pause')) { update(dt); updHUD(); }
   else if (G.state === 'menu') P.a += dt * .18;
   render();
