@@ -93,7 +93,7 @@
     <div class="hsbox" id="hsMenu" title="Voir le top 5 de cette moto">🏆 Chargement des records…</div>
     <div class="grid" id="grid"></div>
     <div class="row"><button class="btn" id="bStart">C'est parti !</button></div>
-    <div class="ctrlsel"><span>Jouer avec :</span>
+    <div class="ctrlsel"><span>Jouer avec <small style="opacity:.6;font-weight:400">(détection automatique)</small> :</span>
       <button class="opt" data-mode="keyboard">⌨️ Clavier</button>
       <button class="opt" data-mode="touch">📱 Écran tactile</button>
       <button class="opt" data-mode="pad">🎮 Manette</button>
@@ -593,9 +593,22 @@ function readName(){
 }
 let state = 'menu', paused = false, cfg = BIKES[0], bike = null, lives = 3, maxX = 0, crashT = 0, deathX = 0;
 let camX = 0, camY = 0, rag = null, parts = [], msgs = [], shake = 0, hintT = 0, lastMile = 0, recordDone = false;
-const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
-let ctrlMode = isTouch ? 'touch' : 'keyboard';
-try { const m = localStorage.getItem('motoRider.ctrl'); if (m === 'touch' || m === 'keyboard' || m === 'pad') ctrlMode = m; } catch (e) {}
+// téléphone / tablette = pointeur principal tactile (un PC à écran tactile garde la souris comme pointeur principal)
+function deviceMode(){
+  const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches);
+  const iPad = navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || '');
+  const mobileUA = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent || '');
+  return (iPad || (mobileUA && (coarse || navigator.maxTouchPoints > 0))) ? 'touch' : 'keyboard';
+}
+const isTouch = deviceMode() === 'touch';
+let ctrlMode = deviceMode();
+try { localStorage.removeItem('motoRider.ctrl'); } catch (e) {}
+function setCtrlMode(m){
+  if (m === ctrlMode) return;
+  ctrlMode = m;
+  if (typeof applyCtrlMode === 'function'){ applyCtrlMode(); padInfo(); }
+  if (state === 'playing' || state === 'crash') $('touch').classList.toggle('hidden', m !== 'touch');
+}
 const input = { gas:false, brake:false, back:false, fwd:false };
 
 function makeBike(c){
@@ -1560,34 +1573,66 @@ const pend = e => { pinch.delete(e.pointerId); if (pinch.size < 2 && pinchD0 > 0
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => cv.addEventListener(ev, pend));
 /* ============ MANETTE BLUETOOTH (Xbox / PlayStation, téléphone et PC) ============ */
 const PAD = { prev:[], active:false, thr:1, navT:0, navRep:false, zoomT:0, lock:0, held:{ gas:false, brake:false, back:false, fwd:false } };
-function getPad(){ const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const gp of l) if (gp && gp.connected) return gp; return null; }
+// toutes les manettes branchées (sur PC il peut y en avoir une « fantôme » : on les lit toutes)
+function allPads(){ let l = []; try { l = navigator.getGamepads ? Array.from(navigator.getGamepads()) : []; } catch (e) {} return l.filter(gp => gp && gp.connected !== false && gp.buttons && gp.buttons.length); }
+function getPad(){ const l = allPads(); return l.find(g => g.mapping === 'standard') || l[0] || null; }
 function padRelease(){ for (const k in PAD.held){ if (PAD.held[k]) input[k] = false; PAD.held[k] = false; } }
 function padRumble(strong, weak, ms){
   if (!PAD.active) return;
-  try { const a = getPad() && getPad().vibrationActuator; if (a && a.playEffect) a.playEffect('dual-rumble', { duration:ms, strongMagnitude:clamp(strong, 0, 1), weakMagnitude:clamp(weak, 0, 1) }); } catch (e) {}
+  for (const gp of allPads()){
+    try { const a = gp.vibrationActuator; if (a && a.playEffect) a.playEffect('dual-rumble', { duration:ms, strongMagnitude:clamp(strong, 0, 1), weakMagnitude:clamp(weak, 0, 1) }); } catch (e) {}
+  }
 }
 function padInfo(){
   const el = $('padInfo'); if (!el) return;
-  const gp = getPad();
-  el.textContent = gp ? '🎮 Manette détectée' + (PAD.active ? ' et active' : ' : appuie sur un bouton') : (ctrlMode === 'pad' ? '🎮 Allume ta manette Bluetooth puis appuie sur un bouton' : '');
+  const n = allPads().length;
+  el.textContent = n ? '🎮 Manette détectée' + (PAD.active ? ' et active' : ' : appuie sur un bouton pour l\'activer') : '🎮 Manette Bluetooth : allume-la puis appuie sur un bouton';
+}
+// lit une manette et renvoie ses boutons au format « standard » (A=0, B=1, X=2, Y=3, LB=4, RB=5, LT=6, RT=7, View=8, Start=9, croix 12-15)
+function readPad(gp){
+  const std = gp.mapping === 'standard', bt = [], ax = gp.axes || [];
+  for (let i = 0; i < 17; i++){ const b = gp.buttons[i]; bt[i] = !!b && (b.pressed || b.value > 0.5); }
+  const V = i => { const b = gp.buttons[i]; return b ? (b.value || (b.pressed ? 1 : 0)) : 0; };
+  let lt = V(6), rt = V(7);
+  if (!std){
+    if (ax.length > 9 && Math.abs(ax[9]) <= 1.01){ const h = ax[9]; bt[12] = bt[12] || Math.abs(h + 1) < 0.15 || Math.abs(h - 1) < 0.15; bt[15] = bt[15] || Math.abs(h + 0.43) < 0.15; bt[13] = bt[13] || Math.abs(h - 0.14) < 0.15; bt[14] = bt[14] || Math.abs(h - 0.71) < 0.15; }
+    PAD.rest = PAD.rest || {};
+    const key = gp.index + ':' + gp.id;
+    if (!PAD.rest[key]) PAD.rest[key] = ax.slice();
+    const r = PAD.rest[key];
+    if (ax.length >= 6 && r[5] < -0.9) rt = Math.max(rt, (ax[5] + 1) / 2);
+    if (ax.length >= 6 && r[2] < -0.9) lt = Math.max(lt, (ax[2] + 1) / 2);
+  }
+  return { bt, lt, rt, ax:ax[0] || 0, ay:ax[1] || 0, ry:(std ? ax[3] : (ax.length >= 5 ? ax[4] : ax[3])) || 0 };
 }
 function pollPad(dt){
-  const gp = getPad();
-  if (!gp){ if (PAD.active){ PAD.active = false; padRelease(); padInfo(); } return; }
-  const B = i => { const b = gp.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
-  const V = i => { const b = gp.buttons[i]; return b ? b.value || (b.pressed ? 1 : 0) : 0; };
-  const now = performance.now(), E = i => B(i) && !PAD.prev[i] && now > PAD.lock;
-  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, ry = gp.axes[3] || 0;
-  if (!PAD.active && (gp.buttons.some(b => b && b.pressed) || Math.abs(ax) > 0.5 || Math.abs(ay) > 0.5)){
-    PAD.active = true;
-    if (ctrlMode !== 'pad'){ ctrlMode = 'pad'; try { localStorage.setItem('motoRider.ctrl', 'pad'); } catch (e) {} applyCtrlMode(); }
+  const list = allPads();
+  if (list.length !== PAD.count){ PAD.count = list.length; padInfo(); }
+  if (!list.length){ if (PAD.active){ PAD.active = false; padRelease(); if (ctrlMode === 'pad') setCtrlMode(deviceMode()); padInfo(); } return; }
+  // on fusionne toutes les manettes
+  const S = { bt:new Array(17).fill(false), lt:0, rt:0, ax:0, ay:0, ry:0 };
+  for (const gp of list){
+    const r = readPad(gp);
+    for (let i = 0; i < 17; i++) S.bt[i] = S.bt[i] || r.bt[i];
+    S.lt = Math.max(S.lt, r.lt); S.rt = Math.max(S.rt, r.rt);
+    if (Math.abs(r.ax) > Math.abs(S.ax)) S.ax = r.ax;
+    if (Math.abs(r.ay) > Math.abs(S.ay)) S.ay = r.ay;
+    if (Math.abs(r.ry) > Math.abs(S.ry)) S.ry = r.ry;
+  }
+  const B = i => S.bt[i], now = performance.now(), E = i => S.bt[i] && !PAD.prev[i] && now > PAD.lock;
+  const ax = Math.abs(S.ax) > 0.2 ? S.ax : 0, ay = Math.abs(S.ay) > 0.2 ? S.ay : 0, ry = S.ry;
+  const busy = S.bt.some(x => x) || S.rt > 0.3 || S.lt > 0.3 || Math.abs(ax) > 0.5 || Math.abs(ay) > 0.5;
+  if (busy && (!PAD.active || ctrlMode !== 'pad')){
+    const first = !PAD.active;
+    PAD.active = true; setCtrlMode('pad');
     $('touch').classList.add('hidden');
-    addMsg('🎮 Manette connectée'); padInfo();
+    if (first) addMsg('🎮 Manette connectée');
+    padInfo();
   }
   if (state === 'playing' && !paused){
-    const rt = V(7), lt = V(6), aGas = B(0) || B(12) || ay < -0.6;
-    const want = { gas:rt > 0.12 || aGas, brake:lt > 0.2 || B(1) || B(13) || ay > 0.6, back:ax < -0.35 || B(14) || B(4), fwd:ax > 0.35 || B(15) || B(5) };
-    PAD.thr = aGas ? 1 : clamp((rt - 0.1) / 0.75, 0.25, 1);
+    const aGas = B(0) || B(12) || ay < -0.6;
+    const want = { gas:S.rt > 0.12 || aGas, brake:S.lt > 0.2 || B(1) || B(13) || ay > 0.6, back:ax < -0.35 || B(14) || B(4), fwd:ax > 0.35 || B(15) || B(5) };
+    PAD.thr = aGas ? 1 : clamp((S.rt - 0.1) / 0.75, 0.25, 1);
     for (const k in want) if (want[k] !== PAD.held[k]){ input[k] = want[k]; PAD.held[k] = want[k]; }
     if (Math.abs(ry) > 0.5){ PAD.zoomT -= dt; if (PAD.zoomT <= 0){ setZoom(zoomT * (ry < 0 ? 1.08 : 1 / 1.08)); PAD.zoomT = 0.12; } } else PAD.zoomT = 0;
     if (E(9)) setPause(true);
@@ -1605,10 +1650,13 @@ function pollPad(dt){
       if (E(0) || E(9)){ $('nameIn').blur(); startGame(); }
     } else if (state === 'over'){ if (E(0) || E(9)) startGame(); else if (E(1)) toMenu(); }
   }
-  PAD.prev = gp.buttons.map(b => !!b && (b.pressed || b.value > 0.5));
+  PAD.prev = S.bt.slice();
 }
 addEventListener('gamepadconnected', padInfo);
-addEventListener('gamepaddisconnected', () => { PAD.active = false; padRelease(); padInfo(); });
+addEventListener('gamepaddisconnected', () => { setTimeout(() => { if (!allPads().length){ PAD.active = false; padRelease(); if (ctrlMode === 'pad') setCtrlMode(deviceMode()); } padInfo(); }, 50); });
+// bascule automatique : clavier utilisé -> mode clavier ; doigt sur l'écran -> mode tactile
+addEventListener('keydown', e => { if (KEYS[e.code] && ctrlMode !== 'keyboard' && !(e.target && e.target.tagName === 'INPUT')) setCtrlMode('keyboard'); }, true);
+addEventListener('touchstart', () => { if (ctrlMode !== 'touch' && !PAD.active) setCtrlMode('touch'); }, { passive:true, capture:true });
 
 // choix du mode de contrôle
 function applyCtrlMode(){
@@ -1620,7 +1668,7 @@ function applyCtrlMode(){
     : '<span><kbd>↑</kbd> / <kbd>Z</kbd> accélérer</span><span><kbd>↓</kbd> / <kbd>S</kbd> freiner</span><span><kbd>←</kbd> / <kbd>Q</kbd> pencher en arrière (wheeling)</span><span><kbd>→</kbd> / <kbd>D</kbd> pencher en avant</span><span><kbd>+</kbd> / <kbd>−</kbd> ou molette : zoom</span><span><kbd>P</kbd> pause · <kbd>M</kbd> musique · <kbd>N</kbd> bruitages</span>';
 }
 document.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
-  ctrlMode = b.dataset.mode; try { localStorage.setItem('motoRider.ctrl', ctrlMode); } catch (e) {}
+  ctrlMode = b.dataset.mode;
   applyCtrlMode(); padInfo(); sfx('click');
 }));
 const click = fn => () => { sfx('click'); fn(); };
