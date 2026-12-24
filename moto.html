@@ -96,8 +96,10 @@
     <div class="ctrlsel"><span>Jouer avec :</span>
       <button class="opt" data-mode="keyboard">⌨️ Clavier</button>
       <button class="opt" data-mode="touch">📱 Écran tactile</button>
+      <button class="opt" data-mode="pad">🎮 Manette</button>
     </div>
     <div class="help" id="help"></div>
+    <div class="best" id="padInfo"></div>
     <div class="best" id="menuBest"></div>
     <div class="best"><a class="reclink" href="tableau-des-records.html" target="_blank" rel="noopener">🏆 Tableau des records</a></div>
   </div>
@@ -582,7 +584,7 @@ function readName(){
   const v = ($('nameIn').value || '').replace(/[<>]/g, '').trim().slice(0, 20);
   if (!v){
     const i = $('nameIn'); i.classList.remove('err'); void i.offsetWidth; i.classList.add('err');
-    $('nameErr').textContent = 'Écris ton nom (ou clique sur 🎲) pour enregistrer tes records.';
+    $('nameErr').textContent = (PAD.active ? 'Appuie sur Y pour un nom au hasard, ou écris ton nom' : 'Écris ton nom (ou clique sur 🎲)') + ' pour enregistrer tes records.';
     $('menu').classList.remove('hidden'); i.focus(); return '';
   }
   $('nameErr').textContent = ''; playerName = v;
@@ -593,7 +595,7 @@ let state = 'menu', paused = false, cfg = BIKES[0], bike = null, lives = 3, maxX
 let camX = 0, camY = 0, rag = null, parts = [], msgs = [], shake = 0, hintT = 0, lastMile = 0, recordDone = false;
 const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
 let ctrlMode = isTouch ? 'touch' : 'keyboard';
-try { const m = localStorage.getItem('motoRider.ctrl'); if (m === 'touch' || m === 'keyboard') ctrlMode = m; } catch (e) {}
+try { const m = localStorage.getItem('motoRider.ctrl'); if (m === 'touch' || m === 'keyboard' || m === 'pad') ctrlMode = m; } catch (e) {}
 const input = { gas:false, brake:false, back:false, fwd:false };
 
 function makeBike(c){
@@ -639,7 +641,7 @@ function physStep(h){
           if (Fn < 0) Fn = 0;
           const tx = ny, ty = -nx, vt = vwx * tx + vwy * ty, maxF = P.grip * Fn;
           let Ft = -vt * 6;
-          if (w.drive && gas) Ft += Math.min(P.force, P.power / Math.max(Math.abs(vt), 1), maxF);
+          if (w.drive && gas){ const tk = PAD.held.gas ? PAD.thr : 1; Ft += Math.min(P.force * tk, P.power * tk / Math.max(Math.abs(vt), 1), maxF); }
           if (brake){ const bf = maxF * (w.drive ? 0.55 : 0.8); Ft += clamp(-vt * P.m * 3, -bf, bf); }
           const Fx = nx * Fn + tx * Ft, Fy = ny * Fn + ty * Ft;
           const cx = rx - nx * P.r, cy = ry - ny * P.r;
@@ -691,7 +693,7 @@ function landed(){
     const n = Math.max(1, Math.round(Math.abs(rot) / (Math.PI * 2)));
     addMsg((rot > 0 ? 'Salto arrière' : 'Salto avant') + (n > 1 ? ' x' + n : '') + ' !', true); sfx('trick'); flips += n;
   }
-  sfx('land', clamp(b.airT / 1.2, 0.35, 1));
+  sfx('land', clamp(b.airT / 1.2, 0.35, 1)); padRumble(0.25 * clamp(b.airT, 0.3, 1.2), 0.5 * clamp(b.airT, 0.3, 1.2), 140);
   if (d > 12) addMsg('Saut de ' + Math.round(d) + ' m');
   for (let i = 0; i < 10; i++) { const lf = rand(0.5, 0.9); parts.push({ k:'dust', x:b.x + rand(-0.8, 0.8), y:b.y - b.P.hc - b.P.r, vx:rand(-3, 3) + b.vx * 0.2, vy:rand(0.5, 2.5), life:lf, max:lf, s:rand(0.12, 0.25) }); }
 }
@@ -706,7 +708,7 @@ function crash(kind){
   for (let i = 0; i < 18; i++) parts.push({ k:'chip', x:b.x, y:b.y, vx:b.vx * 0.5 + rand(-5, 5), vy:rand(1, 7), life:rand(0.8, 1.5), col:Math.random() < 0.5 ? '#3a3d44' : b.P.color, s:rand(0.05, 0.13), rot:rand(0, 6), vr:rand(-12, 12) });
   for (let i = 0; i < 26; i++) parts.push({ k:'spark', x:b.x, y:b.y - 0.3, vx:b.vx * 0.6 + rand(-6, 6), vy:rand(0.5, 6), life:rand(0.25, 0.6), col:Math.random() < 0.5 ? '#fde68a' : '#fb923c' });
   for (let i = 0; i < 14; i++){ const lf = rand(0.7, 1.3); parts.push({ k:'dust', x:b.x + rand(-1, 1), y:b.y - 0.5, vx:rand(-3, 3) + b.vx * 0.3, vy:rand(0.5, 2.5), life:lf, max:lf, s:rand(0.2, 0.4) }); }
-  sfx('crash');
+  sfx('crash'); padRumble(1, 1, 450);
 }
 function hexRgb(h){ const n = parseInt(h.slice(1), 16); return ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255); }
 
@@ -734,7 +736,7 @@ function startGame(){
   initAudio(); restartMusic();
 }
 function gameOver(){
-  state = 'over';
+  state = 'over'; PAD.lock = performance.now() + 900;
   const dist = Math.floor(maxX), rec = dist > best && dist > 0;
   if (dist > (bestBy[cfg.id] || 0)){ bestBy[cfg.id] = dist; try { localStorage.setItem('motoRider.bestBy', JSON.stringify(bestBy)); } catch (e) {} }
   if (rec){ best = dist; recordName = playerName; }
@@ -764,6 +766,7 @@ function setPause(v){
   if (state !== 'playing' && state !== 'crash') return;
   paused = v; $('pause').classList.toggle('hidden', !v);
   for (const k in input) input[k] = false;
+  padRelease();
 }
 
 /* ============ SON : musique + bruitages (Web Audio) ============ */
@@ -918,6 +921,7 @@ function setSfx(v){ sfxOn = v; try { localStorage.setItem('motoRider.sfx', v ? '
 let last = performance.now(), acc = 0;
 function frame(now){
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  pollPad(dt);
   zoom += (zoomT - zoom) * Math.min(1, dt * 8); PX = basePX * zoom;
   if (zoomToast > 0) zoomToast -= dt;
   clock += dt; if (SPR) updateBirds(dt);
@@ -1442,7 +1446,7 @@ function drawHUD(){
   if (hintT > 0 && state === 'playing'){
     ctx.globalAlpha = Math.min(1, hintT);
     ctx.font = '600 15px Inter, sans-serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(ctrlMode === 'touch' ? 'Gaz / Frein à droite — pencher à gauche — pincer pour zoomer' : '↑ accélérer · ↓ freiner · ← → pencher (← + gaz = wheeling) · + / − zoom', W / 2, H - (ctrlMode === 'touch' ? 120 : 40));
+    ctx.fillText(ctrlMode === 'pad' ? '🎮 RT/A gaz · LT/B frein · stick gauche pencher · stick droit zoom · Start pause' : ctrlMode === 'touch' ? 'Gaz / Frein à droite — pencher à gauche — pincer pour zoomer' : '↑ accélérer · ↓ freiner · ← → pencher (← + gaz = wheeling) · + / − zoom', W / 2, H - (ctrlMode === 'touch' ? 120 : 40));
     ctx.globalAlpha = 1;
   }
   if (zoomToast > 0){
@@ -1554,16 +1558,70 @@ cv.addEventListener('pointermove', e => {
 });
 const pend = e => { pinch.delete(e.pointerId); if (pinch.size < 2 && pinchD0 > 0){ pinchD0 = 0; setZoom(zoomT); } };
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => cv.addEventListener(ev, pend));
+/* ============ MANETTE BLUETOOTH (Xbox / PlayStation, téléphone et PC) ============ */
+const PAD = { prev:[], active:false, thr:1, navT:0, navRep:false, zoomT:0, lock:0, held:{ gas:false, brake:false, back:false, fwd:false } };
+function getPad(){ const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const gp of l) if (gp && gp.connected) return gp; return null; }
+function padRelease(){ for (const k in PAD.held){ if (PAD.held[k]) input[k] = false; PAD.held[k] = false; } }
+function padRumble(strong, weak, ms){
+  if (!PAD.active) return;
+  try { const a = getPad() && getPad().vibrationActuator; if (a && a.playEffect) a.playEffect('dual-rumble', { duration:ms, strongMagnitude:clamp(strong, 0, 1), weakMagnitude:clamp(weak, 0, 1) }); } catch (e) {}
+}
+function padInfo(){
+  const el = $('padInfo'); if (!el) return;
+  const gp = getPad();
+  el.textContent = gp ? '🎮 Manette détectée' + (PAD.active ? ' et active' : ' : appuie sur un bouton') : (ctrlMode === 'pad' ? '🎮 Allume ta manette Bluetooth puis appuie sur un bouton' : '');
+}
+function pollPad(dt){
+  const gp = getPad();
+  if (!gp){ if (PAD.active){ PAD.active = false; padRelease(); padInfo(); } return; }
+  const B = i => { const b = gp.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
+  const V = i => { const b = gp.buttons[i]; return b ? b.value || (b.pressed ? 1 : 0) : 0; };
+  const now = performance.now(), E = i => B(i) && !PAD.prev[i] && now > PAD.lock;
+  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, ry = gp.axes[3] || 0;
+  if (!PAD.active && (gp.buttons.some(b => b && b.pressed) || Math.abs(ax) > 0.5 || Math.abs(ay) > 0.5)){
+    PAD.active = true;
+    if (ctrlMode !== 'pad'){ ctrlMode = 'pad'; try { localStorage.setItem('motoRider.ctrl', 'pad'); } catch (e) {} applyCtrlMode(); }
+    $('touch').classList.add('hidden');
+    addMsg('🎮 Manette connectée'); padInfo();
+  }
+  if (state === 'playing' && !paused){
+    const rt = V(7), lt = V(6), aGas = B(0) || B(12) || ay < -0.6;
+    const want = { gas:rt > 0.12 || aGas, brake:lt > 0.2 || B(1) || B(13) || ay > 0.6, back:ax < -0.35 || B(14) || B(4), fwd:ax > 0.35 || B(15) || B(5) };
+    PAD.thr = aGas ? 1 : clamp((rt - 0.1) / 0.75, 0.25, 1);
+    for (const k in want) if (want[k] !== PAD.held[k]){ input[k] = want[k]; PAD.held[k] = want[k]; }
+    if (Math.abs(ry) > 0.5){ PAD.zoomT -= dt; if (PAD.zoomT <= 0){ setZoom(zoomT * (ry < 0 ? 1.08 : 1 / 1.08)); PAD.zoomT = 0.12; } } else PAD.zoomT = 0;
+    if (E(9)) setPause(true);
+    else if (E(8)) setMusic(!musicOn);
+  } else {
+    if (PAD.held.gas || PAD.held.brake || PAD.held.back || PAD.held.fwd) padRelease();
+    if (paused){ if (E(0) || E(9)) setPause(false); else if (E(1)) toMenu(); }
+    else if (state === 'menu'){
+      const lr = (B(14) || B(4) || ax < -0.5) ? -1 : (B(15) || B(5) || ax > 0.5) ? 1 : 0;
+      if (lr){
+        PAD.navT -= dt;
+        if (PAD.navT <= 0){ const i = BIKES.indexOf(cfg); cfg = BIKES[(i + lr + BIKES.length) % BIKES.length]; buildMenu(); setBikeMode(cfg); sfx('click'); PAD.navT = PAD.navRep ? 0.2 : 0.4; PAD.navRep = true; }
+      } else { PAD.navT = 0; PAD.navRep = false; }
+      if (E(3)){ $('nameIn').value = randomName(); $('nameErr').textContent = ''; $('nameIn').classList.remove('err'); sfx('click'); }
+      if (E(0) || E(9)){ $('nameIn').blur(); startGame(); }
+    } else if (state === 'over'){ if (E(0) || E(9)) startGame(); else if (E(1)) toMenu(); }
+  }
+  PAD.prev = gp.buttons.map(b => !!b && (b.pressed || b.value > 0.5));
+}
+addEventListener('gamepadconnected', padInfo);
+addEventListener('gamepaddisconnected', () => { PAD.active = false; padRelease(); padInfo(); });
+
 // choix du mode de contrôle
 function applyCtrlMode(){
   document.querySelectorAll('.opt').forEach(b => b.classList.toggle('sel', b.dataset.mode === ctrlMode));
-  $('help').innerHTML = ctrlMode === 'touch'
+  $('help').innerHTML = ctrlMode === 'pad'
+    ? '<span><b>RT</b> (progressive) ou <b>A</b> : accélérer</span><span><b>LT</b> ou <b>B</b> : freiner</span><span><b>Stick gauche</b>, croix ou <b>LB / RB</b> : pencher arrière / avant</span><span><b>Stick droit</b> ↑↓ : zoom</span><span><b>Start</b> : pause · <b>View</b> : musique</span><span>Menu : ← → choisir la moto · <b>Y</b> nom au hasard · <b>A</b> jouer</span>'
+    : ctrlMode === 'touch'
     ? '<span><b>À droite :</b> Gaz et Frein</span><span><b>À gauche :</b> pencher Arrière / Avant</span><span>Arrière + Gaz = wheeling</span><span>Pincer à deux doigts ou − / + en haut : zoom</span>'
     : '<span><kbd>↑</kbd> / <kbd>Z</kbd> accélérer</span><span><kbd>↓</kbd> / <kbd>S</kbd> freiner</span><span><kbd>←</kbd> / <kbd>Q</kbd> pencher en arrière (wheeling)</span><span><kbd>→</kbd> / <kbd>D</kbd> pencher en avant</span><span><kbd>+</kbd> / <kbd>−</kbd> ou molette : zoom</span><span><kbd>P</kbd> pause · <kbd>M</kbd> musique · <kbd>N</kbd> bruitages</span>';
 }
 document.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
   ctrlMode = b.dataset.mode; try { localStorage.setItem('motoRider.ctrl', ctrlMode); } catch (e) {}
-  applyCtrlMode(); sfx('click');
+  applyCtrlMode(); padInfo(); sfx('click');
 }));
 const click = fn => () => { sfx('click'); fn(); };
 $('bStart').onclick = click(startGame);
@@ -1576,7 +1634,7 @@ $('bMusic').onclick = () => setMusic(!musicOn);
 $('bSfx').onclick = () => setSfx(!sfxOn);
 $('bZoomIn').onclick = () => setZoom(zoomT * 1.15);
 $('bZoomOut').onclick = () => setZoom(zoomT / 1.15);
-setMusic(musicOn); setSfx(sfxOn); applyCtrlMode();
+setMusic(musicOn); setSfx(sfxOn); applyCtrlMode(); padInfo();
 
 $('nameIn').value = playerName;
 $('bDice').onclick = () => { $('nameIn').value = randomName(); $('nameErr').textContent = ''; $('nameIn').classList.remove('err'); sfx('click'); };
