@@ -38,6 +38,17 @@
   .rec{text-align:center;font-size:18px;margin:6px 0;opacity:.9}
   .new{color:#4ade80;font-weight:800}
   .best{text-align:center;margin-top:8px;font-size:14px;opacity:.8}
+  .namebox{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:16px 0 0}
+  .namebox label{font-weight:700;font-size:15px}
+  .namebox input{font:700 17px Inter,sans-serif;padding:10px 14px;border-radius:12px;border:2px solid #2a3360;background:#0b1020;color:#fff;width:220px;outline:none}
+  .namebox input:focus{border-color:#fbbf24}
+  .namebox input.err{border-color:#ef4444;animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .namebox button{font-size:20px;width:46px;height:46px;border-radius:12px;border:2px solid #2a3360;background:#141a33;cursor:pointer}
+  .nameerr{text-align:center;color:#fca5a5;font-size:13px;min-height:18px;margin-top:4px}
+  .hsbox{max-width:520px;margin:6px auto 0;background:rgba(15,23,42,.75);color:#ffd84d;font:600 14px Inter,sans-serif;padding:8px 14px;border-radius:14px;border:1px solid rgba(255,216,77,.25);text-align:center}
+  .reclink{display:inline-block;margin-top:6px;color:#fde68a;font-weight:700;font-size:14px}
+  .rank{text-align:center;font-weight:800;font-size:18px;min-height:24px;margin:4px 0;color:#a7f3d0}
   #touch{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:14px 14px calc(14px + env(safe-area-inset-bottom));pointer-events:none;z-index:3}
   #touch .grp{display:flex;gap:12px;pointer-events:auto}
   #touch button{width:76px;height:76px;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(10,15,35,.45);color:#fff;font:800 12px Inter,sans-serif;touch-action:none;line-height:1.15}
@@ -77,6 +88,9 @@
   <div class="panel">
     <h1>MOTO RIDER</h1>
     <p class="sub">Va le plus loin possible ! 3 vies, des bosses, des tremplins… et le vide en dessous.</p>
+    <div class="namebox"><label for="nameIn">Ton nom :</label><input id="nameIn" maxlength="20" placeholder="Ton nom…" autocomplete="off" spellcheck="false"><button id="bDice" title="Un nom au hasard">🎲</button></div>
+    <div class="nameerr" id="nameErr"></div>
+    <div class="hsbox" id="hsMenu" title="Voir le top 5 de cette moto">🏆 Chargement des records…</div>
     <div class="grid" id="grid"></div>
     <div class="row"><button class="btn" id="bStart">C'est parti !</button></div>
     <div class="ctrlsel"><span>Jouer avec :</span>
@@ -85,6 +99,7 @@
     </div>
     <div class="help" id="help"></div>
     <div class="best" id="menuBest"></div>
+    <div class="best"><a class="reclink" href="tableau-des-records.html" target="_blank" rel="noopener">🏆 Tableau des records</a></div>
   </div>
 </div>
 
@@ -100,10 +115,13 @@
     <h1>GAME OVER</h1>
     <div class="big" id="ovDist">0 m</div>
     <div class="rec" id="ovRec"></div>
+    <div class="rank" id="ovRank"></div>
+    <div class="best"><a class="reclink" href="tableau-des-records.html" target="_blank" rel="noopener">🏆 Voir le tableau des records</a></div>
     <div class="row"><button class="btn" id="bAgain">Rejouer</button><button class="btn alt" id="bChange">Changer de moto</button></div>
   </div>
 </div>
 
+<script src="scores.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -538,7 +556,39 @@ function groundAt(x){
 }
 
 /* ============ ÉTAT DU JEU ============ */
-let best = 0; try { best = +localStorage.getItem('motoRider.best') || 0; } catch (e) {}
+let best = 0, recordName = '', bestBy = {}, playerName = '', flips = 0, bestWheelie = 0;
+try { bestBy = JSON.parse(localStorage.getItem('motoRider.bestBy') || '{}') || {}; } catch (e) {}
+try { playerName = localStorage.getItem('motoRider.name') || ''; } catch (e) {}
+const HS = window.HighScore || null;
+if (HS) HS.init({ jeu:'moto', titre:'Moto Rider', page:'moto.html', unite:' m', mode:'Moto Cross', cible:'hsMenu' });
+function hsTop(){ try { return HS ? HS.get() : null; } catch (e) { return null; } }
+function refreshBest(c){
+  const mine = bestBy[c.id] || 0, r = hsTop();
+  if (r && r.score >= mine){ best = r.score; recordName = r.joueur; }
+  else { best = mine; recordName = mine > 0 ? 'cet appareil' : ''; }
+}
+function setBikeMode(c){
+  refreshBest(c);
+  if (HS) HS.setMode(c.name).then(() => { if (cfg === c){ refreshBest(c); updateMenuBest(); } }).catch(() => {});
+}
+function updateMenuBest(){
+  const el = $('menuBest'); if (!el) return;
+  const mine = bestBy[cfg.id] || 0;
+  el.textContent = mine > 0 ? 'Ton meilleur score en ' + cfg.name + ' sur cet appareil : ' + Math.floor(mine) + ' m' : '';
+}
+const NOMS = ['Turbo', 'Kick Max', 'Pneu Fou', 'Roue Libre', 'Zoom Zoom', 'Cascadeur', 'Wheelie Will', 'Rider', 'Flash', 'Pétarade', 'Gros Cube', 'Piston', 'Fusée', 'Crampon', 'Boost'];
+function randomName(){ return NOMS[Math.floor(Math.random() * NOMS.length)] + Math.floor(10 + Math.random() * 90); }
+function readName(){
+  const v = ($('nameIn').value || '').replace(/[<>]/g, '').trim().slice(0, 20);
+  if (!v){
+    const i = $('nameIn'); i.classList.remove('err'); void i.offsetWidth; i.classList.add('err');
+    $('nameErr').textContent = 'Écris ton nom (ou clique sur 🎲) pour enregistrer tes records.';
+    $('menu').classList.remove('hidden'); i.focus(); return '';
+  }
+  $('nameErr').textContent = ''; playerName = v;
+  try { localStorage.setItem('motoRider.name', v); } catch (e) {}
+  return v;
+}
 let state = 'menu', paused = false, cfg = BIKES[0], bike = null, lives = 3, maxX = 0, crashT = 0, deathX = 0;
 let camX = 0, camY = 0, rag = null, parts = [], msgs = [], shake = 0, hintT = 0, lastMile = 0, recordDone = false;
 const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
@@ -620,7 +670,7 @@ function physStep(h){
   // wheeling
   const rOn = b.wheels[0].on, fOn = b.wheels[1].on;
   if (rOn && !fOn && b.a > 0.1) b.wheelieT += h;
-  else if (b.wheelieT > 0){ if (b.wheelieT > 1.5){ addMsg('Wheeling ' + b.wheelieT.toFixed(1) + ' s !'); sfx('wheelie'); } b.wheelieT = 0; }
+  else if (b.wheelieT > 0){ if (b.wheelieT > 1.5){ addMsg('Wheeling ' + b.wheelieT.toFixed(1) + ' s !'); sfx('wheelie'); } bestWheelie = Math.max(bestWheelie, b.wheelieT); b.wheelieT = 0; }
   // chute : tête / buste au sol
   ca = Math.cos(b.a); sa = Math.sin(b.a);
   for (const p of P.crashPts){
@@ -639,7 +689,7 @@ function landed(){
   const b = bike, rot = b.airRot, d = b.x - b.takeoffX;
   if (Math.abs(rot) > Math.PI * 2 * 0.8){
     const n = Math.max(1, Math.round(Math.abs(rot) / (Math.PI * 2)));
-    addMsg((rot > 0 ? 'Salto arrière' : 'Salto avant') + (n > 1 ? ' x' + n : '') + ' !', true); sfx('trick');
+    addMsg((rot > 0 ? 'Salto arrière' : 'Salto avant') + (n > 1 ? ' x' + n : '') + ' !', true); sfx('trick'); flips += n;
   }
   sfx('land', clamp(b.airT / 1.2, 0.35, 1));
   if (d > 12) addMsg('Saut de ' + Math.round(d) + ' m');
@@ -668,6 +718,11 @@ function respawn(){
 }
 
 function startGame(){
+  if (!readName()) return;
+  refreshBest(cfg);
+  if (HS && HS.getMode() !== cfg.name) HS.setMode(cfg.name).then(() => refreshBest(cfg)).catch(() => {});
+  else if (HS) HS.rafraichir().then(() => { if (state === 'playing') refreshBest(cfg); }).catch(() => {});
+  flips = 0; bestWheelie = 0; $('ovRank').textContent = '';
   newTerrain(); bike = makeBike(cfg); placeBike(0);
   lives = 3; maxX = 0; parts = []; msgs = []; rag = null; paused = false; hintT = 6; lastMile = 0; recordDone = false;
   camX = bike.x; camY = bike.y;
@@ -680,17 +735,30 @@ function startGame(){
 }
 function gameOver(){
   state = 'over';
-  const dist = Math.floor(maxX), rec = dist > best;
-  if (rec){ best = dist; try { localStorage.setItem('motoRider.best', String(best)); } catch (e) {} }
+  const dist = Math.floor(maxX), rec = dist > best && dist > 0;
+  if (dist > (bestBy[cfg.id] || 0)){ bestBy[cfg.id] = dist; try { localStorage.setItem('motoRider.bestBy', JSON.stringify(bestBy)); } catch (e) {} }
+  if (rec){ best = dist; recordName = playerName; }
   $('ovDist').textContent = dist + ' m';
-  $('ovRec').innerHTML = rec ? '<span class="new">Nouveau record !</span>' : 'Record : ' + Math.floor(best) + ' m';
+  $('ovRec').innerHTML = rec ? '<span class="new">Nouveau record en ' + cfg.name + ' !</span>'
+    : 'Record ' + cfg.name + ' : ' + Math.floor(best) + ' m' + (recordName ? ' (' + recordName.replace(/[<>&]/g, '') + ')' : '');
+  if (HS && dist > 0){
+    const bits = [];
+    if (bestWheelie >= 1.5) bits.push('wheeling ' + bestWheelie.toFixed(1).replace('.', ',') + ' s');
+    if (flips) bits.push(flips + ' salto' + (flips > 1 ? 's' : ''));
+    $('ovRank').textContent = 'Enregistrement du score…';
+    HS.envoyer(playerName, dist, cfg.name, bits.join(' · ')).then(rang => {
+      $('ovRank').textContent = rang === 1 ? '🥇 Record du tableau battu, bravo ' + playerName + ' !'
+        : rang > 1 ? '🏅 Tu entres dans le top 5 : ' + rang + 'e place !' : 'Pas dans le top 5 cette fois.';
+      refreshBest(cfg);
+    }).catch(() => { $('ovRank').textContent = 'Score gardé sur cet appareil (hors ligne).'; });
+  }
   $('over').classList.remove('hidden'); $('touch').classList.add('hidden'); $('topbtns').classList.add('hidden');
   sfx(rec ? 'record' : 'gameover');
 }
 function toMenu(){
   state = 'menu'; paused = false;
   ['over', 'pause', 'touch', 'topbtns'].forEach(i => $(i).classList.add('hidden'));
-  $('menu').classList.remove('hidden'); buildMenu();
+  $('menu').classList.remove('hidden'); buildMenu(); setBikeMode(cfg);
 }
 function setPause(v){
   if (state !== 'playing' && state !== 'crash') return;
@@ -898,6 +966,7 @@ function update(dt){
     const mile = Math.floor(maxX / 100);
     if (mile > lastMile){ lastMile = mile; sfx('mile'); }
     if (!recordDone && best >= 20 && maxX > best){ recordDone = true; addMsg('Nouveau record !', true); sfx('record'); }
+    if (recordDone && maxX > best){ best = maxX; recordName = playerName; }
   }
 }
 
@@ -1350,12 +1419,12 @@ function drawHUD(){
   ctx.save(); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
   ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
   const fs = Math.round(clamp(W * 0.05, 28, 46));
-  ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillStyle = 'rgba(8,14,34,0.38)'; ctx.beginPath(); ctx.roundRect(8, 6, 270, 62 + fs, 16); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillStyle = 'rgba(8,14,34,0.38)'; ctx.beginPath(); ctx.roundRect(8, 6, Math.min(W - 230, 320), 62 + fs, 16); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
   ctx.fillStyle = '#fff'; ctx.font = `${fs}px Bungee, Impact, sans-serif`;
   ctx.fillText(Math.max(0, Math.floor(maxX)) + ' m', 18, 12);
   ctx.font = '600 15px Inter, sans-serif';
-  ctx.fillText(Math.round(Math.hypot(b.vx, b.vy) * 3.6) + ' km/h  ·  ' + cfg.name, 20, 18 + fs);
-  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText('Record : ' + Math.floor(Math.max(best, 0)) + ' m', 20, 40 + fs);
+  ctx.fillText(Math.round(Math.hypot(b.vx, b.vy) * 3.6) + ' km/h  ·  ' + cfg.name + '  ·  ' + playerName, 20, 18 + fs);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText(best > 0 ? 'Record : ' + Math.floor(best) + ' m' + (recordName ? ' · ' + recordName : '') : 'Record : à toi de le faire !', 20, 40 + fs);
   for (let i = 0; i < 3; i++) heart(W - 30 - i * 32, 60, 24, i < lives ? '#ef4444' : 'rgba(255,255,255,0.25)');
   ctx.textAlign = 'center';
   if (state === 'playing' && b.wheelieT > 0.6){
@@ -1431,12 +1500,12 @@ function buildMenu(){
       stat('Puissance', c.ui.ch / 200, c.ui.ch + ' ch') + stat('Couple', c.ui.nm / 160, c.ui.nm + ' N·m') +
       stat('Poids', c.mass / 320, c.mass + ' kg') + stat('Souplesse', c.ui.soft / 10, c.ui.soft + '/10') +
       `<div class="vmax">Vitesse max ≈ ${top} km/h</div>`;
-    d.addEventListener('click', () => { cfg = c; buildMenu(); sfx('click'); });
+    d.addEventListener('click', () => { cfg = c; buildMenu(); setBikeMode(c); sfx('click'); });
     d.addEventListener('dblclick', startGame);
     grid.appendChild(d);
     drawPreview(d.querySelector('canvas').getContext('2d'), c);
   });
-  $('menuBest').textContent = best > 0 ? 'Ton record : ' + Math.floor(best) + ' m' : '';
+  updateMenuBest();
 }
 
 /* ============ CONTRÔLES ============ */
@@ -1448,6 +1517,7 @@ function setZoom(z){
 }
 addEventListener('keydown', e => {
   initAudio();
+  if (e.target && e.target.tagName === 'INPUT'){ if (e.key === 'Enter' && state === 'menu') startGame(); return; }
   const k = KEYS[e.code];
   if (k){ input[k] = true; e.preventDefault(); return; }
   if (e.code === 'Space') e.preventDefault();
@@ -1508,7 +1578,9 @@ $('bZoomIn').onclick = () => setZoom(zoomT * 1.15);
 $('bZoomOut').onclick = () => setZoom(zoomT / 1.15);
 setMusic(musicOn); setSfx(sfxOn); applyCtrlMode();
 
-newTerrain(); buildMenu();
+$('nameIn').value = playerName;
+$('bDice').onclick = () => { $('nameIn').value = randomName(); $('nameErr').textContent = ''; $('nameIn').classList.remove('err'); sfx('click'); };
+newTerrain(); buildMenu(); setBikeMode(cfg);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(buildMenu);
 requestAnimationFrame(frame);
 </script>
