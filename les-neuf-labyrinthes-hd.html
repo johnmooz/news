@@ -1139,7 +1139,7 @@ function newWorldRun(inv,done){
 function enterDungeon(li){startLevel(li);}
 function returnToWorld(li){
  LV=G.world;const d=WORLD.dun[li+1];const r=LV.rooms[d[0]+','+d[1]];GS.entering=false;GS.autoWalk=null;enterRoom(r);placeBelow(d[2],d[3]);
- if(GS.state!=='fade')GS.state='play';saveGame();
+ if(GS.state!=='fade')GS.state='play';saveGame(true);
 }
 function enterCave(c){GS.entering=false;GS.autoWalk=null;enterRoom(c);const p=GS.p;p.x=112;p.y=136;p.face='N';GS.stairCD=30;}
 function returnFromCave(c){enterRoom(G.world.rooms[c.x+','+c.y]);placeBelow(c.tx,c.ty);}
@@ -1624,7 +1624,7 @@ function updPause(){
   else if(GS.psel===2){if((v.mpMax||0)<64){v.mpMax=Math.min(64,(v.mpMax||0)+8);v.mp=v.mpMax;SFX.heart();GS.pmsg='MAGIE AUGMENTÉE ('+v.mpMax+')';}else{v.mp=v.mpMax;GS.pmsg='MAGIE AU MAXIMUM';}}
   else if(GS.psel===3){GS.pmsg='CODE : '+makeCode(G.ow?doneMask():0,v);}
   else if(GS.psel===4){GS.pmsg='';if(LV.world){GS.entering=false;GS.autoWalk=null;enterRoom(LV.start);GS.p.x=112;GS.p.y=80;GS.state='play';}else{G.inv=JSON.parse(JSON.stringify(G.levelInv));startLevel(LV.i);}}
-  else{GS.pmsg='';if(G.ow)saveGame();scene=SC_MENU;SC_MENU.enter();}}
+  else{GS.pmsg='';if(G.ow)saveGame(true);scene=SC_MENU;SC_MENU.enter();}}
 }
 
 // =====================================================================
@@ -1817,7 +1817,7 @@ function drawPause(){
 let scene=null;
 function drawBigCrystal(cx,cy,s){const f=(GS.frame>>4)&1;poly([[cx,cy-14*s],[cx+10*s,cy-3*s],[cx,cy+16*s],[cx-10*s,cy-3*s]],f?'#d070ff':'#a040e0');poly([[cx,cy-14*s],[cx+5*s,cy-3*s],[cx,cy+13*s],[cx-5*s,cy-3*s]],'#f4d0ff');}
 function menuBG(){R(0,0,W,H,'#000');for(let i=0;i<40;i++){const x=(i*53+GS.frame*0.2*(1+i%3))%256,y=(i*97)%232;R(x,y,1,1,i%5?'#555':'#aaa');}}
-const SC_TITLE={update(){if(P.start||P.a||TAPCV){TAPCV=false;SFX.select();scene=SC_MENU;SC_MENU.enter();}},
+const SC_TITLE={update(){if(P.start||P.a||TAPCV){TAPCV=false;SFX.select();if(COMPTE.ready){scene=SC_MENU;SC_MENU.enter();}else SC_NAME.enter();}},
  draw(){menuBG();drawBigCrystal(128,62,2.2);txt('LES NEUF',128,108,'#e8c040','center',14);txt('LABYRINTHES',128,124,'#e8c040','center',18);
   txt('ÉDITION HD',128,143,'#7ad0ff','center');txt('UNE AVENTURE DE DONJONS',128,158,'#aaa','center');if(GS.frame&32)txt('APPUIE SUR ENTRÉE OU START',128,180,'#fff','center');txt('F : PLEIN ÉCRAN',128,216,'#666','center');}};
 const SC_MENU={sel:0,items:[],enter(){if(NET.on&&NET.started){if(NET.host)NET.send({t:'end'});else NET.send({t:'bye'});netClose();}this.items=[];const s=loadSave();if(s){const n=s.ow?(s.done||[]).filter(Boolean).length:s.li;this.items.push({t:'CONTINUER ('+n+' CRISTAUX)',a:'cont'});}
@@ -1828,7 +1828,7 @@ const SC_MENU={sel:0,items:[],enter(){if(NET.on&&NET.started){if(NET.host)NET.se
    else if(a==='classic')SC_EQUIP.enter('classic',0);else if(a==='level'){scene=SC_LEVEL;}else if(a==='code'){SC_CODE.enter();}else if(a==='multi'){SC_MULTI.sel=0;scene=SC_MULTI;}else if(a==='perso'){SC_PERSO.enter(SC_MENU);}else if(a==='gfx'){SC_GFX.sel=0;scene=SC_GFX;}else if(a==='music'){SC_MUSIC.sel=0;SC_MUSIC.msg='';scene=SC_MUSIC;}else scene=SC_CTRL;}
   if(P.b){scene=SC_TITLE;}},
  draw(){menuBG();drawBigCrystal(128,30,1.1);txt('MENU PRINCIPAL',128,54,'#e8c040','center',12);
-  this.items.forEach((it,i)=>txt((this.sel===i?'▶ ':'  ')+it.t,128,80+i*13,this.sel===i?'#fff':'#888','center',9));
+  this.items.forEach((it,i)=>txt((this.sel===i?'▶ ':'  ')+it.t,128,(this.items.length>9?75+i*11.5:80+i*13),this.sel===i?'#fff':'#888','center',9));
   txt('FLÈCHES / MANETTE : CHOISIR',128,204,'#888','center');txt('ESPACE OU A : VALIDER',128,214,'#888','center');}};
 const SC_LEVEL={sel:0,update(){
   if(nav('left')){this.sel=(this.sel+8)%9;SFX.move();}if(nav('right')){this.sel=(this.sel+1)%9;SFX.move();}if(nav('up')){this.sel=(this.sel+6)%9;SFX.move();}if(nav('down')){this.sel=(this.sel+3)%9;SFX.move();}
@@ -2959,6 +2959,102 @@ drawFx=function(f){
 
 // prépare à l'avance les écrans voisins du monde (évite un à-coup au changement d'écran)
 function hdPrefetch(room){if(!LV||!LV.rooms||room.cave)return;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const r=LV.rooms[(room.x+dx)+','+(room.y+dy)];if(r&&r.ow&&r.tiles&&!r._hbg){hdOwBG(r);return;}}}
+
+// =====================================================================
+//  COMPTE JOUEUR : nom au début, partie gardée en ligne (tableau des records)
+//  et reprise au même endroit sur n'importe quel appareil
+// =====================================================================
+const WORKER_URL='https://records-jeux.johnmooz.workers.dev';
+const ACC_JEU='labyrinthes-hd-compte';
+const COMPTE={name:'',key:'',ready:false,busy:false,status:'',n:0,lastPush:0,online:null,found:''};
+const nameKey=n=>String(n||'').trim().toLowerCase().replace(/[\u0000-\u001f<>]/g,'').slice(0,40);
+const saveKey=()=>'nlhd_save_'+(COMPTE.key||'_');
+saveGame=function(force){
+ if(!G||G.mode!=='classic')return;
+ const inDun=G.ow&&LV&&G.world&&LV!==G.world&&LV.i>=0;
+ const s={ow:!!G.ow,li:LV?Math.max(0,LV.i):0,done:G.done||[],inv:G.inv,crystals:G.crystals,deaths:G.deaths,time:G.time,wr:G.wr||null,dun:inDun?LV.i:-1,n:COMPTE.n,when:Date.now()};
+ try{localStorage.setItem(saveKey(),JSON.stringify(s));}catch(e){}
+ if(G.ow)accPush(s,force);
+};
+loadSave=function(){try{const s=localStorage.getItem(saveKey());return s?JSON.parse(s):null;}catch(e){return null;}};
+clearSave=function(){try{localStorage.removeItem(saveKey());}catch(e){}};
+function whereOf(s){return s.dun>=0?'NIVEAU '+(s.dun+1):'MONDE';}
+function accRemark(s){const nd=(s.done||[]).filter(Boolean).length;const code=makeCode(s.done.reduce((m,d,i)=>m|(d?1<<i:0),0),s.inv);
+ const pos=s.dun>=0?'D'+s.dun:(s.wr?'W'+String(s.wr).replace(',','-'):'W');
+ return nd+(nd>1?' cristaux':' cristal')+' · '+(s.dun>=0?'niveau '+(s.dun+1):'monde')+' · #'+code+'/'+pos+'/T'+Math.round((s.time||0)/3600);}
+function accParse(row){const m=String(row.remarque||'').match(/#([A-Z0-9]{5}-[A-Z0-9]{5})\/(D\d|W(?:\d+-\d+)?)\/T(\d+)/);if(!m)return null;
+ const d=decodeCode(m[1]);if(!d)return null;
+ const s={ow:true,li:0,done:d.done,inv:d.inv,crystals:d.done.filter(Boolean).length,deaths:0,time:(+m[3]||0)*3600,wr:null,dun:-1,n:+row.score||0,when:0};
+ if(m[2][0]==='D')s.dun=+m[2].slice(1);else if(m[2].length>1)s.wr=m[2].slice(1).replace('-',',');
+ return s;}
+function accPush(s,force,keep){
+ if(!COMPTE.ready||!COMPTE.key)return;const now=Date.now();
+ if(!force&&now-COMPTE.lastPush<120000)return;
+ COMPTE.lastPush=now;COMPTE.n=Math.max(COMPTE.n,s.n||0)+1;s.n=COMPTE.n;try{localStorage.setItem(saveKey(),JSON.stringify(s));}catch(e){}
+ const body=JSON.stringify({jeu:ACC_JEU,mode:COMPTE.key,joueur:COMPTE.name,score:COMPTE.n,plusGrandEstMieux:true,titre:'Les Neuf Labyrinthes HD · partie',page:'les-neuf-labyrinthes-hd.html',unite:' sauv.',remarque:accRemark(s)});
+ try{fetch(WORKER_URL+'/score',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:!!keep}).then(r=>{COMPTE.online=r.ok;}).catch(()=>{COMPTE.online=false;});}catch(e){}
+}
+async function accFetch(key){
+ const ac=typeof AbortController!=='undefined'?new AbortController():null;const to=setTimeout(()=>ac&&ac.abort(),6000);
+ try{const r=await fetch(WORKER_URL+'/records?jeu='+ACC_JEU+'&mode='+encodeURIComponent(key),{cache:'no-store',signal:ac?ac.signal:undefined});clearTimeout(to);
+  if(!r.ok)return {ok:false};const e=await r.json();let best=null;for(const row of (e&&e.scores)||[]){if(!best||(+row.score)>(+best.score))best=row;}
+  return {ok:true,save:best?accParse(best):null,date:best?best.date:''};}catch(e){clearTimeout(to);return {ok:false};}}
+async function accLogin(){
+ COMPTE.busy=true;COMPTE.name=cleanName(PERSO.name);COMPTE.key=nameKey(COMPTE.name);COMPTE.status='JE CHERCHE TA PARTIE…';
+ let local=loadSave();if(!local){try{const old=localStorage.getItem('neufLabyrinthes');if(old&&!localStorage.getItem('nlhd_migre')){localStorage.setItem(saveKey(),old);localStorage.setItem('nlhd_migre','1');local=loadSave();}}catch(e){}}
+ const res=await accFetch(COMPTE.key);COMPTE.online=res.ok;
+ let msg;
+ if(res.ok&&res.save&&(!local||(res.save.n||0)>(local.n||0))){try{localStorage.setItem(saveKey(),JSON.stringify(res.save));}catch(e){}msg='PARTIE RETROUVÉE EN LIGNE : '+res.save.crystals+' CRISTAUX, '+whereOf(res.save);}
+ else if(local)msg='TA PARTIE : '+(local.done||[]).filter(Boolean).length+' CRISTAUX, '+whereOf(local);
+ else msg='BIENVENUE '+COMPTE.name+' ! NOUVELLE PARTIE';
+ if(!res.ok)msg+=' (HORS LIGNE)';
+ const cur=loadSave();COMPTE.n=Math.max(cur&&cur.n||0,res.save&&res.save.n||0);COMPTE.lastPush=Date.now();
+ COMPTE.ready=true;COMPTE.busy=false;COMPTE.status='';try{localStorage.setItem('nlhd_joueur',COMPTE.name);}catch(e){}
+ scene=SC_MENU;SC_MENU.enter();toastMenu(msg);}
+function owFreeSpot(room){const ok=c=>c==='g'||c==='d'||c==='G';let best=[112,80],bd=1e9;
+ for(let ty=1;ty<10;ty++)for(let tx=1;tx<15;tx++){if(!ok(room.tiles[ty][tx]))continue;const d=(tx-7.5)**2+(ty-5)**2;if(d<bd){bd=d;best=[tx*16,ty*16-2];}}return best;}
+function accContinue(){const s=loadSave();if(!s)return;
+ let done=s.done;if(!s.ow){done=[];for(let i=0;i<9;i++)done.push(i<s.li?1:0);}
+ newWorldRun(s.inv,done);G.deaths=s.deaths||0;G.time=s.time||0;
+ if(s.dun>=0&&s.dun<9){enterDungeon(s.dun);}
+ else if(s.wr&&G.world.rooms[s.wr]&&!G.world.rooms[s.wr].cave){const r=G.world.rooms[s.wr];GS.entering=false;GS.autoWalk=null;enterRoom(r);const sp=owFreeSpot(r);GS.p.x=sp[0];GS.p.y=sp[1];GS.p.face='S';GS.state='play';}
+ toast('BON RETOUR, '+COMPTE.name+' !',150);}
+// position sur la carte du monde
+const _enterRoomAcc=enterRoom;
+enterRoom=function(room){_enterRoomAcc(room);if(G&&G.ow&&G.world&&LV===G.world&&room&&room.ow&&!room.cave&&room.key){if(G.wr!==room.key){G.wr=room.key;saveGame();}}};
+const _enterDungeonAcc=enterDungeon;
+enterDungeon=function(li){_enterDungeonAcc(li);if(G&&G.ow)saveGame(true);};
+addEventListener('pagehide',()=>{if(G&&G.ow&&scene===SC_GAME&&COMPTE.ready){const inDun=LV&&G.world&&LV!==G.world&&LV.i>=0;const s={ow:true,li:0,done:G.done||[],inv:G.inv,crystals:G.crystals,deaths:G.deaths,time:G.time,wr:G.wr||null,dun:inDun?LV.i:-1,n:COMPTE.n,when:Date.now()};try{localStorage.setItem(saveKey(),JSON.stringify(s));}catch(e){}accPush(s,true,true);}});
+// ---------- écran « QUI JOUE ? »
+const SC_NAME={sel:0,enter(){this.sel=COMPTE.ready?0:2;scene=SC_NAME;},
+ update(){if(COMPTE.busy)return;
+  if(nav('up')){this.sel=(this.sel+2)%3;SFX.move();}if(nav('down')){this.sel=(this.sel+1)%3;SFX.move();}
+  if(P.a||P.start){SFX.select();
+   if(this.sel===0)SC_TEXT.open({title:'TON NOM',buf:PERSO.name,max:10,help:'TA PARTIE EST GARDÉE AVEC CE NOM',onOk:v=>{v=cleanName(v);if(!v||v==='JOUEUR'&&!String(SC_TEXT.buf).trim())return 'ÉCRIS UN NOM';PERSO.name=v;savePerso();scene=SC_NAME;this.sel=2;},onBack:()=>{scene=SC_NAME;}});
+   else if(this.sel===1){let r=RNAMES[rand(RNAMES.length)];if(r.length<=7)r+=' '+(10+rand(90));PERSO.name=cleanName(r);savePerso();}
+   else accLogin();}
+  if(P.b&&!COMPTE.ready){scene=SC_TITLE;}else if(P.b){scene=SC_MENU;SC_MENU.enter();}},
+ draw(){menuBG();txt('QUI JOUE ?',128,10,'#e8c040','center',14);
+  const dirs=['heroS','heroE','heroN','heroE'],k=(GS.frame>>6)%4,f=(GS.frame>>3)&1;
+  ctx.drawImage(sprCanvas(dirs[k]+f,persoPal(PERSO),k===3),104,34,48,48);
+  txt(PERSO.name,128,88,'#fff','center',12);
+  const rows=['ÉCRIRE MON NOM','NOM AU HASARD','JOUER'];
+  rows.forEach((l,i)=>{const on=this.sel===i;txt((on?'▶ ':'  ')+l,128,116+i*16,on?'#fff':'#999','center',9);});
+  if(COMPTE.busy){txt(COMPTE.status,128,170,'#7ad0ff','center');}
+  else{txt('TA PARTIE EST GARDÉE EN LIGNE AVEC TON NOM :',128,170,'#aaa','center',7);txt('TU LA REPRENDS AU MÊME ENDROIT, PARTOUT.',128,180,'#aaa','center',7);txt('TON COMPTE APPARAÎT DANS LE TABLEAU DES RECORDS.',128,190,'#aaa','center',7);}
+  txt('A / ENTRÉE : VALIDER     B : RETOUR',128,214,'#666','center');}};
+// ---------- menu principal : joueur + reprise au bon endroit
+const _menuEnter=SC_MENU.enter;
+SC_MENU.enter=function(){_menuEnter.call(this);if(!COMPTE.ready)return;
+ const s=loadSave();const i=this.items.findIndex(it=>it.a==='cont');
+ if(i>=0&&s)this.items[i].t='CONTINUER : '+(s.done||[]).filter(Boolean).length+' CRISTAUX, '+whereOf(s);
+ this.items.push({t:'JOUEUR : '+COMPTE.name+' (CHANGER)',a:'acct'});if(this.sel>=this.items.length)this.sel=0;};
+const _menuUpdate=SC_MENU.update;
+SC_MENU.update=function(){if(P.a||P.start){const it=this.items[this.sel];
+  if(it&&it.a==='acct'){SFX.select();SC_NAME.enter();return;}
+  if(it&&it.a==='cont'){SFX.select();accContinue();return;}}
+ return _menuUpdate.call(this);};
+try{const n=localStorage.getItem('nlhd_joueur');if(n){PERSO.name=n;}}catch(e){}
 
 // =====================================================================
 //  BOUCLE PRINCIPALE
