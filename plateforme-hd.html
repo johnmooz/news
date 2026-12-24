@@ -32,6 +32,8 @@
   .lv small{display:block;font-size:11px;opacity:.85}
   .lv .ok{position:absolute;top:4px;right:8px;font-size:13px}
   .lv.lock{opacity:.45;filter:grayscale(.7);cursor:not-allowed}
+  .row.modes{justify-content:center;gap:12px;margin:10px 0 4px}
+  .row.modes .seg button{font-size:15px;padding:8px 14px}
   .mbox{background:rgba(0,0,0,.25);border-radius:16px;padding:10px 12px;margin:6px 0;text-align:left}
   .netrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
   .alt.sm{margin:0;padding:8px 14px;font-size:15px}
@@ -100,6 +102,13 @@
   <h1>Petit Saut<span>HD</span></h1>
   <p class="sub">9 mondes de 8 niveaux : prairies, rivières, châteaux, montagnes, lacs, forteresses, fonds marins et souterrains !</p>
   <div class="namebox"><input id="nameIn" maxlength="20" placeholder="Ton nom…" autocomplete="off" spellcheck="false"><button id="dice" title="Un nom au hasard">🎲</button></div>
+  <div class="row modes"><label>Joueurs</label><div class="seg" id="modeSeg">
+    <button data-v="solo">👤 Solo</button><button data-v="local">🎮 Même écran (2-4)</button><button data-v="net">🌐 En ligne (code)</button></div></div>
+  <div id="localBox" class="mbox" style="display:none"></div>
+  <div id="netBox" class="mbox" style="display:none">
+    <div class="netrow"><button class="alt sm" id="hostBtn">🏠 Créer une partie</button><span>ou</span><input id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="alt sm" id="joinBtn">Rejoindre</button></div>
+    <div id="netInfo" class="netinfo"></div>
+  </div>
   <div id="prog" class="prog"></div>
   <div class="worlds" id="worlds"></div>
   <div class="wname" id="wname"></div>
@@ -108,13 +117,6 @@
     <button data-v="auto">✨ Auto</button><button data-v="day">☀️ Jour</button><button data-v="sunset">🌅 Soir</button><button data-v="night">🌙 Nuit</button></div></div>
   <div class="row"><label>Qualité</label><div class="seg" id="qual">
     <button data-v="eq">Équilibrée</button><button data-v="hd">HD</button><button data-v="ultra">Ultra</button></div></div>
-  <div class="row"><label>Joueurs</label><div class="seg" id="modeSeg">
-    <button data-v="solo">👤 Solo</button><button data-v="local">🎮 Même écran (2-4)</button><button data-v="net">🌐 En ligne (code)</button></div></div>
-  <div id="localBox" class="mbox" style="display:none"></div>
-  <div id="netBox" class="mbox" style="display:none">
-    <div class="netrow"><button class="alt sm" id="hostBtn">🏠 Créer une partie</button><span>ou</span><input id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="alt sm" id="joinBtn">Rejoindre</button></div>
-    <div id="netInfo" class="netinfo"></div>
-  </div>
   <button class="big" id="play">Jouer</button>
   <p class="help" id="helpTxt"></p>
   <div class="pw"><span>🍄 Grandir (2 tailles)</span><span>🔵 Rétrécir : plus léger, saute plus haut</span><span>🌺 Tirer des boules de feu</span><span>⭐ Invincible</span><span>💚 Vie en plus</span><span>🐸 Grenouille : nage vite, saute loin</span><span>🦏 Rhinocéros : charge et casse tout</span><span>🪶 Autruche : saute haut et plane</span><span>🐦 Oiseau : vole</span></div>
@@ -1452,7 +1454,15 @@ function respawn(){
   for(const h of hazards) if(h.t === 'podo'){ h.y = 560; h.vy = 0; }
   cam = clamp(players[localIdx].x - VW*.4, 0, COLS*T - VW);
 }
+let carry = null;
+function applyCarry(){
+  players.forEach((P, k) => { const c = carry.p[k]; if(!c) return; player = P;
+    if(c.size > 0 && c.size !== P.size) setSize(c.size); else if(c.size < 0) setSize(c.size);
+    P.fire = c.fire; if(c.animal) setAnimal(c.animal); P.growT = 0; });
+  player = players[localIdx];
+}
 function newGame(i){
+  const keep = carry && i != null && i === carry.lv && NET.mode !== 'client';
   const cl = NET.mode === 'client';
   stopAuto(); if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if(i != null && (i <= unlocked || cl)) cur = i;
@@ -1462,7 +1472,10 @@ function newGame(i){
   refreshLook(); buildSprites(); buildLevel(); buildBG(); buildClouds(); initFlies();
   lives = 3 + 2*(players.length - 1); score = 0; nCoins = 0; time = 0; spawnX = 2*T; parts.length = 0; popups.length = 0; bumps = [];
   const th = theme(); timeLimit = Math.round((flagX/T*.45 + 40) * (th === 'water' ? 1.4 : th === 'cave' ? 1.12 : 1) / 10) * 10;
-  respawn(); players.forEach(P => P.invul = 0); state = 'play'; bannerT = 0; showOv(null); audio(); renderLevels();
+  respawn(); players.forEach(P => P.invul = 0);
+  if(keep){ applyCarry(); const P0 = players[localIdx]; const lst = [P0.animal && ALABEL[P0.animal], P0.fire && 'fleur de feu', P0.size > 0 && 'grande taille', P0.size < 0 && 'petite taille'].filter(Boolean);
+    if(lst.length) addPop({x:Math.max(P0.x + P0.w/2, 280), y:P0.y - 70, t:-.6, txt:'Tu gardes : ' + lst.join(', '), col:'#9fffb0', big:true}); }
+  carry = null; state = 'play'; bannerT = 0; showOv(null); audio(); renderLevels();
   if(NET.mode === 'host') netSendStart();
 }
 function die(kind){
@@ -2202,6 +2215,7 @@ function stepPlayer(dt){
   }
   if(p.x + p.w >= flagX + 8){
     state = 'win'; winT = 0; netEv({k:'win'}); player = players[localIdx];
+    carry = {lv:Math.min(cur+1, NBL-1), p:players.map(P => ({size:P.size, fire:P.fire, animal:P.animal}))};
     const bonus = lives*500 + Math.ceil(timeLeft)*10; score += bonus; saveBest(); done['L'+cur] = 1; save('psHD-done', JSON.stringify(done)); sfx('win'); saveProgress(Math.min(cur+1, NBL-1));
     for(let i=0;i<4;i++) confetti(); setTimeout(() => { if(state==='win') showEnd(true); }, 1800);
   }
@@ -3172,7 +3186,7 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__ps = {get players(){return players;}, MP, NET, joinLocal, get localIdx(){return localIdx;}, get VW(){return VW;}, get timeLeft(){return timeLeft;}, set timeLeft(v){timeLeft=v;}, get enemies(){return enemies;}, get musSpeed(){return musSpeed;}, unlockAll:()=>{ unlocked = NBL-1; renderLevels(); }, LEVELS, get unlocked(){return unlocked;}, setAnimal, get state(){return state;}, newGame, player, get cam(){return cam;}, set cam(v){cam=v;}, setSize, get items(){return items;}, get grid(){return grid;}, get COLS(){return COLS;}, get pools(){return pools;}, get plats(){return plats;}, get flagX(){return flagX;}, colKind, setAmb:v=>{ambSet=v;amb=effAmb();buildClouds();buildBG();initFlies();}, power:(k)=>{ if(k==='fire') player.fire=true; if(k==='star') player.starT=10; }, get lives(){return lives;}, set lives(v){lives=v;}};
+window.__ps = {get players(){return players;}, MP, NET, joinLocal, get localIdx(){return localIdx;}, get VW(){return VW;}, get timeLeft(){return timeLeft;}, set timeLeft(v){timeLeft=v;}, get enemies(){return enemies;}, get musSpeed(){return musSpeed;}, unlockAll:()=>{ unlocked = NBL-1; renderLevels(); }, LEVELS, get unlocked(){return unlocked;}, setAnimal, get state(){return state;}, newGame, get player(){return player;}, get cam(){return cam;}, set cam(v){cam=v;}, setSize, get items(){return items;}, get grid(){return grid;}, get COLS(){return COLS;}, get pools(){return pools;}, get plats(){return plats;}, get flagX(){return flagX;}, colKind, setAmb:v=>{ambSet=v;amb=effAmb();buildClouds();buildBG();initFlies();}, power:(k)=>{ if(k==='fire') player.fire=true; if(k==='star') player.starT=10; }, get lives(){return lives;}, set lives(v){lives=v;}};
 })();
 </script>
 </body>
