@@ -86,6 +86,7 @@ details ul{margin:4px 0;padding-left:20px}
         <li>Tu as 2 mousquetons : <b style="color:#ff6b6b">M1 (rouge)</b> et <b style="color:#6ba8ff">M2 (bleu)</b>.</li>
         <li>Au sol, accroche les deux à la ligne de vie (verte) avant de grimper l'échelle.</li>
         <li>Sur chaque plateforme, passe-les sur la ligne suivante <b>un par un</b> : ouvrir M1 → accrocher M1, puis ouvrir M2 → accrocher M2.</li>
+        <li>Une ligne de vie fait le tour de chaque arbre : pour tourner autour du tronc, accroche-toi dessus (ta longe est trop courte sinon).</li>
         <li>Si tu ouvres les deux en même temps : coup de sifflet du moniteur ! Et si tu tombes sans être assuré… chute !</li>
         <li>Si tu tombes en étant assuré, la ligne de vie te rattrape.</li>
       </ul>
@@ -172,7 +173,7 @@ const COURSES = [
   { nom: 'Le Hibou noir', niveau: 'Expert', couleur: '#1b1b1b', h: 10, d: 1.0, seed: 41, zip: 55,
     obs: ['singe', 'rondins', 'japonais', 'saut', 'poutre', 'grimpe', 'tuyau', 'tibetain', 'rondins', 'japonais'] },
 ];
-const PLAT_R = 1.7, TRUNK_R = 0.5, FOOT = 0.18;
+const PLAT_R = 1.7, TRUNK_R = 0.5, FOOT = 0.18, RING_R = 0.82, REACH = 1.45;
 
 let best = {};
 try { best = JSON.parse(localStorage.getItem('accrobranche_best') || '{}'); } catch (e) { best = {}; }
@@ -645,7 +646,7 @@ const GEO = {
   root: new THREE.CylinderGeometry(0.05, 0.3, 1, 8), branch: new THREE.CylinderGeometry(0.04, 0.17, 1, 7),
   deck: new THREE.CylinderGeometry(PLAT_R, PLAT_R, 0.14, 28), torus: new THREE.TorusGeometry(1, 0.08, 8, 24),
   rim: (() => { const g = new THREE.TorusGeometry(PLAT_R - 0.05, 0.075, 8, 40); g.rotateX(Math.PI / 2); return g; })(),
-  cara: new THREE.TorusGeometry(0.045, 0.011, 8, 16), plane: new THREE.PlaneGeometry(1, 1),
+  cara: new THREE.TorusGeometry(0.045, 0.011, 8, 16), ring: (() => { const g = new THREE.TorusGeometry(RING_R, 0.022, 8, 56); g.rotateX(Math.PI / 2); return g; })(), plane: new THREE.PlaneGeometry(1, 1),
 };
 const SHARED_GEO = new Set(Object.values(GEO));
 
@@ -732,7 +733,7 @@ const forestMeshes = [fTrunk, fCone, fBall, fBallCore, fBush, fRock, fFern, fGra
 forestMeshes.forEach(m => { m.frustumCulled = false; m.receiveShadow = true; scene.add(m); });
 [fTrunk, fCone, fBall, fRock].forEach(m => m.castShadow = true); fBall.customDepthMaterial = leafDepth; fBush.customDepthMaterial = leafDepth;
 const shafts = [];
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < 0; i++) {
   const m = new THREE.Mesh(new THREE.ConeGeometry(3.5, 55, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   m.quaternion.setFromUnitVectors(UP, SUN_DIR); scene.add(m); shafts.push(m);
 }
@@ -810,16 +811,40 @@ function segCtx(S, E, yA, yB, d, g) {
   };
   return c;
 }
-function handrails(c, off, hgt, sag, grp, floorSag = 0, verticals = true) {
+/* ---------- Ancrages : poteaux sur les plateformes, câbles fixés aux troncs ---------- */
+const PA = -0.28;                       // les poteaux sont plantés sur la plateforme, 28 cm avant le bord
+function postPos(c, e, b) { return c.P(e ? c.L - PA : PA, b, 0); }
+function trunkPt(c, e, b, y) {          // point sur le tronc de départ (e=0) ou d'arrivée (e=1)
+  const T = e ? c.TB : c.TA, d = e ? -1 : 1, bb = clamp(b, -0.3, 0.3);
+  return new V3(T.x + c.u.x * d * 0.42 + c.v.x * bb, y, T.z + c.u.z * d * 0.42 + c.v.z * bb);
+}
+function cableY(c, a, h) { const a0 = -(PLAT_R - 0.42), a1 = c.L + PLAT_R - 0.42; return c.yA + h + (c.yB - c.yA) * (a - a0) / (a1 - a0); }
+function treeCable(c, b, h, r = 0.02, mat = M.steel) { c.g.add(cylBetween(trunkPt(c, 0, b, c.yA + h), trunkPt(c, 1, b, c.yB + h), r, mat)); }
+function endPosts(c, off, hgt) {
+  for (const e of [0, 1]) for (const sd of [-1, 1]) {
+    const p = postPos(c, e, sd * off), y = e ? c.yB : c.yA;
+    c.g.add(cylBetween(new V3(p.x, y - 0.4, p.z), new V3(p.x, y + hgt + 0.12, p.z), 0.045, M.log, GEO.cyl10));
+    c.g.add(cylBetween(new V3(p.x, y + hgt + 0.08, p.z), trunkPt(c, e, sd * 0.3, y + hgt + 0.4), 0.009, M.steel));
+  }
+}
+function anchorBlock(c, e) { const p = postPos(c, e, 0); c.g.add(boxAt(new V3(p.x, (e ? c.yB : c.yA) + 0.03, p.z), 0.26, 0.08, 0.2, c.yaw, M.woodDark)); }
+// corde latérale tenue à chaque bout par un poteau (pb = décalage latéral du poteau)
+function sideRope(c, b, yfun, endH, grp, r = 0.018, mat = M.rope, pb = b, n = 10) {
+  const pa = postPos(c, 0, pb), pz = postPos(c, 1, pb);
+  const pts = [new V3(pa.x, c.yA + endH, pa.z)];
+  for (let i = 0; i <= n; i++) { const a = c.L * i / n; pts.push(c.P(a, b, yfun(a))); }
+  pts.push(new V3(pz.x, c.yB + endH, pz.z));
+  (grp || c.g).add(ropeTube(pts, r, mat));
+}
+function handrails(c, off, hgt, sag, grp, floorSag = 0, verticals = true, floorOff = off * 0.75, postOff = off) {
   grp = grp || c.g;
-  for (const s of [-1, 1]) {
-    const pts = []; for (let i = 0; i <= 10; i++) { const a = c.L * i / 10; pts.push(c.P(a, s * off, c.yAt(a) + hgt - sag * Math.sin(Math.PI * i / 10))); }
-    grp.add(ropeTube(pts, 0.018, M.rope));
+  for (const sd of [-1, 1]) {
+    sideRope(c, sd * off, a => c.yAt(a) + hgt - sag * Math.sin(Math.PI * a / c.L), hgt, grp, 0.018, M.rope, sd * postOff);
     if (verticals) {
       const n = Math.max(2, Math.round(c.L / 1.3));
       for (let i = 1; i < n; i++) {
         const a = c.L * i / n, k = Math.sin(Math.PI * a / c.L);
-        grp.add(cylBetween(c.P(a, s * off * 0.75, c.yAt(a) - floorSag * k), c.P(a, s * off, c.yAt(a) + hgt - sag * k), 0.012, M.rope));
+        grp.add(cylBetween(c.P(a, sd * floorOff, c.yAt(a) - floorSag * k), c.P(a, sd * off, c.yAt(a) + hgt - sag * k), 0.012, M.rope));
       }
     }
   }
@@ -852,74 +877,99 @@ const BUILD = {
       c.g.add(boxAt(c.P(a, 0, y - 0.03), 0.85 + (Math.random() - 0.5) * 0.06, 0.06, dep, c.yaw + (Math.random() - 0.5) * 0.04, woodVar()));
       c.surf(a - dep / 2, a + dep / 2, 0.42, y, y, 'wood');
     }
-    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 10; i++) { const a = c.L * i / 10; pts.push(c.P(a, s * 0.4, c.yAt(a) - sag * Math.sin(Math.PI * i / 10) - 0.07)); } c.g.add(ropeTube(pts, 0.02, M.rope)); }
-    handrails(c, 0.55, 1.0, sag * 0.5, null, sag);
+    // les planches reposent sur deux cordes porteuses attachées aux poteaux
+    for (const sd of [-1, 1]) sideRope(c, sd * 0.4, a => c.yAt(a) - sag * Math.sin(Math.PI * a / c.L) - 0.07, -0.07, null, 0.022, M.rope, sd * 0.47);
+    handrails(c, 0.5, 1.0, sag * 0.5, null, sag, true, 0.4, 0.47);
+    endPosts(c, 0.47, 1.0);
   },
   poutre(c) {
     const hw = 0.17 - 0.08 * c.d, r = Math.max(hw, 0.1);
     const grp = new THREE.Group(); c.g.add(grp);
-    grp.add(cylBetween(c.P(0, 0, c.yA - r), c.P(c.L, 0, c.yB - r), r, M.log, GEO.cyl10));
     const s = c.surf(0, c.L, hw, c.yA, c.yB, 'wood');
-    if (c.d < 0.3) handrails(c, 0.55, 1.05, 0.1, null, 0);
-    else swayMover(c, grp, [s], 0.03 + 0.06 * c.d, 1.1);
+    if (c.d < 0.3) {
+      // poutre fixe : ses deux bouts reposent sur les plateformes
+      grp.add(cylBetween(c.P(-0.25, 0, c.yA - r), c.P(c.L + 0.25, 0, c.yB - r), r, M.log, GEO.cyl10));
+      handrails(c, 0.55, 1.05, 0.1, null, 0, false, 0, 0.55);
+      endPosts(c, 0.55, 1.05);
+    } else {
+      // poutre suspendue qui se balance : tenue par des cordes à deux câbles porteurs
+      grp.add(cylBetween(c.P(0.08, 0, c.yA - r), c.P(c.L - 0.08, 0, c.yB - r), r, M.log, GEO.cyl10));
+      for (const sd of [-1, 1]) treeCable(c, sd * 0.3, 2.45);
+      for (const f of [0.12, 0.5, 0.88]) { const a = c.L * f; for (const sd of [-1, 1]) grp.add(cylBetween(c.P(a, sd * r * 0.8, c.yAt(a) - r * 0.6), c.P(a, sd * 0.3, cableY(c, a, 2.45)), 0.013, M.rope)); }
+      swayMover(c, grp, [s], 0.03 + 0.06 * c.d, 1.1);
+    }
   },
   filet(c) {
     const sag = 0.35, hw = 0.8;
     c.g.add(gridMesh((i, j) => { const a = i * c.L, b = (j - 0.5) * 2 * hw; return c.P(a, b, c.yAt(a) - sag * Math.sin(Math.PI * i) - 0.03); }, 18, 6, M.net, c.L / 0.22, 2 * hw / 0.22));
-    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 10; i++) { const a = c.L * i / 10; pts.push(c.P(a, s * hw, c.yAt(a) - sag * Math.sin(Math.PI * i / 10) - 0.03)); } c.g.add(ropeTube(pts, 0.03, M.rope)); }
+    for (const sd of [-1, 1]) sideRope(c, sd * hw, a => c.yAt(a) - sag * Math.sin(Math.PI * a / c.L) - 0.03, -0.03, null, 0.03, M.rope, sd * 0.82);
+    for (const e of [0, 1]) sideRopeEnd(c, e, hw);
     c.surf(0, c.L, hw - 0.05, c.yA, c.yB, 'net', sag);
-    handrails(c, 0.9, 1.0, 0.25, null, sag);
+    handrails(c, 0.85, 1.0, 0.25, null, sag, true, hw, 0.82);
+    endPosts(c, 0.82, 1.0);
   },
   tuyau(c) {
     const R = 0.62;
     const p0 = c.P(0, 0, c.yA + R - 0.1), p1 = c.P(c.L, 0, c.yB + R - 0.1);
     c.g.add(cylBetween(p0, p1, R, M.tube, GEO.tube));
     for (const [p, q] of [[p0, p1], [p1, p0]]) { const ring = new THREE.Mesh(GEO.torus, M.tubeRing); ring.scale.setScalar(R); ring.position.copy(p); ring.lookAt(q); c.g.add(ring); }
-    const fl = new THREE.Mesh(GEO.box, M.wood); fl.scale.set(0.5, 0.05, c.L); fl.position.copy(c.P(c.L / 2, 0, (c.yA + c.yB) / 2 - 0.03)); fl.lookAt(c.P(c.L, 0, c.yB - 0.03)); c.g.add(fl);
+    // plancher du tuyau qui repose sur les deux plateformes
+    const fl = new THREE.Mesh(GEO.box, M.wood); fl.scale.set(0.5, 0.05, c.L + 0.5); fl.position.copy(c.P(c.L / 2, 0, (c.yA + c.yB) / 2 - 0.03)); fl.lookAt(c.P(c.L, 0, c.yB - 0.03)); c.g.add(fl);
     c.surf(0, c.L, 0.3, c.yA, c.yB, 'tube');
-    for (const f of [0.15, 0.5, 0.85]) { const a = c.L * f, y = c.yAt(a); for (const s of [-1, 1]) c.g.add(cylBetween(c.P(a, s * 0.4, y + 2 * R - 0.25), c.P(a, s * 0.12, y + 2.1), 0.014, M.rope)); }
+    // suspendu à deux câbles porteurs fixés aux arbres
+    for (const sd of [-1, 1]) treeCable(c, sd * 0.3, 2.45);
+    for (const f of [0.12, 0.5, 0.88]) { const a = c.L * f, y = c.yAt(a); for (const sd of [-1, 1]) c.g.add(cylBetween(c.P(a, sd * 0.42, y + 2 * R - 0.28), c.P(a, sd * 0.3, cableY(c, a, 2.45)), 0.014, M.rope)); }
   },
   saut(c) {
     const gap = Math.min(1.6 + 0.6 * c.d, c.L - 3), hw = 1.3, y0 = c.yA - 1.5, y1 = c.yB;
     c.g.add(gridMesh((i, j) => { const a = gap + (c.L - gap) * i, b = (j - 0.5) * 2 * hw; return c.P(a, b, y0 + (y1 - y0) * i - 0.25 * Math.sin(Math.PI * i)); }, 14, 10, M.net, (c.L - gap) / 0.22 * 1.15, 2 * hw / 0.22));
     c.surf(gap, c.L, hw - 0.1, y0, y1, 'net', 0.25);
-    for (const s of [-1, 1]) {
-      c.g.add(cylBetween(c.P(gap, s * hw, y0), c.P(c.L, s * hw, y1), 0.07, M.log, GEO.cyl10));
-      c.g.add(cylBetween(c.P(gap, s * hw, y0), c.P(gap - 0.3, s * hw * 0.8, c.yA + 2.2), 0.02, M.rope));
+    // cadre en rondins suspendu aux câbles porteurs par ses 4 coins
+    for (const sd of [-1, 1]) {
+      c.g.add(cylBetween(c.P(gap, sd * hw, y0), c.P(c.L, sd * hw, y1), 0.07, M.log, GEO.cyl10));
+      treeCable(c, sd * 0.3, 2.5);
+      for (const a of [gap, c.L]) c.g.add(cylBetween(c.P(a, sd * hw, a === gap ? y0 : y1), c.P(a, sd * 0.3, cableY(c, a, 2.5)), 0.018, M.rope));
     }
     c.g.add(cylBetween(c.P(gap, -hw, y0), c.P(gap, hw, y0), 0.07, M.log, GEO.cyl10));
+    c.g.add(cylBetween(c.P(c.L, -hw, y1), c.P(c.L, hw, y1), 0.06, M.log, GEO.cyl10));
     const sg = signMesh([{ t: 'SAUTE !', size: 150, color: '#ffd34d' }], 0.7, 0.3, { top: 110, bg: '#a0281e' });
     sg.position.copy(c.P(gap + 0.4, 0, y0 + 0.9)); sg.rotation.y = c.yaw + Math.PI; c.g.add(sg);
+    c.g.add(cylBetween(c.P(gap + 0.4, 0, y0 + 0.75), c.P(gap + 0.4, 0, y0 - 0.02), 0.012, M.rope));
   },
   japonais(c) {
     const size = 0.62 - 0.17 * c.d, th = 0.1, R = 2.6, amp = 0.03 + 0.15 * c.d;
     const n = Math.max(3, Math.round(c.L / (size + 0.7 + 0.5 * c.d)) - 1), sp = c.L / (n + 1);
-    c.g.add(cylBetween(c.P(0, 0, c.yA + R + 0.05), c.P(c.L, 0, c.yB + R + 0.05), 0.025, M.steel));
+    treeCable(c, 0, R - th / 2, 0.025);     // câble porteur d'arbre à arbre
     for (let i = 1; i <= n; i++) {
-      const a = sp * i, yb = c.yAt(a), pg = new THREE.Group(); pg.position.copy(c.P(a, 0, yb + R - th / 2)); c.g.add(pg);
-      pg.add(boxAt(new V3(0, -R, 0), size, th, size, c.yaw, woodVar()));
-      for (const s of [-1, 1]) pg.add(cylBetween(new V3(c.v.x * s * size * 0.45, -R + th / 2, c.v.z * s * size * 0.45), new V3(c.v.x * s * 0.12, 0, c.v.z * s * 0.12), 0.014, M.rope));
+      const a = sp * i, yb = c.yAt(a), pg = new THREE.Group(); pg.position.set(...c.P(a, 0, cableY(c, a, R - th / 2)).toArray()); c.g.add(pg);
+      const RR = pg.position.y - yb + th / 2;
+      pg.add(boxAt(new V3(0, -RR, 0), size, th, size, c.yaw, woodVar()));
+      for (const sd of [-1, 1]) pg.add(cylBetween(new V3(c.v.x * sd * size * 0.45, -RR + th / 2, c.v.z * sd * size * 0.45), new V3(0, 0, 0), 0.014, M.rope));
+      const ring = new THREE.Mesh(GEO.torus, M.steel); ring.scale.setScalar(0.05); pg.add(ring);
       const sf = c.surf(a - size / 2, a + size / 2, size / 2, yb, yb, 'wood');
-      swingMover(c, pg, sf, R, amp, 1.3 + (i % 3) * 0.15, i * 1.3);
+      swingMover(c, pg, sf, RR, amp, 1.3 + (i % 3) * 0.15, i * 1.3);
     }
   },
   rondins(c) {
     const R = 1.9, rad = 0.12, amp = 0.04 + 0.16 * c.d, sp0 = 0.5 + 0.25 * c.d;
     const n = Math.max(5, Math.floor(c.L / sp0)), sp = c.L / n;
-    c.g.add(cylBetween(c.P(0, 0, c.yA + R), c.P(c.L, 0, c.yB + R), 0.025, M.steel));
+    for (const sd of [-1, 1]) treeCable(c, sd * 0.15, R - rad, 0.022);
     for (let i = 0; i < n; i++) {
-      const a = sp * (i + 0.5), yb = c.yAt(a), pg = new THREE.Group(); pg.position.copy(c.P(a, 0, yb + R - rad)); c.g.add(pg);
-      pg.add(cylBetween(new V3(-c.v.x * 0.6, -R, -c.v.z * 0.6), new V3(c.v.x * 0.6, -R, c.v.z * 0.6), rad, M.log, GEO.cyl10));
-      for (const s of [-1, 1]) pg.add(cylBetween(new V3(c.v.x * s * 0.5, -R + rad, c.v.z * s * 0.5), new V3(c.v.x * s * 0.15, 0, c.v.z * s * 0.15), 0.012, M.rope));
+      const a = sp * (i + 0.5), yb = c.yAt(a), pg = new THREE.Group(); pg.position.copy(c.P(a, 0, cableY(c, a, R - rad))); c.g.add(pg);
+      const RR = pg.position.y - yb + rad;
+      pg.add(cylBetween(new V3(-c.v.x * 0.6, -RR, -c.v.z * 0.6), new V3(c.v.x * 0.6, -RR, c.v.z * 0.6), rad, M.log, GEO.cyl10));
+      for (const sd of [-1, 1]) pg.add(cylBetween(new V3(c.v.x * sd * 0.5, -RR + rad, c.v.z * sd * 0.5), new V3(c.v.x * sd * 0.15, 0, c.v.z * sd * 0.15), 0.012, M.rope));
       const sf = c.surf(a - rad, a + rad, 0.58, yb, yb, 'wood');
-      swingMover(c, pg, sf, R, amp, 1.5, i * 0.9);
+      swingMover(c, pg, sf, RR, amp, 1.5, i * 0.9);
     }
   },
   singe(c) {
     const sag = 0.3, grp = new THREE.Group(); c.g.add(grp);
-    const foot = []; for (let i = 0; i <= 12; i++) { const a = c.L * i / 12; foot.push(c.P(a, 0, c.yAt(a) - sag * Math.sin(Math.PI * i / 12) - 0.03)); }
-    grp.add(ropeTube(foot, 0.03, M.steel));
-    handrails(c, 0.6, 1.2, 0.15, grp, sag);
+    // câble des pieds : fixé à un ancrage boulonné sur chaque plateforme
+    sideRope(c, 0, a => c.yAt(a) - sag * Math.sin(Math.PI * a / c.L) - 0.03, 0.04, grp, 0.03, M.steel, 0, 12);
+    anchorBlock(c, 0); anchorBlock(c, 1);
+    handrails(c, 0.6, 1.2, 0.15, grp, sag, true, 0.02, 0.6);
+    endPosts(c, 0.6, 1.2);
     const s = c.surf(0, c.L, 0.03, c.yA, c.yB, 'rope', sag);
     swayMover(c, grp, [s], 0.03 + 0.09 * c.d, 1.25);
   },
@@ -930,25 +980,33 @@ const BUILD = {
       const a = sp * (i + 0.5), m = new THREE.Mesh(GEO.box, woodVar()); m.scale.set(0.75 + (Math.random() - 0.5) * 0.06, 0.05, sp - gap);
       m.position.copy(c.P(a, 0, yf(a) - 0.03)); m.lookAt(c.P(a + 0.1, 0, yf(a + 0.1) - 0.03)); grp.add(m);
     }
-    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 12; i++) { const a = c.L * i / 12; pts.push(c.P(a, s * 0.33, yf(a) - 0.07)); } grp.add(ropeTube(pts, 0.022, M.rope)); }
-    handrails(c, 0.55, 1.0, sag * 0.6, grp, sag);
+    for (const sd of [-1, 1]) sideRope(c, sd * 0.34, a => yf(a) - 0.07, -0.07, grp, 0.022, M.rope, sd * 0.47, 12);
+    handrails(c, 0.5, 1.0, sag * 0.6, grp, sag, true, 0.34, 0.47);
+    endPosts(c, 0.47, 1.0);
     const s = c.surf(0, c.L, 0.36, c.yA, c.yB, 'wood', sag);
     swayMover(c, grp, [s], 0.03 + 0.07 * c.d, 0.9);
   },
   grimpe(c) {
-    const hw = 1.0, sag = 0.15;
+    const hw = 0.78, sag = 0.15;
     c.g.add(gridMesh((i, j) => { const a = c.L * i, b = (j - 0.5) * 2 * hw; return c.P(a, b, c.yAt(a) - sag * Math.sin(Math.PI * i) - 0.03); }, 12, 8, M.net, c.L / 0.22 * 1.3, 2 * hw / 0.22));
-    for (const s of [-1, 1]) c.g.add(cylBetween(c.P(0, s * hw, c.yA - 0.05), c.P(c.L, s * hw, c.yB - 0.05), 0.07, M.log, GEO.cyl10));
+    // les deux rondins latéraux reposent sur les plateformes
+    for (const sd of [-1, 1]) c.g.add(cylBetween(c.P(-0.2, sd * hw, c.yA - 0.02), c.P(c.L + 0.2, sd * hw, c.yB - 0.02), 0.07, M.log, GEO.cyl10));
     c.surf(0, c.L, hw - 0.08, c.yA, c.yB, 'net', sag).speedMul = 0.8;
-    handrails(c, 1.05, 1.0, 0.1, null, sag, false);
+    handrails(c, 0.84, 1.0, 0.1, null, sag, false, hw, 0.84);
+    endPosts(c, 0.84, 1.0);
   },
 };
+// bord du filet : corde de bordure qui relie les deux coins au poteau
+function sideRopeEnd(c, e, hw) {
+  const a = e ? c.L : 0, y = (e ? c.yB : c.yA) - 0.03;
+  c.g.add(cylBetween(c.P(a, -hw, y), c.P(a, hw, y), 0.025, M.rope));
+}
 
 function buildCourse(ci) {
   if (course.group) { scene.remove(course.group); disposeGroup(course.group); }
   const def = COURSES[ci], rnd = mulberry32(def.seed);
   const g = new THREE.Group(); scene.add(g);
-  Object.assign(course, { group: g, surfaces: [{ kind: 'ground', type: 'ground', oy: 0 }], movers: [], trees: [], segs: [], def, idx: ci });
+  Object.assign(course, { rings: [], group: g, surfaces: [{ kind: 'ground', type: 'ground', oy: 0 }], movers: [], trees: [], segs: [], def, idx: ci });
 
   // --- implantation des arbres ---
   let h = 0, p = new V3(0, 0, -9), y = def.h; const heads = [];
@@ -999,6 +1057,10 @@ function buildCourse(ci) {
       g.add(cylBetween(new V3(t.x + dx * 0.42, t.y - 0.1, t.z + dz * 0.42), new V3(t.x + dx * 1.6, t.y - 0.1, t.z + dz * 1.6), 0.06, M.log, GEO.cyl10));
     }
     course.surfaces.push({ kind: 'circle', cx: t.x, cz: t.z, r: PLAT_R, y: t.y, type: 'wood', oy: 0 });
+    // ligne de vie qui fait le tour du tronc
+    const ring = new THREE.Mesh(GEO.ring, M.steel); ring.position.set(t.x, t.y + 2.1, t.z); g.add(ring);
+    for (let k = 0; k < 6; k++) { const a = k * 1.047 + 0.5; g.add(cylBetween(new V3(t.x + Math.cos(a) * 0.45, t.y + 2.1, t.z + Math.sin(a) * 0.45), new V3(t.x + Math.cos(a) * RING_R, t.y + 2.1, t.z + Math.sin(a) * RING_R), 0.025, M.steel, GEO.cyl10)); }
+    course.rings[i] = { c: new V3(t.x, t.y + 2.1, t.z), r: RING_R, mesh: ring };
   });
   leafIM.count = li; leafIM.instanceMatrix.needsUpdate = true; if (leafIM.instanceColor) leafIM.instanceColor.needsUpdate = true;
 
@@ -1009,14 +1071,14 @@ function buildCourse(ci) {
     const S = new V3(t0.x, 0, t0.z).addScaledVector(u1, -(PLAT_R + 2.2));
     const E = new V3(t0.x, 0, t0.z).addScaledVector(u1, -PLAT_R);
     const c = segCtx(S, E, 0, t0.y, 0, g);
-    for (const s of [-1, 1]) g.add(cylBetween(c.P(0, s * 0.35, 0), c.P(c.L, s * 0.35, t0.y), 0.03, M.rope));
+    for (const s of [-1, 1]) { g.add(cylBetween(c.P(-0.05, s * 0.35, -0.1), c.P(c.L, s * 0.35, t0.y), 0.03, M.rope)); g.add(cylBetween(c.P(c.L, s * 0.35, t0.y), c.P(c.L + 0.3, s * 0.35, t0.y + 0.02), 0.03, M.rope)); g.add(boxAt(c.P(c.L + 0.3, s * 0.35, t0.y + 0.03), 0.12, 0.06, 0.12, c.yaw, M.steel)); g.add(boxAt(c.P(-0.05, s * 0.35, 0.05), 0.08, 0.3, 0.08, c.yaw, M.woodDark)); }
     const nr = Math.ceil(t0.y / 0.32);
     for (let i = 1; i < nr; i++) { const f = i / nr; g.add(cylBetween(c.P(c.L * f, -0.35, t0.y * f), c.P(c.L * f, 0.35, t0.y * f), 0.025, M.woodDark)); }
     const slope = t0.y / c.L;
     c.surf(0, c.L, 0.38, 0, t0.y, 'ladder').speedMul = Math.min(1, 1.3 / (2.6 * Math.sqrt(1 + slope * slope)));
     const post = c.P(0, 0.7, 0); post.y = 0;
     g.add(cylBetween(post, new V3(post.x, 1.7, post.z), 0.08, M.woodDark, GEO.cyl10));
-    const lp0 = new V3(post.x, 1.6, post.z), lp1 = new V3(t0.x, t0.y + 2.1, t0.z).addScaledVector(u1, -TRUNK_R * 0.9);
+    const lp0 = new V3(post.x, 1.6, post.z), lp1 = new V3(t0.x, t0.y + 2.1, t0.z).addScaledVector(u1, -RING_R);
     course.segs.push({ j: 0, type: 'echelle', c, line: makeLine(lp0, lp1),
       zone: { sx: S.x, sz: S.z, ux: c.u.x, uz: c.u.z, a0: -0.7, a1: c.L, hw: 0.9, ymin: -1 } });
     course.spawn.copy(S).addScaledVector(u1, -4.5);
@@ -1043,8 +1105,9 @@ function buildCourse(ci) {
     const S = new V3(A.x, 0, A.z).addScaledVector(u, PLAT_R), E = new V3(B.x, 0, B.z).addScaledVector(u, -PLAT_R);
     const type = def.obs[j - 1], sg = new THREE.Group(); g.add(sg);
     const c = segCtx(S, E, A.y, B.y, def.d, sg);
+    c.TA = new V3(A.x, 0, A.z); c.TB = new V3(B.x, 0, B.z);
     BUILD[type](c);
-    const lp0 = new V3(A.x, A.y + 2.1, A.z).addScaledVector(u, TRUNK_R * 0.9), lp1 = new V3(B.x, B.y + 2.1, B.z).addScaledVector(u, -TRUNK_R * 0.9);
+    const lp0 = new V3(A.x, A.y + 2.1, A.z).addScaledVector(u, RING_R), lp1 = new V3(B.x, B.y + 2.1, B.z).addScaledVector(u, -RING_R);
     course.segs.push({ j, type, c, line: makeLine(lp0, lp1),
       zone: { sx: S.x, sz: S.z, ux: u.x, uz: u.z, a0: -0.05, a1: c.L + 0.05, hw: 1.5, ymin: Math.max(1, Math.min(A.y, B.y) - 4) } });
   }
@@ -1248,9 +1311,17 @@ function computeZone(x, y, z) {
   return y < 1 ? { type: 'ground' } : { type: 'air' };
 }
 const isSecure = () => player.car[0] >= 0 || player.car[1] >= 0;
+// identifiant de ligne : 0..n = câbles des épreuves, 100+p = ligne autour de l'arbre p
+function lineDist2D(id, x, z) {
+  if (id >= 100) { const rg = course.rings[id - 100]; return rg ? Math.abs(Math.hypot(x - rg.c.x, z - rg.c.z) - rg.r) : 0; }
+  const sg = course.segs[id]; if (!sg) return 0; const ln = sg.line;
+  const ax = ln.p0.x, az = ln.p0.z, bx = ln.p1.x - ax, bz = ln.p1.z - az, t = clamp(((x - ax) * bx + (z - az) * bz) / ((bx * bx + bz * bz) || 1), 0, 1);
+  return Math.hypot(x - ax - bx * t, z - az - bz * t);
+}
+const carLabel = c => c >= 100 ? 'arbre ' + (c - 99) : 'ligne ' + c;
 function targetLine() {
   const z = player.zone;
-  if (z.type === 'plat') return z.p + 1;
+  if (z.type === 'plat') return lineDist2D(z.p + 1, player.pos.x, player.pos.z) <= REACH ? z.p + 1 : 100 + z.p;
   if (z.type === 'seg') return z.j;
   if (z.type === 'ground' && player.pos.distanceTo(course.segs[0].c.S) < 6.5) return 0;
   return null;
@@ -1278,7 +1349,7 @@ function respawnAt(p, resetCar) {
     const t = T_[p], u = course.segs[p + 1].c.u;
     player.pos.set(t.x, t.y, t.z).addScaledVector(u, 1.05);
     player.yaw = Math.atan2(-u.x, -u.z);
-    if (resetCar) player.car = [p, p];
+    if (resetCar) player.car = [100 + p, 100 + p];
   }
   player.vy = 0; player.onGround = true; player.lastGroundY = player.pos.y; player.screamed = false;
   player.zone = computeZone(player.pos.x, player.pos.y, player.pos.z);
@@ -1351,6 +1422,17 @@ function updatePlayer(dt) {
   for (const t of course.trees) {
     const ex = nx - t.x, ez = nz - t.z, d = Math.hypot(ex, ez), mn = TRUNK_R + 0.28;
     if (d < mn && d > 0.0001) { nx = t.x + ex / d * mn; nz = t.z + ez / d * mn; }
+  }
+
+  // longes : sur une plateforme, on ne peut pas s'éloigner de la ligne où l'on est accroché
+  P.reachT = (P.reachT || 0) - dt;
+  if (P.zone.type === 'plat' && P.onGround) {
+    let tooFar = false;
+    for (const id of P.car) { if (id < 0) continue; const dN = lineDist2D(id, nx, nz); if (dN > REACH && dN > lineDist2D(id, P.pos.x, P.pos.z) + 1e-4) tooFar = true; }
+    if (tooFar) {
+      nx = P.pos.x; nz = P.pos.z;
+      if (P.reachT <= 0) { P.reachT = 2.5; Snd.deny(); toast("Ta longe est trop courte ! Pour faire le tour de l'arbre, accroche-toi à la ligne autour du tronc 🌳", '#ffd34d', 2800); }
+    }
   }
 
   // contrôle de sécurité à l'entrée d'une épreuve
@@ -1454,6 +1536,7 @@ function updateLanyards() {
     const h = hip.clone().addScaledVector(right, i ? 0.16 : -0.16);
     let tgt;
     if (P.zip) tgt = course.pulley.position.clone().addScaledVector(right, i ? 0.05 : -0.05);
+    else if (P.car[i] >= 100 && course.rings[P.car[i] - 100]) { const rg = course.rings[P.car[i] - 100], dx = h.x - rg.c.x, dz = h.z - rg.c.z, dd = Math.hypot(dx, dz) || 1; tgt = new V3(rg.c.x + dx / dd * rg.r, rg.c.y, rg.c.z + dz / dd * rg.r); }
     else if (P.car[i] >= 0 && course.segs[P.car[i]]) { const ln = course.segs[P.car[i]].line; tgt = closestOnSeg(h.clone().addScaledVector(fwd, 0.5).add(new V3(0, 1, 0)), ln.p0, ln.p1, new V3()); }
     if (tgt) {
       const d = new V3().subVectors(tgt, h), len = d.length();
@@ -1468,6 +1551,7 @@ function updateLanyards() {
     const on = P.car[0] === s.j || P.car[1] === s.j;
     s.line.mesh.material = on ? M.steelOn : (s.j === nextL && (P.zone.type === 'plat' || P.zone.type === 'ground')) ? M.steelNext : M.steel;
   });
+  course.rings.forEach((rg, p) => { const id = 100 + p, on = P.car[0] === id || P.car[1] === id; rg.mesh.material = on ? M.steelOn : (id === nextL && P.zone.type === 'plat') ? M.steelNext : M.steel; });
   M.steelNext.emissive.setRGB(0.1, 0.45 + 0.35 * Math.sin(T * 6), 0.18);
 }
 
@@ -1509,7 +1593,7 @@ function updateCarUI() {
   const nxt = state === 'play' ? targetLine() : null;
   [0, 1].forEach(i => {
     const b = $(i ? 'bM2' : 'bM1'), c = player.car[i];
-    b.innerHTML = `M${i + 1}<small>${c >= 0 ? '🔒 ligne ' + c : '🔓 ouvert'}</small>`;
+    b.innerHTML = `M${i + 1}<small>${c >= 0 ? '🔒 ' + carLabel(c) : '🔓 ouvert'}</small>`;
     b.classList.toggle('open', c < 0);
     b.classList.toggle('next', nxt !== null && c !== nxt && (player.zone.type === 'plat' || player.zone.type === 'ground'));
   });
@@ -1525,8 +1609,10 @@ function getHint() {
   if (z.type === 'plat') {
     const nx = z.p + 1, name = nx >= n ? 'Tyrolienne' : OBST[course.def.obs[nx - 1]].nom;
     if (c[0] === nx && c[1] === nx) return `Prêt ! Épreuve suivante : ${name}`;
-    if (c[0] < 0 || c[1] < 0) return `Accroche le mousqueton ouvert sur la ligne verte (${name})`;
-    return `Change de ligne : ouvre UN mousqueton, accroche-le sur la ligne verte, puis l'autre`;
+    const tg = targetLine();
+    if (c[0] < 0 || c[1] < 0) return tg >= 100 ? "Accroche le mousqueton ouvert à la ligne verte autour de l'arbre" : `Accroche le mousqueton ouvert sur la ligne verte (${name})`;
+    if (c[0] >= 100 && c[1] >= 100) return tg >= 100 ? `Bien assuré sur l'arbre : fais le tour du tronc jusqu'au départ (${name})` : `Passe tes mousquetons sur la ligne verte, un à la fois (${name})`;
+    return tg >= 100 ? "Pour faire le tour de l'arbre : passe tes mousquetons sur la ligne autour du tronc, un à la fois" : "Change de ligne : ouvre UN mousqueton, accroche-le sur la ligne verte, puis l'autre";
   }
   if (z.type === 'seg') { if (z.j === 0) return 'Grimpe à l\'échelle (avance tout droit)'; const o = OBST[course.def.obs[z.j - 1]]; return o ? o.nom + ' — ' + o.tip : ''; }
   if (z.type === 'ground') return 'Tu es au sol';
@@ -1553,7 +1639,7 @@ function drawVRHud() {
   [0, 1].forEach(i => {
     const c = player.car[i]; g.fillStyle = i ? '#3b8bff' : '#ff4b4b';
     g.beginPath(); g.roundRect(20 + i * 200, 18, 185, 52, 14); g.fill();
-    g.fillStyle = '#fff'; g.fillText(`M${i + 1} ${c >= 0 ? '🔒 L' + c : '🔓'}`, 34 + i * 200, 55);
+    g.fillStyle = '#fff'; g.fillText(`M${i + 1} ${c >= 0 ? '🔒 ' + (c >= 100 ? 'A' + (c - 99) : 'L' + c) : '🔓'}`, 34 + i * 200, 55);
   });
   g.textAlign = 'right'; g.fillText('⏱ ' + fmtTime(player.time) + '  🚨' + player.faults, 620, 55);
   g.textAlign = 'center';
