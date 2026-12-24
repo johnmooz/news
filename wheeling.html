@@ -77,11 +77,12 @@
     <p><b>Maintiens</b> (clic, doigt ou <kbd>Espace</kbd>) : le vélo se cabre. <b>Relâche</b> : il redescend.<br>
        La roue avant ne doit <b>jamais</b> toucher le sol… et ne bascule pas en arrière !</p>
     <div class="modes">
-      <button class="mode easy" data-mode="easy"><b>😌 Facile</b><span>Tout droit, sans obstacle</span><i id="recEasy"></i></button>
+      <button class="mode easy" data-mode="easy"><b>😌 Facile</b><span>Tout droit, rafales de vent</span><i id="recEasy"></i></button>
       <button class="mode hard" data-mode="hard"><b>🔥 Difficile</b><span>Montées, descentes, bosses</span><i id="recHard"></i></button>
     </div>
     <div class="hsbox" id="hsMenu" title="Voir le top 5">🏆 Chargement des records…</div>
     <div class="hint">Clavier : <kbd>1</kbd> facile · <kbd>2</kbd> difficile · <kbd>M</kbd> son</div>
+    <div class="hint" id="padInfo">🎮 Manette Bluetooth : allume-la puis appuie sur un bouton</div>
   </div>
 </div>
 
@@ -93,6 +94,7 @@
     <p id="overBest"></p>
     <div class="cta">Appuie pour rejouer</div>
     <button class="small" id="changeMode">Changer de mode / de nom</button>
+    <div class="hint" id="padOver" style="display:none">🎮 A : rejouer · B : changer de mode</div>
   </div>
 </div>
 
@@ -187,6 +189,7 @@ let hold = false, crashT = 0, crashType = '', overReady = false;
 let camX = START, camY = 0, shake = 0, time = 0, tickAcc = 0, lastMilestone = 0;
 let passedRecord = false, passedWorld = false, newRecord = false, crashDist = 0;
 let rider = null, parts = [], msgs = [], dustAcc = 0, birds = [];
+let gust = { t: 0, dur: 0, amp: 0, cd: 6 };
 let bumps = [], bumpGenX = 0, rng = Math.random, hp1 = 0, hp2 = 0, hp3 = 0;
 
 function mulberry(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
@@ -329,6 +332,7 @@ function startRun(m){
   resetTerrain(); genTerrain(200);
   x = START; v = 6; vmax = 0; th = 0; om = 0; lastVy = 0; camX = x; camY = 0; rider = null; parts = []; msgs = [];
   phase = 'run'; crashT = 0; overReady = false; tickAcc = 0; lastMilestone = 0;
+  gust = { t: 0, dur: 0, amp: 0, cd: rand(2, 4) };
   passedRecord = bests[mode] <= 0; const w = worldTop(); passedWorld = !w; newRecord = false;
   updateBestUI();
   elTitle.classList.add('hidden'); elOver.classList.add('hidden');
@@ -337,7 +341,7 @@ function startRun(m){
 function crash(type){
   if (phase !== 'run') return;
   phase = 'crash'; crashType = type; crashT = 0; shake = 1;
-  sfx.crash(); musicLevel(0.07);
+  sfx.crash(); musicLevel(0.07); rumble(1, 0.8, 450);
   const c = Math.cos(th), s = Math.sin(th), ay = gy(x) + R;
   rider = { x: x + c*0.28 - s*0.56, y: ay + s*0.28 + c*0.56, ang: th,
             vx: type === 'front' ? v*0.85 : v*0.25, vy: type === 'front' ? 2.6 : 1.6, av: type === 'front' ? -7 : 4.5 };
@@ -380,6 +384,7 @@ function press(){
   hold = true;
 }
 function release(){ hold = false; }
+function selectMode(m){ if (m !== mode){ mode = m; store.set('wheelie_mode', mode); T = THEMES[mode]; buildSprites(); hsSetMode(mode); updateBestUI(); } }
 function tryStart(m){ if (!readName()) return; initAudio(); startRun(m); }
 
 addEventListener('pointerdown', e => {
@@ -389,7 +394,7 @@ addEventListener('pointerdown', e => {
 addEventListener('pointerup', release); addEventListener('pointercancel', release); addEventListener('blur', release);
 addEventListener('contextmenu', e => e.preventDefault());
 document.querySelectorAll('.mode').forEach(b => {
-  b.addEventListener('pointerenter', () => { if (b.dataset.mode !== mode){ mode = b.dataset.mode; T = THEMES[mode]; buildSprites(); hsSetMode(mode); updateBestUI(); } });
+  b.addEventListener('pointerenter', () => selectMode(b.dataset.mode));
   b.addEventListener('click', e => { e.stopPropagation(); tryStart(b.dataset.mode); hold = false; });
 });
 $('changeMode').addEventListener('click', e => { e.stopPropagation(); toTitle(); });
@@ -409,6 +414,66 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (['Space','ArrowUp','KeyW','KeyZ','Enter'].includes(e.code)) release(); });
 
+// ---------- Manette Bluetooth (Xbox / PlayStation, téléphone, tablette et PC) ----------
+const PAD = { prev: [], active: false, held: false, navT: 0, count: -1, rest: {} };
+function allPads(){ let l = []; try { l = navigator.getGamepads ? Array.from(navigator.getGamepads()) : []; } catch(e){} return l.filter(p => p && p.connected !== false && p.buttons && p.buttons.length); }
+function padInfo(){
+  const n = allPads().length;
+  $('padInfo').textContent = n ? '🎮 Manette détectée' + (PAD.active ? ' : A ou RT = cabrer · ◀ ▶ = mode · Y = nom au hasard · A = jouer' : ' : appuie sur un bouton pour l\'activer')
+                               : '🎮 Manette Bluetooth : allume-la puis appuie sur un bouton';
+  $('padOver').style.display = PAD.active ? '' : 'none';
+}
+function rumble(strong, weak, ms){
+  if (!PAD.active) return;
+  for (const gp of allPads()){ try { const a = gp.vibrationActuator; if (a && a.playEffect) a.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch(e){} }
+}
+// boutons au format « standard » : A=0 B=1 X=2 Y=3 LB=4 RB=5 LT=6 RT=7 View=8 Start=9 croix 12-15
+function readPad(gp){
+  const std = gp.mapping === 'standard', bt = [], ax = gp.axes || [];
+  for (let i = 0; i < 17; i++){ const b = gp.buttons[i]; bt[i] = !!b && (b.pressed || b.value > 0.5); }
+  let rt = gp.buttons[7] ? (gp.buttons[7].value || (gp.buttons[7].pressed ? 1 : 0)) : 0;
+  if (!std){
+    if (ax.length > 9 && Math.abs(ax[9]) <= 1.01){ const h = ax[9]; bt[12] = bt[12] || Math.abs(h + 1) < 0.15 || Math.abs(h - 1) < 0.15; bt[15] = bt[15] || Math.abs(h + 0.43) < 0.15; bt[13] = bt[13] || Math.abs(h - 0.14) < 0.15; bt[14] = bt[14] || Math.abs(h - 0.71) < 0.15; }
+    const key = gp.index + ':' + gp.id; if (!PAD.rest[key]) PAD.rest[key] = ax.slice();
+    if (ax.length >= 6 && PAD.rest[key][5] < -0.9) rt = Math.max(rt, (ax[5] + 1)/2);
+  }
+  return { bt, rt, ax: ax[0] || 0, ay: ax[1] || 0 };
+}
+function pollPad(dt){
+  const list = allPads();
+  if (list.length !== PAD.count){ PAD.count = list.length; padInfo(); }
+  if (!list.length){ if (PAD.active){ PAD.active = false; if (PAD.held){ PAD.held = false; release(); } padInfo(); } return; }
+  const P = { bt: new Array(17).fill(false), rt: 0, ax: 0, ay: 0 };
+  for (const gp of list){ const r = readPad(gp);
+    for (let i = 0; i < 17; i++) P.bt[i] = P.bt[i] || r.bt[i];
+    P.rt = Math.max(P.rt, r.rt); if (Math.abs(r.ax) > Math.abs(P.ax)) P.ax = r.ax; if (Math.abs(r.ay) > Math.abs(P.ay)) P.ay = r.ay; }
+  const B = i => P.bt[i], E = i => P.bt[i] && !PAD.prev[i];
+  const busy = P.bt.some(b => b) || P.rt > 0.3 || Math.abs(P.ax) > 0.5 || Math.abs(P.ay) > 0.5;
+  if (busy && !PAD.active){ PAD.active = true; initAudio(); toast('🎮 Manette connectée'); padInfo(); }
+  if (!PAD.active){ PAD.prev = P.bt.slice(); return; }
+  if (E(8)) toggleMute();
+  if (phase === 'run'){
+    const want = B(0) || B(2) || B(5) || B(4) || B(12) || P.rt > 0.25 || P.ay < -0.6;
+    if (want !== PAD.held){ PAD.held = want; want ? press() : release(); }
+  } else {
+    if (PAD.held){ PAD.held = false; release(); }
+    if (phase === 'title'){
+      const lr = (B(14) || P.ax < -0.5) ? -1 : (B(15) || P.ax > 0.5) ? 1 : 0;
+      if (lr){ PAD.navT -= dt; if (PAD.navT <= 0){ selectMode(lr < 0 ? 'easy' : 'hard'); sfx.click(); PAD.navT = 0.35; } } else PAD.navT = 0;
+      if (E(3)){ $('nameIn').value = randomName(); $('nameErr').textContent = ''; $('nameIn').classList.remove('err'); sfx.click(); }
+      if (E(0) || E(9)){
+        if (!($('nameIn').value || '').trim()) $('nameIn').value = randomName();
+        $('nameIn').blur(); tryStart(mode);
+      }
+    } else if (phase === 'crash' && overReady){
+      if (E(0) || E(9)) startRun(); else if (E(1)) toTitle();
+    }
+  }
+  PAD.prev = P.bt.slice();
+}
+addEventListener('gamepadconnected', padInfo);
+addEventListener('gamepaddisconnected', () => setTimeout(() => { if (!allPads().length){ PAD.active = false; if (PAD.held){ PAD.held = false; release(); } } padInfo(); }, 50));
+
 // ---------- Physique ----------
 function minTh(){ return Math.asin(clamp((gy(x + WB*Math.cos(th)) - gy(x))/WB, -1, 1)); }
 let warnCd = 0;
@@ -416,14 +481,25 @@ function update(dt){
   time += dt;
   if (phase === 'run'){
     genTerrain(x + 120);
-    const base = 6 + Math.min(Math.max(x, 0)*0.022, 7.5);
+    const base = mode === 'easy' ? 6 + Math.min(Math.max(x, 0)*0.03, 9) : 6 + Math.min(Math.max(x, 0)*0.022, 7.5);
     const slope = gy(x + 0.5) - gy(x - 0.5);
     v += (Math.max(4, Math.min(base*1.5, base*(1 - slope*1.1))) - v)*Math.min(1, dt*2);
     vmax = Math.max(vmax, v);
     const g0 = gy(x); x += v*dt; const g1 = gy(x);
     const vy = (g1 - g0)/dt;
     om += -(vy - lastVy)/(WB*Math.max(Math.cos(th), 0.35))*0.4; lastVy = vy;
-    const a = -GK*Math.cos(th + PHI) + (hold ? pedal(th) : -brake(th)) - DAMP*om;
+    // rafales de vent (mode facile) : de plus en plus fortes avec la distance
+    let wind = 0;
+    if (mode === 'easy' && x > 12){
+      if (gust.t < gust.dur){ gust.t += dt; wind = gust.amp*Math.sin(Math.PI*gust.t/gust.dur); }
+      else if ((gust.cd -= dt) <= 0){
+        const k = Math.min(1 + x/90, 3.6);
+        gust = { t: 0, dur: rand(0.6, 1.3), amp: (Math.random() < 0.5 ? -1 : 1)*rand(2.2, 3.4)*k, cd: Math.max(1.2, rand(2.5, 5.5) - x/120) };
+        toast(gust.amp > 0 ? '💨 Rafale de face !' : '💨 Rafale dans le dos !', '#e0f2fe');
+        for (let i = 0; i < 14; i++) parts.push({ k: 'wind', x: x + rand(-2, 9), y: gy(x) + rand(0.4, 2.6), vx: -rand(8, 14), vy: 0, life: rand(0.5, 1), t: 0, r: rand(0.4, 1) });
+      }
+    }
+    const a = -GK*Math.cos(th + PHI) + (hold ? pedal(th) : -brake(th)) - DAMP*om + wind;
     om += a*dt; th += om*dt;
     const tm = minTh();
     if (th <= tm){ th = tm; if (x >= 0) crash('front'); else if (om < 0) om = 0; }
@@ -450,7 +526,7 @@ function update(dt){
       const floor = gy(rider.x) + 0.2;
       if (rider.y < floor){
         rider.y = floor;
-        if (Math.abs(rider.vy) > 1.2){ sfx.thud(); shake = Math.max(shake, 0.5);
+        if (Math.abs(rider.vy) > 1.2){ sfx.thud(); rumble(0.5, 0.3, 150); shake = Math.max(shake, 0.5);
           for (let i = 0; i < 8; i++) parts.push({ k: 'dust', x: rider.x + rand(-0.3, 0.3), y: floor - 0.15, vx: rand(-1, 1) + rider.vx*0.3, vy: rand(0.3, 1.2), life: rand(0.6, 1.1), t: 0, r: rand(0.08, 0.16) }); }
         rider.vy = -rider.vy*0.3; rider.vx *= 0.55; rider.av *= 0.5;
         if (Math.abs(rider.vy) < 0.5) rider.vy = 0;
@@ -462,7 +538,7 @@ function update(dt){
   }
   for (const p of parts){ p.t += dt; p.x += p.vx*dt; p.y += p.vy*dt;
     if (p.k === 'chip'){ p.vy -= 9.8*dt; if (p.y < gy(p.x)){ p.y = gy(p.x); p.vy *= -0.3; p.vx *= 0.6; } }
-    else { p.vx *= 0.97; p.vy *= 0.96; p.r += dt*0.25; } }
+    else if (p.k === 'dust'){ p.vx *= 0.97; p.vy *= 0.96; p.r += dt*0.25; } }
   parts = parts.filter(p => p.t < p.life);
   for (const m of msgs) m.t += dt; msgs = msgs.filter(m => m.t < 2.6);
   shake = Math.max(0, shake - dt*2.5);
@@ -925,6 +1001,8 @@ function drawParticles(){
   for (const p of parts){
     const a = 1 - p.t/p.life, px = sx(p.x), py = sy(p.y);
     if (p.k === 'dust'){ g.fillStyle = 'rgba(' + (mode === 'easy' ? '150,120,90' : '170,120,80') + ',' + (0.35*a) + ')'; g.beginPath(); g.arc(px, py, p.r*S, 0, Math.PI*2); g.fill(); }
+    else if (p.k === 'wind'){ g.strokeStyle = 'rgba(255,255,255,' + (0.6*Math.sin(Math.PI*p.t/p.life)) + ')'; g.lineWidth = 2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px + p.r*S, py); g.stroke(); }
     else { g.fillStyle = p.col; g.globalAlpha = a; g.fillRect(px - p.r*S, py - p.r*S, p.r*2*S, p.r*2*S); g.globalAlpha = 1; }
   }
 }
@@ -998,6 +1076,7 @@ let last = performance.now(), acc = 0;
 const DT = 1/120;
 function frame(t){
   const dt = Math.min(0.05, (t - last)/1000); last = t; acc += dt;
+  pollPad(dt);
   while (acc >= DT){ update(DT); acc -= DT; }
   if (AC && rollG){
     const target = phase === 'run' ? 0.05 + v*0.012 : (phase === 'crash' ? v*0.01 : 0);
