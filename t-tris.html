@@ -59,6 +59,13 @@
   .pc .lbl b{color:var(--ink)}
   .pc .new{font-size:10px;background:var(--accent2);color:#fff;border-radius:6px;padding:1px 5px;margin-left:4px}
   .hint{color:var(--muted);font-size:13px;margin:10px 0 0}
+  .hsbar{text-align:center;margin:-8px 0 16px}
+  #hsBadge{display:inline-block;max-width:100%;text-align:left;background:rgba(26,21,51,.9);border:1px solid var(--line);color:#ffd84d;
+    font:600 14px 'Rubik',sans-serif;padding:7px 16px;border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  .hsform{display:flex;gap:8px;width:100%;max-width:240px}
+  .hsform input{flex:1;min-width:0;background:var(--panel2);border:2px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--ink);font:500 15px 'Rubik',sans-serif;outline:none}
+  .hsform input:focus{border-color:var(--accent)}
+  .hsmsg{color:var(--accent)!important;font-size:14px;min-height:1em}
   .levels{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
   .levels button{
     padding:10px 0;border-radius:10px;border:2px solid transparent;background:var(--panel2);color:var(--ink);
@@ -131,6 +138,7 @@
 <div class="app">
   <h1>T-TRIS</h1>
   <p class="tag">Empile, complète, efface. Simple, non ?</p>
+  <div class="hsbar"><div id="hsBadge" title="Voir le top 5">🏆 Records en ligne…</div></div>
 
   <!-- ===== MENU ===== -->
   <section id="menu">
@@ -191,6 +199,7 @@
     <button class="play" id="playBtn">JOUER</button>
     <button class="vrbtn hidden" id="vrPlayBtn">🥽 JOUER EN VR (casque)</button>
     <p class="hint hidden" id="vrHint" style="text-align:center"></p>
+    <p class="hint hidden padinfo" style="text-align:center">🎮 Manette connectée : <b>Start</b> ou <b>A</b> pour jouer</p>
     <div class="err" id="err"></div>
   </section>
 
@@ -241,7 +250,10 @@
           <kbd>↓</kbd> accélérer<br>
           <kbd>↑</kbd> / <kbd>Espace</kbd> tourner<span id="pauseKey"><br>
           <kbd>P</kbd> pause</span><br>
-          <kbd>M</kbd> musique
+          <kbd>M</kbd> musique<span class="padinfo hidden"><br>
+          🎮 croix / stick : déplacer · ▼ accélérer<br>
+          A / X / ▲ : tourner · Y : musique<br>
+          Start : pause</span>
         </div>
         <button class="vrbtn hidden" id="vrBtn" style="margin-top:0">🥽 Passer en VR</button>
         <div class="row">
@@ -328,7 +340,7 @@
       };
     });
   }
-  bindSeg('segPieces','pieceMode',renderPieceGrid);
+  bindSeg('segPieces','pieceMode',()=>{ renderPieceGrid(); hsMenuMode(); });
   bindSeg('segPlay','play',renderPlayMode);
   cfg.music='A'; cfg.sfx='on';
   try{ const m=localStorage.getItem('ttris-music'), f=localStorage.getItem('ttris-sfx');
@@ -337,7 +349,7 @@
   bindSeg('segMusic','music',()=>{ try{ localStorage.setItem('ttris-music',cfg.music); }catch(e){}
     audioInit(); if(cfg.music==='off') stopMusic(); else startMusic(); });
   bindSeg('segSfx','sfx',()=>{ try{ localStorage.setItem('ttris-sfx',cfg.sfx); }catch(e){} audioInit(); sfx('line',1); });
-  bindSeg('segMode','gameMode');
+  bindSeg('segMode','gameMode',hsMenuMode);
 
   const lv=$('levels');
   for(let i=1;i<=10;i++){
@@ -533,7 +545,7 @@
     const players = ps.map(p=>({p:p.peer, n:String(p.presence.nick||'?').slice(0,16)}));
     if(!players.some(x=>x.p===me)) return;
     const g = {id: Math.random().toString(36).slice(2,10), seed:(Math.random()*2**31)|0,
-               gm: cfg.gameMode, lvl: cfg.level, pool: computePool(), players};
+               gm: cfg.gameMode, pm: cfg.pieceMode, lvl: cfg.level, pool: computePool(), players};
     pres({game:g});
     startNetGame(g);
   }
@@ -552,6 +564,7 @@
     Object.assign(NET,{lastGameId:g.id, gid:g.id, players:g.players.slice(0,8).map(x=>({p:String(x.p), n:String(x.n||'?').slice(0,16)})),
                        seen:{}, sent:0, ended:false, winner:null});
     pres({gid:g.id, st:'play', score:0, lines:0, alive:true, sent:0});
+    curPM = ['standard','perso','specifique'].includes(g.pm) ? g.pm : 'standard';
     begin(+g.seed||1, g.gm==='trou'?'trou':'classique', Math.min(10,Math.max(1,+g.lvl||1)), pl.length?pl:[...STD]);
   }
 
@@ -583,6 +596,7 @@
       if(state==='play'||state==='pause') state='over';
       stopMusic(); if(NET.winner && NET.winner.p===me) sfx('win');
       if(score>best){ best=score; try{ localStorage.setItem('ttris-best',best); }catch(e){} }
+      if(myAlive) hsSend(NET.nick);
       updateHUD(); netOverlay();
     }
   }
@@ -611,7 +625,7 @@
       else { title='FIN'; sub='Personne n\'a survécu.'; }
       btns='<div class="row"><button class="btn primary" id="ovLobby">Retour au salon</button><button class="btn" id="ovQuit">Quitter</button></div>';
     }
-    showOv(`<h3>${title}</h3><p>${sub}</p><div class="big">${score}</div><p>${lines} ligne${lines>1?'s':''} · niveau ${level}</p>${btns}`);
+    showOv(`<h3>${title}</h3><p>${sub}</p><div class="big">${score}</div><p>${lines} ligne${lines>1?'s':''} · niveau ${level}</p><p class="hsmsg" id="hsMsg">${esc(HS.msg)}</p>${btns}`);
     $('ovQuit').onclick=netLeave;
     if($('ovLobby')) $('ovLobby').onclick=()=>{ NET.gid=null; showLobby(); };
   }
@@ -737,6 +751,7 @@
   }
 
   function vrBuzz(v, ms){
+    padBuzz(v, ms);
     if(!VR.session) return;
     for(const src of VR.session.inputSources){
       const h = src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0];
@@ -948,12 +963,58 @@
   }
   function exitVR(){ if(VR.session) VR.session.end().catch(()=>{}); }
 
+  // =====================================================================
+  //  RECORDS EN LIGNE (scores.js commun, Worker Cloudflare -> records.json)
+  //  Un top 5 par mode : briques (Standard / Personnalisé / Spécifique) · jeu (Classique / À trou)
+  // =====================================================================
+  const HS = { ok:false, sent:false, msg:'' };
+  const hsMode = (pm, gm) => ({standard:'Standard', perso:'Personnalisé', specifique:'Spécifique'}[pm]||'Standard')
+                             + ' · ' + (gm==='trou' ? 'À trou' : 'Classique');
+  function hsSetMode(m){ if(HS.ok) window.HighScore.setMode(m).catch(()=>{}); }
+  function hsMenuMode(){ if(state==='menu') hsSetMode(hsMode(cfg.pieceMode, cfg.gameMode)); }
+  function hsInit(){
+    if(HS.ok || !window.HighScore) return;
+    HS.ok = true;
+    window.HighScore.init({ jeu:'t-tris', titre:'T-Tris', page:'t-tris.html', mode: hsMode(cfg.pieceMode, cfg.gameMode), cible:'hsBadge' });
+  }
+  window.addEventListener('load', ()=>{ hsInit(); if(!HS.ok) $('hsBadge').textContent='🏆 Records en ligne indisponibles ici'; });
+  function hsRemark(){
+    let r = 'Départ niv. '+startLevel+' · '+lines+' ligne'+(lines>1?'s':'');
+    if(curPM!=='standard') r += ' · briques '+pool.map(k=>k==='I5'?'I5':k).join(' ');
+    if(isNet()) r += ' · réseau';
+    return r.slice(0,80);
+  }
+  function hsMsgShow(t){ HS.msg=t; const e=$('hsMsg'); if(e) e.textContent=t; }
+  function hsSend(name){
+    if(HS.sent || !HS.ok || score<=0) return;
+    name = String(name||'').trim().slice(0,20); if(!name) return;
+    HS.sent = true;
+    try{ localStorage.setItem('ttris-nick', name); }catch(e){}
+    hsMsgShow('Envoi du score…');
+    window.HighScore.envoyer(name, score, hsMode(curPM, curGM), hsRemark()).then(rang=>{
+      hsMsgShow(rang===1 ? '🏆 Nouveau record en ligne !' : rang>0 ? '🎉 Tu es '+rang+'e du top 5 !' : 'Pas dans le top 5 cette fois.');
+      if(rang===1) sfx('win');
+    }).catch(()=>hsMsgShow('Envoi impossible pour le moment.'));
+  }
+  // formulaire de nom sur l'écran de fin (solo)
+  function hsFormHtml(){
+    if(!HS.ok || score<=0) return '';
+    let nick=''; try{ nick=localStorage.getItem('ttris-nick')||''; }catch(e){}
+    if(HS.sent) return '<p class="hsmsg" id="hsMsg">'+esc(HS.msg)+'</p>';
+    return '<div class="hsform"><input id="hsName" maxlength="20" placeholder="Ton nom" value="'+esc(nick)+'"><button class="btn primary" id="hsSendBtn">Enregistrer</button></div><p class="hsmsg" id="hsMsg"></p>';
+  }
+  function hsFormBind(){
+    const b=$('hsSendBtn'), i=$('hsName'); if(!b||!i) return;
+    const go=()=>{ if(!i.value.trim()){ i.focus(); return; } hsSend(i.value); b.disabled=true; i.disabled=true; };
+    b.onclick=go; i.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter') go(); });
+  }
+
   // ---------- Jeu ----------
   const COLS=10, ROWS=20, CS=30;
   const cv=$('board'), ctx=cv.getContext('2d');
   const nv=$('next'), nctx=nv.getContext('2d');
 
-  let grid, cur, next, bag, pool, score, lines, level, startLevel, dropAcc, lastT, state='menu', rafId, best=0, myAlive=true, rng=Math.random;
+  let grid, cur, next, bag, pool, score, lines, level, startLevel, dropAcc, lastT, state='menu', rafId, best=0, myAlive=true, rng=Math.random, curPM='standard', curGM='classique';
   function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
   try{ best = +localStorage.getItem('ttris-best')||0; }catch(e){}
 
@@ -992,9 +1053,10 @@
     const pl = computePool();
     if(!pl.length){ $('err').textContent='Choisis au moins une brique pour jouer.'; return; }
     NET.mode='solo';
-    begin((Math.random()*2**31)|0, cfg.gameMode, cfg.level, pl);
+    curPM=cfg.pieceMode; begin((Math.random()*2**31)|0, cfg.gameMode, cfg.level, pl);
   }
   function begin(seed, gm, lvl, pl){
+    curGM = gm; HS.sent=false; HS.msg=''; hsSetMode(hsMode(curPM, curGM));
     rng = mulberry32(seed); pool = pl;
     grid = Array.from({length:ROWS},()=>Array(COLS).fill(null));
     if(gm==='trou'){
@@ -1141,26 +1203,97 @@
     stopMusic(); sfx('over'); vrBuzz(1,300);
     if(isNet()){
       if(score>best){ best=score; try{ localStorage.setItem('ttris-best',best); }catch(e){} }
-      pushState(); renderPlayers(); netOverlay(); checkEnd(); return;
+      hsSend(NET.nick); pushState(); renderPlayers(); netOverlay(); checkEnd(); return;
     }
     let rec=false;
     if(score>best){ best=score; rec=true; try{ localStorage.setItem('ttris-best',best); }catch(e){} }
     $('sBest').textContent=best;
     showOv(`<h3>GAME OVER</h3><p>Score final</p><div class="big">${score}</div>
       <p>${lines} ligne${lines>1?'s':''} · niveau ${level}${rec?' · <span style="color:#ffcc33">Nouveau record !</span>':''}</p>
-      <div class="row"><button class="btn primary" id="againBtn">Rejouer</button><button class="btn" id="ovMenu">Menu</button></div>`);
-    $('againBtn').onclick=start; $('ovMenu').onclick=toMenu;
+      ${hsFormHtml()}
+      <div class="row"><button class="btn primary" id="againBtn">Rejouer</button><button class="btn" id="ovMenu">Menu</button></div>
+      <p class="hint padinfo hidden">🎮 A : rejouer · X : enregistrer le score · B : menu</p>`);
+    $('againBtn').onclick=start; $('ovMenu').onclick=toMenu; hsFormBind(); padInfo();
+    if(VR.session && HS.ok && score>0){   // en VR on ne peut pas taper : nom enregistré ou « Joueur VR »
+      let nick=''; try{ nick=localStorage.getItem('ttris-nick')||''; }catch(e){}
+      hsSend(nick||'Joueur VR');
+    }
   }
   function toMenu(){
     state='menu'; cancelAnimationFrame(rafId); stopMusic(); exitVR();
     $('game').classList.add('hidden'); $('lobby').classList.add('hidden'); $('menu').classList.remove('hidden');
     $('pauseBtn').textContent='Pause'; $('pauseBtn').classList.remove('hidden'); $('pauseKey').classList.remove('hidden');
     $('plBox').classList.add('hidden'); $('menuBtn').textContent='Menu';
+    hsMenuMode();
   }
 
   $('playBtn').onclick=start;
   $('vrPlayBtn').onclick=()=>{ $('segPlay').querySelector('[data-v=solo]').click(); start(); enterVR(); };
   $('vrBtn').onclick=enterVR;
+
+  // =====================================================================
+  //  MANETTES BLUETOOTH (Xbox, PlayStation, Switch Pro, MFi…) — PC et iPhone/iPad
+  //  Disposition « standard » de l'API Gamepad :
+  //  0 A · 1 B · 2 X · 3 Y · 4 LB · 5 RB · 8 Select/Back · 9 Start · 12 ▲ · 13 ▼ · 14 ◀ · 15 ▶
+  // =====================================================================
+  const PAD = { prev:{}, hold:{}, last:null };
+  function padList(){
+    let l=[]; try{ l=[...(navigator.getGamepads ? navigator.getGamepads() : [])]; }catch(e){}
+    return l.filter(g=>g && g.connected && g.mapping!=='xr-standard');
+  }
+  function padInfo(){
+    const on = padList().length>0;
+    document.querySelectorAll('.padinfo').forEach(e=>e.classList.toggle('hidden', !on));
+  }
+  window.addEventListener('gamepadconnected', padInfo);
+  window.addEventListener('gamepaddisconnected', padInfo);
+  function padBuzz(v, ms){
+    const g=PAD.last; if(!g || !g.vibrationActuator || !g.vibrationActuator.playEffect) return;
+    try{ g.vibrationActuator.playEffect('dual-rumble',{duration:ms, strongMagnitude:v, weakMagnitude:Math.min(1,v+0.2)}).catch(()=>{}); }catch(e){}
+  }
+  function padRepeat(k, on, fn, now, first, rep){
+    const h=PAD.hold; if(!on){ h[k]=0; return; }
+    if(!h[k]){ fn(); h[k]=now+first; return; }
+    if(now>=h[k]){ fn(); h[k]=now+rep; }
+  }
+  function padPoll(){
+    const pads=padList(); if(!pads.length) return;
+    const now=performance.now();
+    // on additionne toutes les manettes branchées
+    const B=i=>pads.some(g=>g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value>0.5));
+    const ax=i=>{ let v=0; pads.forEach(g=>{ const a=g.axes[i]||0; if(Math.abs(a)>Math.abs(v)) v=a; }); return v; };
+    const cur={}; for(let i=0;i<17;i++) cur[i]=B(i);
+    const edge=i=>cur[i] && !PAD.prev[i];
+    if(Object.values(cur).some(x=>x)) PAD.last=pads[0];
+    const left = cur[14] || ax(0)<-0.55, right = cur[15] || ax(0)>0.55, down = cur[13] || ax(1)>0.6;
+    const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+
+    if(state==='play'){
+      padRepeat('l', left,  ()=>move(-1), now, 170, 70);
+      padRepeat('r', right, ()=>move(1),  now, 170, 70);
+      padRepeat('d', down,  ()=>softDrop(), now, 45, 45);
+      if(edge(0)||edge(2)||edge(12)||edge(5)) rot();
+      if(edge(3)){ musicMuted=!musicMuted; if(musicMuted) stopMusic(); else startMusic(); }
+      if(edge(9) && !isNet()) togglePause();
+    } else if(state==='pause'){
+      if(edge(9)||edge(0)) togglePause();
+      else if(edge(8)||edge(1)) toMenu();
+    } else if(state==='over'){
+      if(!isNet()){
+        if(edge(2) && $('hsSendBtn') && !$('hsSendBtn').disabled) $('hsSendBtn').click();   // X : enregistrer le score
+        else if((edge(0)||edge(9)) && !typing) start();                                     // A / Start : rejouer
+        else if(edge(8)||edge(1)) toMenu();
+      } else if(NET.ended && (edge(0)||edge(9)) && $('ovLobby')) $('ovLobby').click();
+    } else if(state==='menu'){
+      if((edge(9)||edge(0)) && !typing) start();
+    } else if(state==='lobby'){
+      if(edge(9) && NET.mode==='host' && !$('lobbyStart').disabled) hostStart();
+      else if(edge(8)) netLeave();
+    }
+    PAD.prev=cur;
+  }
+  setInterval(padPoll, 16);
+  padInfo();
   $('pauseBtn').onclick=togglePause;
   $('menuBtn').onclick=()=>{ if(isNet()) netLeave(); else toMenu(); };
 
@@ -1188,5 +1321,6 @@
   });
 })();
 </script>
+<script src="scores.js"></script>
 </body>
 </html>

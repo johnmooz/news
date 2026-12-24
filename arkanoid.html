@@ -40,6 +40,14 @@ canvas{display:block;border-radius:4px;box-shadow:0 0 0 2px #222,0 10px 40px rgb
 .seg button small{font-size:11px;font-weight:normal;opacity:.8}
 .seg button.on{background:linear-gradient(#3a6aff,#1a3ab0);border-color:#9cf;color:#fff}
 .stepper{display:flex;align-items:center;gap:10px}
+.nmrow{display:flex;gap:6px;align-items:center;margin:4px 0}
+.nmrow .dot{width:14px;height:14px;border-radius:50%;flex:0 0 14px}
+.nmrow input{flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:2px solid #444a88;background:#0c0c30;color:#fff;font:bold 15px "Courier New",monospace;user-select:text;-webkit-user-select:text}
+.nmrow .ib{flex:0 0 42px;padding:6px;border-radius:9px;border:2px solid #444a88;background:#1c1c4a;font-size:18px;cursor:pointer}
+.hsbox{background:rgba(0,0,0,.35);border-radius:8px;padding:8px;font-size:13px;color:#ffd84d;min-height:20px}
+.gpsel{outline:3px solid #ffd400 !important;outline-offset:2px;box-shadow:0 0 14px rgba(255,212,0,.7) !important}
+#gpToast{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100000;background:rgba(10,10,40,.92);color:#fff;border:2px solid #ffd400;border-radius:12px;padding:8px 16px;font:bold 14px "Courier New",monospace;display:none}
+.rank{margin-top:8px;font-weight:bold;color:#ffd400}
 .lvgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .lvc{position:relative;padding:3px;border-radius:8px;border:2px solid #444a88;background:#0a1a70;cursor:pointer;line-height:0}
 .lvc canvas{width:100%;height:auto;border-radius:4px;box-shadow:none}
@@ -82,6 +90,11 @@ h2{text-align:center;font:900 30px "Courier New",monospace;color:#ffd400;text-sh
         <button data-v="coop">2 joueurs<br><small>ensemble</small></button>
         <button data-v="vs">2 joueurs<br><small>contre</small></button>
       </div></div>
+    <div class="sect"><div class="lbl">Nom des joueurs</div>
+      <div class="nmrow"><span class="dot" style="background:#ff6a3a"></span><input id="nm0" maxlength="16" placeholder="Joueur 1" autocomplete="off"><button class="ib" data-rnd="0" title="Nom au hasard">🎲</button></div>
+      <div class="nmrow" id="nmRow1"><span class="dot" style="background:#3aa0ff"></span><input id="nm1" maxlength="16" placeholder="Joueur 2" autocomplete="off"><button class="ib" data-rnd="1" title="Nom au hasard">🎲</button></div></div>
+    <div class="sect"><div class="lbl">Records en ligne <small style="text-transform:none;letter-spacing:0;color:#aab">(touche pour voir le top 5)</small></div>
+      <div class="hsbox" id="hsMenu">🏆 Chargement…</div></div>
     <div class="sect"><div class="lbl">Niveau de départ</div>
       <div class="lvgrid" id="lvGrid"></div></div>
     <div class="sect"><div class="lbl">Vitesse du jeu</div><div class="seg" id="spdSeg"></div></div>
@@ -110,6 +123,7 @@ h2{text-align:center;font:900 30px "Courier New",monospace;color:#ffd400;text-sh
   </div>
 </div>
 
+<script src="scores.js" onerror="var s=document.createElement('script');s.src='https://johnmooz.github.io/news/scores.js';document.head.appendChild(s)"></script>
 <script>
 (function(){
 "use strict";
@@ -326,6 +340,7 @@ function mapKey(e){const k=(e.key||'').toLowerCase(),c=e.code;
   if(k==='q'||c==='KeyA')return'p2l';if(k==='d'||c==='KeyD')return'p2r';
   if(k==='z'||k==='s'||c==='KeyW'||c==='KeyS')return'p2f';return null;}
 window.addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT'&&e.target.type==='text'){if(e.key==='Enter')e.target.blur();return;}
   const k=(e.key||'').toLowerCase();
   if(game&&game.state!=='over'&&!menuOpen()){
     if(k==='p'||k==='escape'){e.preventDefault();togglePause();return;}
@@ -336,7 +351,8 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{const n=mapKey(e);if(n)keys[n]=false;});
 window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;for(const k in touch)touch[k]=false;});
-function inp(n){return !!(keys[n]||touch[n]||tap[n]);}
+const gpIn={},gpAx=[0,0];
+function inp(n){return !!(keys[n]||touch[n]||tap[n]||gpIn[n]);}
 // ---- glisser le doigt sur le jeu ----
 const drags={},dragDX=[0,0],dragHold=[0,0];
 function toGame(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};}
@@ -358,8 +374,8 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 // premier contact tactile : on affiche les boutons si le joueur n'a rien choisi
 window.addEventListener('touchstart',()=>{if(!touchSet&&!cfg.touch){cfg.touch=true;touchSet=true;refreshMenu();if(game){buildBars();resize();}}},{once:true,passive:true});
 function getCtl(id){
-  if(game.mode==='solo')return{l:inp('p1l')||inp('p2l'),r:inp('p1r')||inp('p2r'),f:inp('p1f')||inp('p2f')};
-  const p=id===0?'p1':'p2';return{l:inp(p+'l'),r:inp(p+'r'),f:inp(p+'f')};
+  if(game.mode==='solo')return{l:inp('p1l')||inp('p2l'),r:inp('p1r')||inp('p2r'),f:inp('p1f')||inp('p2f'),ax:gpAx[0]};
+  const p=id===0?'p1':'p2';return{l:inp(p+'l'),r:inp(p+'r'),f:inp(p+'f'),ax:gpAx[id]};
 }
 function menuOpen(){return $('menu').classList.contains('show')||$('endOv').classList.contains('show');}
 
@@ -396,7 +412,7 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 function newGame(){
   game={mode:cfg.mode,t:0,speedMul:SPEEDS[cfg.speed].m,score:0,lives:cfg.mode==='solo'?3:5,hearts:[5,5],
     paddles:[],balls:[],bricks:[],caps:[],lasers:[],parts:[],texts:[],gate:null,state:'play',stateT:0,
-    banner:'',sub:'',bannerT:0,loop:0,serveId:0,levelNum:cfg.level,heartFlash:[0,0]};
+    banner:'',sub:'',bannerT:0,loop:0,serveId:0,levelNum:cfg.level,heartFlash:[0,0],startLevel:cfg.level,vsScore:[0,0],winner:-1,sent:false,beat:false};
   const g=game,ps=7*Math.max(1,g.speedMul*0.95);g.padSpeed=ps;
   const mk=(id,y,dir)=>({id,x:W/2,y,w:64,targetW:64,baseW:64,h:14,dir,mode:null,cd:0,prevF:false,
     ends:id===0?['#ff7040','#c02800','#600']:['#50b0ff','#1060d0','#023']});
@@ -460,7 +476,7 @@ function maybeDrop(k,owner){
   g.caps.push({x:k.x+k.w/2,y:k.y+k.h/2,t,vy,ph:Math.random()*10});sfx('drop');
 }
 function applyPower(t,p){
-  const g=game;sfx('power',t);if(g.mode!=='vs')g.score+=1000;
+  const g=game;gpRumble(.35,90);sfx('power',t);if(g.mode!=='vs')g.score+=1000;
   popText(p.x,p.y+(p.dir<0?-24:24),CAPS[t].pop,CAPS[t].col==='#8a8a8a'?'#fff':CAPS[t].col);
   const clearMode=()=>{if(p.mode==='C')releaseStuck(p);p.mode=null;p.targetW=p.baseW;};
   switch(t){
@@ -487,7 +503,7 @@ function hitBrick(k,owner){
   if(k.t==='G'){sfx('gold');return;}
   k.hp--;if(k.hp>0){sfx('silver');return;}
   k.dead=true;sfx('brick',k.t);burst(k);
-  if(game.mode!=='vs')game.score+=k.pts;
+  if(game.mode!=='vs')game.score+=k.pts;else if(owner===0||owner===1)game.vsScore[owner]+=k.pts;
   for(const b of game.balls)b.spd=Math.min(b.spd+0.012*game.speedMul,game.maxSpd);
   maybeDrop(k,owner);
 }
@@ -537,7 +553,8 @@ function updateBall(b){
 // ---------- déroulement ----------
 function movePaddle(p,c){
   const g=game;
-  p.x+=((c.r?1:0)-(c.l?1:0))*g.padSpeed+dragDX[p.id];dragDX[p.id]=0;
+  let mv=(c.r?1:0)-(c.l?1:0);if(!mv&&c.ax)mv=c.ax;          // stick analogique : vitesse progressive
+  p.x+=mv*g.padSpeed+dragDX[p.id];dragDX[p.id]=0;
   p.w+=(p.targetW-p.w)*0.2;
   const gateOk=g.gate&&g.gate.ids.includes(p.id);
   p.x=clamp(p.x,WALL+p.w/2,gateOk?W+p.w/2:W-WALL-p.w/2);
@@ -551,7 +568,7 @@ function shoot(p){
 }
 function warp(p){
   const g=game;sfx('warp');
-  if(g.mode==='vs'){const opp=1-p.id;g.hearts[opp]--;g.heartFlash[opp]=40;
+  if(g.mode==='vs'){const opp=1-p.id;g.hearts[opp]--;g.heartFlash[opp]=40;g.vsScore[p.id]+=1000;gpRumble(.8,250);
     sfx('heart');if(g.hearts[opp]<=0){endVersus(p.id);return;}
     vsNextLevel(opp);popText(W/2,H/2-40,'J'+(p.id+1)+' PREND LE PASSAGE !','#d8a0ff');return;}
   g.score+=10000;popText(W/2,H/2,'+10000','#d8a0ff');g.state='clear';g.stateT=70;
@@ -567,7 +584,7 @@ function nextLevel(){
   showBanner('NIVEAU '+n,g.loop&&n===1?'Tour '+(g.loop+1)+' — encore plus vite !':'',150);
 }
 function loseLife(){
-  const g=game;g.lives--;sfx('lose');
+  const g=game;g.lives--;sfx('lose');gpRumble(1,400);
   for(const p of g.paddles)for(let i=0;i<25;i++)g.parts.push({x:p.x+(Math.random()-.5)*p.w,y:p.y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,life:50,col:Math.random()<.5?'#ccc':'#ff5020',s:3});
   g.state='dead';g.stateT=90;g.caps=[];g.lasers=[];g.balls=[];
 }
@@ -581,13 +598,16 @@ function gameOver(){
   const g=game;g.state='over';musicStop();setTimeout(()=>sfx('gameover'),700);
   if(g.score>best){best=g.score;try{localStorage.setItem('arkanoid_best',best);}catch(e){}}
   $('endTitle').textContent='GAME OVER';
-  $('endMsg').innerHTML='Score : <b>'+g.score+'</b><br>Niveau atteint : '+g.levelNum+'<br>Record : '+best;
+  $('endMsg').innerHTML='<b>'+esc(playerLabel())+'</b><br>Score : <b>'+g.score.toLocaleString('fr-FR')+'</b><br>Niveau atteint : '+g.levelNum+'<div class="rank" id="rankTxt">Envoi du score…</div>';
+  submitScore().then(r=>{const el=$('rankTxt');if(el)el.textContent=rankText(r);});
   setTimeout(()=>{if(game&&game.state==='over')show('endOv');},900);
 }
 function endVersus(w){
   const g=game;g.state='over';musicStop();sfx('victory');
-  $('endTitle').textContent='JOUEUR '+(w+1)+' GAGNE !';
-  $('endMsg').innerHTML=(w===0?'Le joueur du bas':'Le joueur du haut')+' remporte la partie<br>avec '+g.hearts[w]+' cœur'+(g.hearts[w]>1?'s':'')+' restant'+(g.hearts[w]>1?'s':'')+'.';
+  g.winner=w;
+  $('endTitle').textContent=names[w].toUpperCase()+' GAGNE !';
+  $('endMsg').innerHTML=(w===0?'Le joueur du bas':'Le joueur du haut')+' remporte la partie<br>avec '+g.hearts[w]+' cœur'+(g.hearts[w]>1?'s':'')+' restant'+(g.hearts[w]>1?'s':'')+'.<br>Score : <b>'+g.vsScore[w].toLocaleString('fr-FR')+'</b> contre '+g.vsScore[1-w].toLocaleString('fr-FR')+'<div class="rank" id="rankTxt">Envoi du score…</div>';
+  submitScore().then(r=>{const el=$('rankTxt');if(el)el.textContent=rankText(r);});
   setTimeout(()=>{if(game&&game.state==='over')show('endOv');},900);
 }
 
@@ -617,7 +637,7 @@ function update(){
     g.balls=g.balls.filter(b=>!b.dead);
     if(g.mode==='vs'){
       let loser=0;
-      for(const b of lost){loser=b.out==='bottom'?0:1;g.hearts[loser]--;g.heartFlash[loser]=40;sfx('heart');
+      for(const b of lost){loser=b.out==='bottom'?0:1;g.hearts[loser]--;g.heartFlash[loser]=40;g.vsScore[1-loser]+=500;sfx('heart');gpRumble(.8,250);
         if(g.hearts[loser]<=0){endVersus(1-loser);return;}}
       if(g.balls.length===0){g.paddles.forEach(p=>{if(p.mode==='C')p.mode=null;});serve(loser);
         showBanner('J'+(loser+1)+' PERD UN CŒUR','',90);}
@@ -645,7 +665,14 @@ function update(){
       showBanner('NIVEAU TERMINÉ !','+2000',110);}
   }
 }
+function checkRecord(){
+  const g=game;if(!g||g.beat)return;
+  const r=recInfo(),sc=g.mode==='vs'?Math.max(g.vsScore[0],g.vsScore[1]):g.score;
+  if(r.score>0&&sc>r.score){g.beat=true;sfx('power','P');gpRumble(.6,250);
+    popText(W/2,H/2-20,'NOUVEAU RECORD !','#ffd400');}
+}
 function updateFx(){
+  checkRecord();
   const g=game;
   for(const p of g.parts){p.x+=p.vx;p.y+=p.vy;p.vy+=0.12;p.life--;}
   g.parts=g.parts.filter(p=>p.life>0);
@@ -730,18 +757,29 @@ function drawHUD(){
     ctx.fillStyle='#000';ctx.fillRect(0,0,W,FT_SOLO-WALL);
     ctx.font='bold 11px "Courier New",monospace';ctx.fillStyle='#ff3030';
     ctx.textAlign='left';ctx.fillText(g.mode==='coop'?'1UP+2UP':'1UP',20,3);
-    ctx.textAlign='center';ctx.fillText('RECORD',W/2,3);ctx.textAlign='right';ctx.fillText('NIVEAU',W-20,3);
+    const r=recInfo(),nouveau=g.score>0&&g.score>r.score;
+    ctx.textAlign='center';
+    if(nouveau){ctx.fillStyle=(g.t>>4)&1?'#ffd400':'#ff8a00';ctx.fillText('NOUVEAU RECORD !',W/2,3);ctx.fillStyle='#ff3030';}
+    else ctx.fillText('RECORD'+(r.online?'':' (local)'),W/2,3);
+    ctx.textAlign='right';ctx.fillText('NIVEAU',W-20,3);
     ctx.font='bold 15px "Courier New",monospace';ctx.fillStyle='#fff';
     ctx.textAlign='left';ctx.fillText(String(g.score),20,15);
-    ctx.textAlign='center';ctx.fillText(String(Math.max(best,g.score)),W/2,15);
+    ctx.textAlign='center';
+    const rs=nouveau?g.score:r.score,rn=nouveau?playerLabel():r.joueur;
+    ctx.fillText(String(rs)+(rn?' '+short(rn,14).toUpperCase():''),W/2,15);
     ctx.textAlign='right';ctx.fillText(String(g.levelNum),W-20,15);
     for(let i=0;i<Math.min(g.lives,9);i++){const x=WALL+6+i*26,y=H-11;
       ctx.fillStyle='#bbb';ctx.fillRect(x+5,y,12,6);ctx.fillStyle='#d33';rr(x,y,7,6,3);ctx.fill();rr(x+15,y,7,6,3);ctx.fill();}
   }else{
     drawHearts(1,6);drawHearts(0,H-20);
     ctx.save();ctx.globalAlpha=.55;ctx.font='bold 11px "Courier New",monospace';ctx.fillStyle='#fff';ctx.textAlign='left';
-    ctx.fillText('J2',W-WALL-22,8);ctx.fillText('J1',W-WALL-22,H-18);
-    ctx.textBaseline='middle';ctx.fillText('NIV '+g.levelNum,WALL+4,H/2);ctx.restore();
+    ctx.globalAlpha=.85;ctx.textAlign='right';ctx.font='bold 12px "Courier New",monospace';
+    ctx.fillText(short(names[1],10).toUpperCase()+' '+g.vsScore[1],W-WALL-6,8);ctx.fillText(short(names[0],10).toUpperCase()+' '+g.vsScore[0],W-WALL-6,H-18);
+    ctx.globalAlpha=.6;ctx.textAlign='left';ctx.font='bold 11px "Courier New",monospace';ctx.textBaseline='middle';ctx.fillText('NIV '+g.levelNum,WALL+4,H/2-8);
+    const r=recInfo(),top=Math.max(g.vsScore[0],g.vsScore[1]);
+    if(top>0&&top>r.score){ctx.globalAlpha=1;ctx.fillStyle=(g.t>>4)&1?'#ffd400':'#ff8a00';ctx.fillText('NOUVEAU RECORD ! '+top,WALL+4,H/2+8);}
+    else ctx.fillText('RECORD '+r.score+(r.joueur?' '+short(r.joueur,12).toUpperCase():''),WALL+4,H/2+8);
+    ctx.restore();
   }
 }
 function render(){
@@ -781,6 +819,7 @@ function drawDemo(){
 let last=0,acc=0,paused=false;const STEP=1000/60;
 function frame(t){
   requestAnimationFrame(frame);
+  pollPads(t);
   if(!last)last=t;let dt=t-last;last=t;if(dt>100)dt=100;
   if(game&&!paused&&!menuOpen()){acc+=dt;let n=0;while(acc>=STEP&&n<6){update();acc-=STEP;n++;}if(n>=6)acc=0;}
   render();
@@ -806,12 +845,13 @@ function refreshMenu(){
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===cfg.mode));
   document.querySelectorAll('#spdSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.v===cfg.speed));
   document.querySelectorAll('.lvc').forEach(d=>d.classList.toggle('on',+d.dataset.v===cfg.level));$('touchChk').checked=cfg.touch;refreshMusicUI();
-  $('help').innerHTML=HELP[cfg.mode]+'<br><b>Tactile :</b> boutons ◀ ▶ TIR, ou glisse le doigt sur le jeu (toucher = lancer / tirer'+(cfg.mode==='vs'?', chacun sa moitié d\'écran':cfg.mode==='coop'?', le doigt pilote la raquette la plus proche':'')+')<br><b>P / Échap :</b> pause · <b>M :</b> bruitages · <b>N :</b> musique';
+  $('help').innerHTML=HELP[cfg.mode]+'<br><b>Tactile :</b> boutons ◀ ▶ TIR, ou glisse le doigt sur le jeu (toucher = lancer / tirer'+(cfg.mode==='vs'?', chacun sa moitié d\'écran':cfg.mode==='coop'?', le doigt pilote la raquette la plus proche':'')+')<br><b>🎮 Manette</b> (Xbox, PlayStation…) : stick ou croix pour bouger, A / RB / RT pour lancer et tirer, Start = pause'+(cfg.mode==='solo'?'':' · manette 1 = joueur 1, manette 2 = joueur 2')+'<br><b>P / Échap :</b> pause · <b>M :</b> bruitages · <b>N :</b> musique';
+  $('nmRow1').style.display=cfg.mode==='solo'?'none':'flex';$('nm0').value=names[0];$('nm1').value=names[1];
   $('touchToggle').textContent='Boutons tactiles : '+(cfg.touch?'OUI':'NON');
 }
 $('spdSeg').innerHTML=SPEEDS.map((s,i)=>`<button data-v="${i}">${s.n}</button>`).join('');
 $('capsLegend').innerHTML=Object.keys(CAPS).map(k=>`<div><span class="cap" style="background:${CAPS[k].col}">${k}</span>${CAPS[k].fr}</div>`).join('');
-document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{cfg.mode=b.dataset.v;refreshMenu();saveCfg();});
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{readNames();cfg.mode=b.dataset.v;refreshMenu();saveCfg();hsMode();});
 document.querySelectorAll('#spdSeg button').forEach(b=>b.onclick=()=>{cfg.speed=+b.dataset.v;refreshMenu();saveCfg();});
 (function(){const grid=$('lvGrid');
   for(let n=1;n<=NLEV;n++){const L=LEVELS[n-1],rows=(typeof L==='function'?L():L).map(r=>(r+'.............').slice(0,COLS));
@@ -832,16 +872,126 @@ $('musicBtn').onclick=toggleMusic;
 $('touchChk').onchange=e=>{cfg.touch=e.target.checked;touchSet=true;try{localStorage.setItem('arkanoid_touchset','1');}catch(_){}saveCfg();refreshMenu();};
 $('touchToggle').onclick=()=>{cfg.touch=!cfg.touch;touchSet=true;try{localStorage.setItem('arkanoid_touchset','1');}catch(_){}saveCfg();refreshMenu();buildBars();resize();};
 function start(){
+  readNames();
   hide('menu');hide('endOv');hide('pauseOv');paused=false;
   for(const k in keys)keys[k]=false;for(const k in touch)touch[k]=false;for(const k in drags)delete drags[k];dragDX[0]=dragDX[1]=dragHold[0]=dragHold[1]=0;
   buildBars();newGame();$('hudBtns').style.display='flex';last=0;acc=0;resize();
   sfx('start');musicPlay(gameTrack());
+  const H_=hs();if(H_){H_.setMode(modeLabel());}
 }
-function toMenu(){game=null;musicPlay('menu');paused=false;hide('pauseOv');hide('endOv');buildBarsOff();$('hudBtns').style.display='none';refreshMenu();show('menu');resize();}
+function toMenu(){if(game&&game.state!=='over'&&game.mode!=='vs'&&game.score>0)submitScore();
+  game=null;musicPlay('menu');paused=false;hide('pauseOv');hide('endOv');buildBarsOff();$('hudBtns').style.display='none';refreshMenu();show('menu');resize();}
 function buildBarsOff(){topBar.classList.remove('show');bottomBar.classList.remove('show');topBar.innerHTML='';bottomBar.innerHTML='';}
 $('startBtn').onclick=start;$('againBtn').onclick=start;$('menuBtn').onclick=toMenu;$('quitBtn').onclick=toMenu;
 $('resumeBtn').onclick=togglePause;$('pauseBtn').onclick=togglePause;$('muteBtn').onclick=toggleMute;
 document.querySelectorAll('.panel button').forEach(b=>b.addEventListener('click',()=>sfx('click')));
+// ---------- noms des joueurs ----------
+const NOMS=['Comète','Nébuleuse','Pulsar','Quasar','Météore','Galaxie','Astéro','Photon','Nova','Orbite','Zénith','Éclipse','Satellite','Cosmos','Fusée','Laser'];
+const randName=()=>NOMS[Math.floor(Math.random()*NOMS.length)]+Math.floor(Math.random()*90+10);
+const cleanName=n=>String(n||'').replace(/[<>&"]/g,'').trim().slice(0,16);
+let names=[cfg.n0||randName(),cfg.n1||randName()];
+function readNames(){names[0]=cleanName($('nm0').value)||names[0]||randName();names[1]=cleanName($('nm1').value)||names[1]||randName();cfg.n0=names[0];cfg.n1=names[1];saveCfg();}
+document.querySelectorAll('[data-rnd]').forEach(b=>b.onclick=()=>{const i=+b.dataset.rnd;names[i]=randName();$('nm'+i).value=names[i];readNames();});
+['nm0','nm1'].forEach(id=>$(id).addEventListener('change',readNames));
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const short=(t,n)=>{t=String(t||'');return t.length>n?t.slice(0,n-1)+'…':t;};
+function playerLabel(){return cfg.mode==='solo'?names[0]:names[0]+' & '+names[1];}
+
+// ---------- tableau des records en ligne (scores.js : records.json sur GitHub via le Worker) ----------
+const MODES={solo:'1 joueur',coop:'2 joueurs ensemble',vs:'2 joueurs contre'};
+function modeLabel(){return MODES[cfg.mode];}
+function hs(){return window.HighScore||null;}
+let hsReady=false;
+function hsSetup(){
+  const H_=hs();if(!H_||hsReady)return !!hsReady;hsReady=true;
+  H_.init({jeu:'arkanoid',titre:'Arkanoid',mode:modeLabel(),position:'aucun',cible:'hsMenu'});
+  setInterval(()=>{if(hs()&&(!game||game.state!=='over'))hs().rafraichir();},60000);   // si quelqu'un d'autre bat le record entre-temps
+  return true;
+}
+function hsMode(){const H_=hs();if(H_&&hsReady)H_.setMode(modeLabel());}
+(function wait(n){if(hsSetup())return;if(n>0)setTimeout(()=>wait(n-1),300);
+  else $('hsMenu').innerHTML='🏆 Record sur cet appareil : '+best.toLocaleString('fr-FR')+'<br><small style="color:#aab">Les records en ligne marchent depuis ta page GitHub.</small>';})(40);
+function recInfo(){
+  const H_=hs(),r=H_&&hsReady&&H_.getMode()===modeLabel()?H_.get():null;
+  if(r)return{score:+r.score||0,joueur:r.joueur||'',online:true};
+  if(H_&&hsReady)return{score:0,joueur:'',online:true};
+  return{score:cfg.mode==='vs'?0:best,joueur:'',online:false};
+}
+async function submitScore(){
+  const g=game;if(!g||g.sent)return -1;g.sent=true;
+  let nom,score,rem;
+  if(g.mode==='vs'){if(g.winner<0)return -1;nom=names[g.winner];score=g.vsScore[g.winner];
+    rem='bat '+names[1-g.winner]+' · '+g.hearts[g.winner]+' cœur(s) · vitesse '+SPEEDS[cfg.speed].n;}
+  else{nom=playerLabel();score=g.score;rem='vitesse '+SPEEDS[cfg.speed].n+' · niv. '+g.startLevel+' → '+g.levelNum;}
+  if(!(score>0))return 0;
+  const H_=hs();if(!H_||!hsReady)return -2;
+  try{return await H_.envoyer(nom,score,modeLabel(),rem);}catch(e){return -2;}
+}
+function rankText(r){
+  if(r===1)return'🏆 NOUVEAU RECORD ! Il est sur le tableau des records.';
+  if(r>1)return'Bravo, '+r+'e du top 5 « '+modeLabel()+' » !';
+  if(r===-2)return'Records en ligne indisponibles ici (ouvre le jeu depuis ta page GitHub).';
+  if(r===0)return'Pas dans le top 5 cette fois… réessaie !';
+  return'';
+}
+
+// ---------- manettes Bluetooth (Xbox, PlayStation, Switch Pro, MFi) : API Gamepad, PC et iPhone ----------
+// Stick gauche ou croix : bouger · A / RB / RT / croix haut : lancer et tirer · Start : pause
+// Menus : stick ou croix pour choisir, A pour valider, B pour revenir
+const GP={prev:{},active:false,sel:null,block:false};
+function gpToast(t){const el=$('gpToast')||Object.assign(document.createElement('div'),{id:'gpToast'});if(!el.parentNode)document.body.appendChild(el);
+  el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2500);}
+function gpList(){try{return[...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected!==false);}catch(e){return[];}}
+addEventListener('gamepadconnected',e=>{GP.active=true;const n=gpList().length;gpToast('🎮 Manette '+n+' connectée');});
+addEventListener('gamepaddisconnected',()=>gpToast('🎮 Manette déconnectée'));
+function gpRumble(strong,ms){for(const g of gpList()){try{const a=g.vibrationActuator||(g.hapticActuators&&g.hapticActuators[0]);
+  if(a&&a.playEffect)a.playEffect('dual-rumble',{duration:ms,strongMagnitude:strong,weakMagnitude:strong*.6});else if(a&&a.pulse)a.pulse(strong,ms);}catch(e){}}}
+function openOv(){return['endOv','pauseOv','menu'].map(id=>$(id)).find(o=>o.classList.contains('show'))||null;}
+function navItems(ov){return[...ov.querySelectorAll('button,.lvc,input[type=checkbox],#hsMenu')].filter(e=>e.offsetParent!==null&&!e.disabled);}
+function gpMark(ov){document.querySelectorAll('.gpsel').forEach(e=>e.classList.remove('gpsel'));if(!ov||!GP.active)return;
+  const L=navItems(ov);if(!L.length)return;
+  if(!L.includes(GP.sel))GP.sel=ov.querySelector('#startBtn,#resumeBtn,#againBtn')||L[0];
+  GP.sel.classList.add('gpsel');try{GP.sel.scrollIntoView({block:'nearest'});}catch(e){}}
+function gpNav(ov,dir){
+  const L=navItems(ov),cur=GP.sel;if(!cur||!L.includes(cur)){gpMark(ov);return;}
+  const a=cur.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;let best=null,bd=1e9;
+  for(const e of L){if(e===cur)continue;const r=e.getBoundingClientRect(),dx=r.left+r.width/2-ax,dy=r.top+r.height/2-ay;
+    const main=dir==='left'?-dx:dir==='right'?dx:dir==='up'?-dy:dy,side=dir==='left'||dir==='right'?Math.abs(dy):Math.abs(dx);
+    if(main<=4)continue;const d=main+side*2.5;if(d<bd){bd=d;best=e;}}
+  if(best){GP.sel=best;gpMark(ov);sfx('click');}
+}
+function gpDir(g){const b=i=>g.buttons[i]&&g.buttons[i].pressed;
+  if(b(12))return'up';if(b(13))return'down';if(b(14))return'left';if(b(15))return'right';
+  const x=g.axes[0]||0,y=g.axes[1]||0;if(Math.max(Math.abs(x),Math.abs(y))<.5)return null;
+  return Math.abs(x)>Math.abs(y)?(x>0?'right':'left'):(y>0?'down':'up');}
+function pollPads(now){
+  for(const k in gpIn)gpIn[k]=false;gpAx[0]=gpAx[1]=0;
+  const list=gpList();if(!list.length)return;
+  const ov=openOv();let anyFire=false;
+  list.forEach((g,k)=>{
+    const prev=GP.prev[g.index]||{btn:[],dir:null,rep:0};
+    const P=i=>!!(g.buttons[i]&&g.buttons[i].pressed),J=i=>P(i)&&!prev.btn[i];
+    const dir=gpDir(g);
+    if(!GP.active&&(dir||g.buttons.some(b=>b.pressed))){GP.active=true;try{ac();}catch(e){}}
+    if(ov){
+      if(GP.active&&(!GP.sel||!ov.contains(GP.sel)))gpMark(ov);
+      if(dir&&(dir!==prev.dir||now-prev.rep>260)){gpNav(ov,dir);prev.rep=now;}
+      if(J(0)){const el=GP.sel;if(el){el.click();setTimeout(()=>gpMark(openOv()),60);}GP.block=true;}
+      else if(J(1)){if(ov.id==='pauseOv')togglePause();else if(ov.id==='endOv')toMenu();}
+      else if(J(9)){if(ov.id==='pauseOv')togglePause();else if(ov.id==='menu')start();else start();GP.block=true;}
+    }else if(game){
+      const slot=game.mode==='solo'?0:Math.min(k,1),pl='p'+(slot+1);
+      let x=g.axes[0]||0;if(Math.abs(x)<.2)x=0;if(P(14))x=-1;if(P(15))x=1;
+      gpAx[slot]=clamp(gpAx[slot]+x,-1,1);
+      const f=P(0)||P(5)||P(7)||P(12);if(f)anyFire=true;
+      if(f&&!GP.block)gpIn[pl+'f']=true;
+      if(J(9))togglePause();
+    }
+    GP.prev[g.index]={btn:g.buttons.map(b=>b.pressed),dir,rep:prev.rep};
+  });
+  if(!ov){document.querySelectorAll('.gpsel').forEach(e=>e.classList.remove('gpsel'));GP.sel=null;if(!anyFire)GP.block=false;}
+}
+
 refreshMenu();resize();
 })();
 </script>

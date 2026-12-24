@@ -161,6 +161,12 @@ input,select{font:inherit}
 .slider input{flex:1}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#0b3a6e;font-weight:800;padding:10px 18px;border-radius:30px;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:60;transition:opacity .3s;opacity:0;pointer-events:none}
 #toast.show{opacity:1}
+#recBar{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:-4px 0 12px}
+#hRec{background:rgba(15,23,42,.75);color:#ffd84d;font-weight:700;font-size:.92em;padding:6px 14px;border-radius:16px;border:1px solid rgba(255,216,77,.3);max-width:94vw}
+#recLive{font-size:.9em;font-weight:700;padding:6px 12px;border-radius:16px;background:rgba(255,255,255,.1)}
+#recLive.beat{background:#ffd34d;color:#4a3500;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.05)}}
+#setupRec{margin-top:12px;text-align:center;color:#ffd84d;font-weight:700;min-height:1.2em}
 @media (max-width:600px){
  .sheets{grid-template-columns:1fr}
  .sheet td.ico{display:none}
@@ -204,6 +210,7 @@ input,select{font:inherit}
   <label class="opt"><input type="checkbox" id="optSfx" checked> Bruitages</label>
   <label class="opt" id="speedRow">Vitesse du jeu
    <select id="optSpeed"><option value="1.6">Lente</option><option value="1" selected>Normale</option><option value="0.55">Rapide</option></select></label>
+  <div id="setupRec"></div>
   <div class="err" id="setupErr"></div>
   <div class="start">
    <button class="btn red big" id="startBtn">🎲 Lancer la partie</button>
@@ -229,6 +236,7 @@ input,select{font:inherit}
   </div>
  </header>
  <main class="layout">
+  <div id="recBar"><div id="hRec"></div><div id="recLive" class="hidden"></div></div>
   <div id="seats" class="seats"></div>
   <div class="felt">
    <div id="turnTrack" class="turntrack"></div>
@@ -243,6 +251,7 @@ input,select{font:inherit}
 
 <div id="overlay" class="hidden"></div>
 <div id="toast"></div>
+<script src="scores.js"></script>
 
 <script>
 "use strict";
@@ -438,7 +447,7 @@ function renderSetup(){
  $('#speedRow').classList.toggle('hidden',cfg.tab==='online'&&cfg.netMode==='join');
  $('#startBtn').textContent=cfg.tab==='local'?'🎲 Lancer la partie':cfg.netMode==='host'?'🌐 Créer la partie':'🔑 Rejoindre la partie';
  const cb=$('#countBtns');cb.innerHTML='';
- for(let i=1;i<=6;i++){const b=document.createElement('button');b.textContent=i;if(i===cfg.n)b.className='on';b.onclick=()=>{cfg.n=i;renderSetup()};cb.appendChild(b)}
+ for(let i=1;i<=6;i++){const b=document.createElement('button');b.textContent=i;if(i===cfg.n)b.className='on';b.onclick=()=>{cfg.n=i;renderSetup();recSetMode(i)};cb.appendChild(b)}
  $('#soloNote').innerHTML=dummyNote(cfg.n);
  const pr=$('#playerRows');pr.innerHTML='';
  for(let i=0;i<cfg.n;i++){
@@ -460,7 +469,7 @@ function dummyNote(n){
   :n===3?'👻 <b>Règle à 3 joueurs</b> : un <b>joueur fictif</b> est ajouté. Ses 2 dés sont lancés secrètement à chaque manche et il reste toujours en lice jusqu\'au 3e tour.':'';
 }
 $('#randAll').onclick=()=>{const used=[];for(let i=0;i<cfg.n;i++){cfg.players[i].name=randName(used);used.push(cfg.players[i].name)}renderSetup()};
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{cfg.tab=b.dataset.tab;setErr('');renderSetup()});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{cfg.tab=b.dataset.tab;setErr('');renderSetup();showSetupRec()});
 document.querySelectorAll('#netMode button').forEach(b=>b.onclick=()=>{cfg.netMode=b.dataset.nm;setErr('');renderSetup()});
 $('#netName').oninput=e=>{cfg.netName=e.target.value};
 $('#netRnd').onclick=()=>{cfg.netName=randName([cfg.netName]);$('#netName').value=cfg.netName};
@@ -484,6 +493,7 @@ function log(h){S.log.unshift(h);if(S.log.length>40)S.log.length=40}
 function fx(name){if(Snd[name])Snd[name]();if(net.role==='host')broadcast({t:'fx',name})}
 
 function newGame(defs){
+ recAnnounced=false;recSetMode(defs.length);
  const players=defs.map((d,i)=>({id:i,name:d.name,ai:d.ai,peer:d.peer||null,risk:STYLES[d.style||'equi'].r*(0.92+Math.random()*.16),col:COLORS[i],
    sheet:Object.fromEntries(ROWS.map(r=>[r.k,0])),dice:null,active:false,revealed:false,fig:null,used:null,status:'',badge:'',win:false}));
  const n=players.length;
@@ -529,6 +539,7 @@ function renderAll(){
  $('#msg').innerHTML=V.msg;
  $('#log').innerHTML=V.log.map(l=>`<div>${l}</div>`).join('');
  renderSheets(V);
+ recLive();
  vrSync();
 }
 function seatHTML(V,p,i,shake){
@@ -745,6 +756,7 @@ async function showdown(){
 }
 
 async function playManche(){
+ if(HS&&S.manche>1)HS.rafraichir().then(recLive).catch(()=>{});
  S.whites=[];S.turn=0;S.whiteUsed=[];
  for(const p of S.players)Object.assign(p,{dice:null,active:true,revealed:false,fig:null,status:'',badge:'',win:false,used:null});
  S.dummy=S.useDummy?{dice:null,active:true,revealed:false,fig:null,status:'',badge:'',win:false,used:null}:null;
@@ -774,7 +786,7 @@ async function playGame(){
   while(true){
    await playManche();
    if(id!==RUN)return;
-   if(gameEnded()){S.over=true;S.msg='🏁 Partie terminée !';fx('fanfare');update();showEnd(VIEW);return}
+   if(gameEnded()){S.over=true;S.msg='🏁 Partie terminée !';fx('fanfare');update();showEnd(VIEW);recSend();return}
    if(net.role==='host'){
     S.msg='Prochaine manche dans quelques secondes…';update();
     await Promise.race([waitButton('Manche suivante ▶','green'),new Promise(r=>setTimeout(r,9000))]);
@@ -823,6 +835,7 @@ const RULES=`<h2>📖 Règles du Pok'n Roll</h2>
 <li>On garde les 5 meilleurs dés parmi ses 2 dés secrets et les dés blancs. À figure égale, les valeurs puis les dés restants départagent ; en cas d'égalité parfaite, les ex æquo marquent tous.</li></ul>
 <h3>Joueur fictif</h3><p>À 3 joueurs (et en solo), un joueur fictif reçoit 2 dés secrets à chaque manche et reste toujours jusqu'au 3e tour. S'il a la meilleure figure, personne ne marque.</p>
 <h3>Fin de partie</h3><p>Dès qu'un joueur coche la <b>6e case</b> d'une ligne, la partie s'arrête à la fin de la manche. Le plus haut total gagne ; en cas d'égalité, le plus de « 3e tour remporté ».</p>
+<h3>Records</h3><p>🏆 Les 5 meilleurs scores de chaque formule (solo, 2 joueurs, 3 joueurs…) sont enregistrés en ligne et visibles sur le <a href="tableau-des-records.html" style="color:#ffd84d">tableau des records</a>. Le record est affiché pendant la partie et mis à jour dès qu'il est battu.</p>
 <h3>En ligne et en VR</h3><p>🌐 Onglet « En ligne » : l'hôte crée la partie et donne le code, les autres le saisissent. Chacun ne voit que ses propres dés. Gratuit et sans compte.<br>🥽 Bouton VR (dans le navigateur d'un casque Meta Quest) : tous les joueurs sont assis autour d'une table ronde, les dés blancs sont lancés au centre. Visez les boutons du panneau avec la manette et appuyez sur la gâchette.</p>
 <div class="mbtns"><button class="btn red" onclick="closeModal()">Compris !</button></div>`;
 $('#rulesBtn1').onclick=()=>modal(RULES);
@@ -994,11 +1007,14 @@ function guestOnData(d){
   case 'state':
    if(!d.v||!Array.isArray(d.v.players))return;
    if(!VIEW||(VIEW.over&&!d.v.over)){net.endShown=false;closeModal();seen={mark:0,roll:0,cup:0}}
+   if(!VIEW||VIEW.players.length!==d.v.players.length||(VIEW.over&&!d.v.over)){recAnnounced=false;VIEW=d.v;recSetMode(d.v.players.length)}
    VIEW=d.v;showGame();renderAll();
    if(VIEW.over&&!net.endShown){net.endShown=true;setTimeout(()=>{if(VIEW&&VIEW.over)showEnd(VIEW)},900)}
    break;
   case 'fx':if(Snd[d.name]&&d.name!=='fanfare')Snd[d.name]();break;
   case 'ask':guestAsk(d);break;
+  case 'toast':toast(String(d.text||''));break;
+  case 'rec':if(HS)HS.rafraichir().then(recLive).catch(()=>{});break;
   case 'refused':guestFail(String(d.reason||'Connexion refusée.'));break;
  }
 }
@@ -1262,6 +1278,9 @@ function drawSheet(){
  });
  g.textAlign='left';g.font='bold 30px Trebuchet MS, sans-serif';
  g.fillText('Scores : '+V.players.map(q=>`${q.name} ${totalOf(q,V.mult)}`).join(' · '),28,y+6,W-56);
+ if(HS){const r=HS.get();g.fillStyle='#ffd84d';g.font='bold 26px Trebuchet MS, sans-serif';
+  g.fillText(r?`🏆 Record ${HS.getMode()} : ${r.joueur} — ${r.score} pts`:`🏆 Pas encore de record (${HS.getMode()})`,28,y+44,W-56);
+  const lt=recText();if(lt){g.fillStyle='#fff';g.font='24px Trebuchet MS, sans-serif';g.fillText(lt,28,y+78,W-56)}}
  P.tx.needsUpdate=true;
 }
 function vrFrame(){
@@ -1286,9 +1305,55 @@ function vrSelect(c){
  if(b)b.act();
 }
 
+/* ================= RECORDS EN LIGNE (scores.js -> tableau des records) ================= */
+const HS=window.HighScore||null;
+let recAnnounced=false;
+function recMode(n){return n===1?'Solo (contre le joueur fictif)':`${n} joueurs`}
+function recSetMode(n){if(!HS)return Promise.resolve();return HS.setMode(recMode(n)).then(()=>{recLive();showSetupRec()}).catch(()=>{})}
+function recLeader(V){
+ const hs=V.players.filter(p=>!p.ai);if(!hs.length)return null;
+ return hs.reduce((a,b)=>totalOf(b,V.mult)>totalOf(a,V.mult)?b:a);
+}
+function recText(){
+ const V=VIEW;if(!HS||!V)return '';
+ const r=HS.get(),p=recLeader(V);if(!p)return '';
+ const t=totalOf(p,V.mult);
+ if(!r)return `${p.name} : ${t} pts · pas encore de record pour ${recMode(V.players.length)}, il sera à toi en fin de partie !`;
+ if(t>r.score)return `🔥 ${p.name} bat le record en ce moment : ${t} pts (record : ${r.score} pts)`;
+ const k=r.score-t+1;return `${p.name} : ${t} pts · encore ${k} pt${k>1?'s':''} pour battre le record`;
+}
+function recLive(){
+ const el=$('#recLive');const V=VIEW;
+ if(!HS||!V){el.classList.add('hidden');return}
+ const txt=recText();el.textContent=txt;el.classList.toggle('hidden',!txt);
+ const r=HS.get(),p=recLeader(V),beat=!!(r&&p&&totalOf(p,V.mult)>r.score);
+ el.classList.toggle('beat',beat);
+ if(beat&&!recAnnounced&&!V.over){recAnnounced=true;toast(`🏆 ${p.name} dépasse le record de ${r.joueur} !`);Snd.win()}
+}
+function showSetupRec(){
+ const el=$('#setupRec');if(!HS||!$('#game').classList.contains('hidden')){el.textContent='';return}
+ if(cfg.tab!=='local'){el.textContent='';return}
+ const r=HS.get();
+ el.textContent=r?`🏆 Record ${recMode(cfg.n)} : ${r.joueur} — ${r.score} pts (${HS.formatDate(r.date)})`:`🏆 Pas encore de record ${cfg.n===1?'en solo':'à '+cfg.n+' joueurs'}`;
+}
+function recSend(){
+ if(!HS||!S||isGuest())return;
+ const n=S.players.length,mode=recMode(n);let chain=Promise.resolve();
+ for(const p of S.players){
+  if(p.ai)continue;const t=total(p);if(t<=0)continue;
+  chain=chain.then(()=>HS.envoyer(p.name,t,mode)).then(r=>{
+   let msg='';if(r===1)msg=`🏆 Nouveau record ${mode} pour ${p.name} : ${t} pts !`;else if(r>1)msg=`Bravo ${p.name}, ${r}e du top 5 (${mode}) !`;
+   if(msg){toast(msg);if(net.role==='host')broadcast({t:'toast',text:msg})}
+   recLive();vrSync();if(net.role==='host')broadcast({t:'rec'});
+  }).catch(()=>{});
+ }
+}
+if(HS)HS.init({jeu:'pok-n-roll',titre:"Pok'n Roll",page:'pok-n-roll.html',mode:recMode(cfg.n),unite:' pts',cible:'hRec'});
+setTimeout(showSetupRec,1500);
+
 /* ================= NAVIGATION ================= */
 function abortRun(){RUN++;if(pending){try{pending.rej(ABORT)}catch(e){}pending=null}ACTIONS=null;renderAction()}
-function showSetup(){$('#game').classList.add('hidden');$('#lobby').classList.add('hidden');$('#setup').classList.remove('hidden');renderSetup();window.scrollTo(0,0)}
+function showSetup(){$('#game').classList.add('hidden');$('#lobby').classList.add('hidden');$('#setup').classList.remove('hidden');renderSetup();recSetMode(cfg.n);window.scrollTo(0,0)}
 function showGame(){
  if(!$('#game').classList.contains('hidden'))return;
  $('#setup').classList.add('hidden');$('#lobby').classList.add('hidden');$('#game').classList.remove('hidden');

@@ -230,6 +230,7 @@ input.txt{width:100%;padding:9px 10px;border-radius:9px;border:1px solid rgba(25
     <div class="lbl">Ambiance</div>
     <div class="seg" id="musicSeg"><button data-v="1">Musique d'ambiance</button><button data-v="0">Sans musique</button></div>
 
+    <div id="setupRec" class="hint" style="text-align:center;color:#ffd84d;margin-top:14px;font-size:13px"></div>
     <button class="big" id="startBtn">Commencer la partie</button>
   </div>
 </div>
@@ -241,6 +242,7 @@ input.txt{width:100%;padding:9px 10px;border-radius:9px;border:1px solid rgba(25
     <div id="centerinfo">
       <div id="contractBox">—</div>
       <div class="target" id="targetInfo"></div>
+      <div id="hRec" style="font-size:12px;color:#ffd84d;max-width:40vw;cursor:pointer"></div>
       <div class="tools">
         <button id="muteBtn" title="Bruitages">🔊</button>
         <button id="musicBtn" title="Musique">🎵</button>
@@ -266,6 +268,7 @@ input.txt{width:100%;padding:9px 10px;border-radius:9px;border:1px solid rgba(25
 
 <div id="modal" hidden><div class="box" id="modalBox"></div></div>
 
+<script src="scores.js"></script>
 <script>
 "use strict";
 /* =====================================================================
@@ -617,8 +620,8 @@ function syncSegs(){
   $('#deco').innerHTML=SUITS.map(s=>sh(s,true)).join('');
 }
 segInit('modeSeg','mode',v=>v,()=>{ if(CFG.mode!=='host'&&NET.role==='host'&&!G) closeNet(); if(CFG.mode!=='join'&&NET.role==='client'&&!G) closeNet(); renderSetup(); });
-segInit('variantSeg','variant',v=>v,lobbyBroadcast);
-segInit('annSeg','annonces',v=>v==='1',lobbyBroadcast);
+segInit('variantSeg','variant',v=>v,()=>{lobbyBroadcast();recSetupMode();});
+segInit('annSeg','annonces',v=>v==='1',()=>{lobbyBroadcast();recSetupMode();});
 segInit('targetSeg','target',v=>+v,lobbyBroadcast);
 segInit('speedSeg','speed',v=>+v);
 segInit('deckSeg','deck');
@@ -677,6 +680,7 @@ function enterGameScreen(){
   $('#targetInfo').textContent=`${G.variant==='classic'?'Belote classique':'Coinche'} · ${G.annonces?'avec':'sans'} annonces · ${G.target} pts${NET.role!=='local'?' · 🌐 '+NET.code:''}`;
   updateToolBtns();
   if(MUS.on) MUS.start();
+  if(HS) HS.setMode(recMode(G.variant,G.annonces)).catch(()=>{});
   if(CFG.view==='3d') enable3D(); else if(V3.on) disable3D();
 }
 async function gameLoop(){
@@ -898,6 +902,7 @@ async function scoreRound(){
     else { gain[tk]=bel[tk]; gain[df]=162+c.value*mult+ann[0]+ann[1]+bel[df]; verdict='Chute !'; }
   }
   G.scores[0]+=gain[0];G.scores[1]+=gain[1];
+  recSend(gain);
   const cname=c.classic?`Pris à ${modeTxt(c.mode)}`:`${valTxt(c.value)} ${modeTxt(c.mode)}${c.coinche===1?' ×2':c.coinche===2?' ×4':''}`;
   G.history.push({round:G.round,contract:cname,taker:G.players[c.player].name,made,gain:gain.slice(),total:G.scores.slice()});
   R.phase='end';R.turn=-1;render();
@@ -1109,6 +1114,7 @@ function backToMenu(){
   G=null;R=null;pending=null;CURMODAL=null;
   closeNet();
   $('#game').hidden=true;$('#setup').hidden=false;$('#modal').hidden=true;$('#bidpanel').hidden=true;
+  recSetupMode();
   $('#hostInfo').hidden=true;$('#hostStatus').textContent='';$('#joinLobby').innerHTML='';$('#joinStatus').textContent='';
   renderSetup();
 }
@@ -1258,6 +1264,7 @@ function clientOnData(d){
   }
   else if(d.t==='fx'){ try{FX[d.name](d.data);}catch(e){} }
   else if(d.t==='modal'){ showModal(d.html,{plain:d.plain,btn:'OK'}); }
+  else if(d.t==='rec'){ if(HS) HS.rafraichir().catch(()=>{}); }
   else if(d.t==='end'){ SND.fanfare(); showModal(d.html,{plain:d.plain,btn:'Retour au menu'}).then(backToMenu); }
 }
 function lostHost(){
@@ -1395,7 +1402,7 @@ function init3D(){
   V3.backMat=new T.MeshStandardMaterial({map:backTex(),roughness:.7});
   V3.dummy=new T.Object3D();
   V3.panel=makePanel(1024,600,0.74,0.434); V3.panel.mesh.visible=false; sc.add(V3.panel.mesh);
-  V3.score=makePanel(1024,300,1.3,0.38); V3.score.mesh.visible=false; sc.add(V3.score.mesh);
+  V3.score=makePanel(1024,340,1.3,0.432); V3.score.mesh.visible=false; sc.add(V3.score.mesh);
   V3.ray=new T.Raycaster(); V3.mouse=new T.Vector2(-9,-9); V3.tmpM=new T.Matrix4();
   V3.ctrls=[0,1].map(i=>{
     const c=r.xr.getController(i);
@@ -1537,7 +1544,8 @@ function drawPanel(P,M){
 }
 function drawScore(){
   const P=V3.score, c=R.contract, tst=V3.toast&&performance.now()<V3.toast.until?V3.toast.msg:'';
-  const key=[G.scores,R.cardPts,c&&contractPlain(),tst,R.turn].join('|'); if(key===V3.scoreKey) return; V3.scoreKey=key;
+  const rec=HS&&HS.get(), recTxt=rec?`🏆 Record meilleure manche : ${rec.joueur} — ${rec.score} pts`:'';
+  const key=[G.scores,R.cardPts,c&&contractPlain(),tst,R.turn,recTxt].join('|'); if(key===V3.scoreKey) return; V3.scoreKey=key;
   const g=P.cv.getContext('2d'),W=P.cv.width,H=P.cv.height; g.clearRect(0,0,W,H);
   g.fillStyle='rgba(4,23,15,.9)'; rr(g,4,4,W-8,H-8,30); g.fill(); g.strokeStyle='#e8c66a'; g.lineWidth=4; g.stroke();
   g.textAlign='center'; g.textBaseline='middle';
@@ -1546,6 +1554,7 @@ function drawScore(){
     g.fillStyle='#ddd'; g.font='26px system-ui,sans-serif'; if(R.phase==='play'||R.phase==='end') g.fillText(`manche : ${R.cardPts[t]} pts`,x,180); });
   g.fillStyle='#fff'; g.font='28px system-ui,sans-serif'; g.fillText(c?contractPlain():(R.phase==='bid'?'Enchères en cours…':''),W/2,226,W-60);
   if(tst){ g.fillStyle='#ffe29a'; g.font='bold 28px system-ui,sans-serif'; g.fillText(tst,W/2,268,W-60); }
+  if(recTxt){ g.fillStyle='#ffd84d'; g.font='26px system-ui,sans-serif'; g.fillText(recTxt,W/2,308,W-60); }
   P.t.needsUpdate=true;
 }
 function updatePanels3D(){
@@ -1566,6 +1575,39 @@ function frame3D(){
   updateHover3D(); updatePanels3D();
   V3.renderer.render(V3.scene,V3.camera);
 }
+/* =====================================================================
+   RECORDS EN LIGNE (scores.js → records.json → tableau des records)
+   Score enregistré = points marqués par une équipe en une manche,
+   top 5 séparé par mode (variante + annonces).
+   ===================================================================== */
+const HS=window.HighScore||null;
+function recMode(v,a){return `${v==='classic'?'Belote classique':'Coinche'} · ${a?'avec':'sans'} annonces`;}
+function showSetupRec(){
+  const el=$('#setupRec'); if(!HS){el.textContent='';return;}
+  const r=HS.get(), m=HS.getMode();
+  el.textContent=r?`🏆 Record de la meilleure manche (${m}) : ${r.joueur} — ${r.score} pts (${HS.formatDate(r.date)})`
+    :`🏆 Pas encore de record (${m}) : votre meilleure manche entrera au tableau des records !`;
+}
+function recSetupMode(){ if(!HS||G) return; HS.setMode(recMode(CFG.variant,CFG.annonces)).then(showSetupRec).catch(()=>{}); }
+function recSend(gain){
+  if(!HS||!G||NET.role==='client') return;
+  const mode=recMode(G.variant,G.annonces), avant=HS.get();
+  let chain=Promise.resolve();
+  [0,1].forEach(t=>{
+    if(gain[t]<=0) return;
+    if(G.players[t].kind==='cpu'&&G.players[t+2].kind==='cpu') return;   // seulement les équipes avec un humain
+    const nom=teamName(t), pts=gain[t];
+    chain=chain.then(()=>HS.envoyer(nom,pts,mode)).then(rang=>{
+      let msg='';
+      if(rang===1) msg=avant?`🏆 Nouveau record ! ${nom} bat ${avant.joueur} avec ${pts} pts en une manche`:`🏆 Premier record : ${nom} — ${pts} pts en une manche`;
+      else if(rang>1) msg=`Bravo ${nom} : ${rang}e du top 5 avec ${pts} pts en une manche !`;
+      if(msg){ fx('toast',msg); if(rang===1) fx('snd','fanfare'); }
+      if(NET.role==='host') bcast({t:'rec'});
+    }).catch(()=>{});
+  });
+}
+if(HS) HS.init({jeu:'belote-coinchee',titre:'Belote coinchée',page:'belotte-coinchee.html',mode:recMode(CFG.variant,CFG.annonces),unite:' pts',cible:'hRec'});
+recSetupMode();
 </script>
 </body>
 </html>

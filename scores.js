@@ -20,6 +20,10 @@
      HighScore.setMode("Difficile");                 // change le top 5 affiché
      HighScore.envoyer("Jonathan", 4200, "Facile");  // ou mode donné à l'envoi
 
+   Avec une remarque (texte libre affiché à côté du score, 80 caractères max) :
+     HighScore.envoyer("Jonathan", 4200, "Facile", "batte enflammée");
+     HighScore.envoyer("Jonathan", 4200, { mode: "Facile", remarque: "3 joueurs" });
+
    Options de init : jeu (obligatoire : minuscules, chiffres, - et _), mode, titre, unite,
      plusGrandEstMieux (true par défaut), decimales, position ("haut" | "bas" | "aucun"),
      cible (id d'un élément où afficher le record au lieu du badge flottant).
@@ -52,7 +56,11 @@
     if (decimales != null) return n.toLocaleString("fr-FR", { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
     return n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
   }
-  function formatScore(s, unite, decimales) { return formatNombre(s, decimales) + (unite || ""); }
+  // unité spéciale "#m-n" : un niveau codé monde*100 + niveau (402 -> "4-2")
+  function formatScore(s, unite, decimales) {
+    if (unite === "#m-n") { const n = Math.round(Number(s)); return Math.floor(n / 100) + "-" + (n % 100); }
+    return formatNombre(s, decimales) + (unite || "");
+  }
   // "2026-12-18" -> "18/12/2026" ; "2026-12-18 18:58" -> "18/12/2026 à 18h58"
   function formatDate(d) {
     if (!d) return "";
@@ -115,7 +123,7 @@
     if (!badge) return;
     const scores = (entree && entree.scores) || [];
     const hl = enLigne ? "" : " <span style='opacity:.6;font-weight:400'>· hors ligne</span>";
-    const lm = cfg.mode ? " <span style='opacity:.75;font-weight:400'>(" + echapper(cfg.mode) + ")</span>" : "";
+    const lm = cfg.mode ? " <span style='color:#a5b4fc;font-weight:700'>[" + echapper(cfg.mode) + "]</span>" : "";
     if (!scores.length) { badge.innerHTML = "🏆 Pas encore de record" + lm + hl; return; }
     const r = scores[0];
     let html = "<div style='white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>🏆 Record" + lm + " : <b>" +
@@ -127,7 +135,8 @@
       html += "<table style='margin-top:6px;border-collapse:collapse;font-weight:500;color:#e2e8f0;width:100%'>";
       scores.forEach((s, i) => {
         html += "<tr><td style='padding:2px 8px 2px 0;text-align:center'>" + med[i] + "</td>" +
-          "<td style='padding:2px 10px 2px 0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>" + echapper(s.joueur) + "</td>" +
+          "<td style='padding:2px 10px 2px 0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>" + echapper(s.joueur) +
+            (s.remarque ? "<div style='font-size:11px;opacity:.6;overflow:hidden;text-overflow:ellipsis'>" + echapper(s.remarque) + "</div>" : "") + "</td>" +
           "<td style='padding:2px 10px 2px 0;text-align:right;color:#ffd84d'>" + echapper(formatScore(s.score, cfg.unite, cfg.decimales)) + "</td>" +
           "<td style='padding:2px 0;opacity:.6;font-size:12px'>" + formatDate(s.date) + "</td></tr>";
       });
@@ -198,7 +207,9 @@
 
     /** Envoie un score en fin de partie.
         Renvoie le rang obtenu (1 = nouveau record, 2 à 5 = dans le top 5, 0 = pas classé). */
-    async envoyer(joueur, score, mode) {
+    async envoyer(joueur, score, mode, remarque) {
+      if (mode && typeof mode === "object") { remarque = mode.remarque; mode = mode.mode; }
+      remarque = String(remarque == null ? "" : remarque).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 80);
       score = Number(score);
       if (!cfg.jeu || !isFinite(score)) return 0;
       if (mode !== undefined && nettoyerMode(mode) !== cfg.mode) await HighScore.setMode(mode);
@@ -212,7 +223,7 @@
           const rep = await fetch(WORKER_URL + "/score", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jeu: cfg.jeu, mode: cfg.mode, joueur, score, plusGrandEstMieux: cfg.plusGrandEstMieux,
+            body: JSON.stringify({ jeu: cfg.jeu, mode: cfg.mode, joueur, score, remarque, plusGrandEstMieux: cfg.plusGrandEstMieux,
                                    titre: cfg.titre, page: cfg.page, unite: cfg.unite })
           });
           const res = await rep.json();
@@ -228,7 +239,9 @@
                             plusGrandEstMieux: cfg.plusGrandEstMieux, scores: [] };
       const rang = rangPour(score, e);
       if (rang) {
-        e.scores.splice(rang - 1, 0, { joueur, score, date: maintenant() });
+        const ligne = { joueur, score, date: maintenant() };
+        if (remarque) ligne.remarque = remarque;
+        e.scores.splice(rang - 1, 0, ligne);
         e.scores = e.scores.slice(0, TAILLE_TOP);
         entree = e; enLigne = false; ecrireCache(e); afficher();
       }
@@ -240,6 +253,13 @@
       cfg.mode = nettoyerMode(mode);
       entree = lireCache(); afficher();
       return rafraichir();
+    },
+
+    /** Change l'unité, le sens du classement, les décimales et/ou le mode (ex. un jeu avec des modes au chrono et d'autres à la distance) */
+    async regler(options) {
+      const o = options || {};
+      ["unite", "plusGrandEstMieux", "decimales"].forEach(k => { if (k in o) cfg[k] = o[k]; });
+      return HighScore.setMode(o.mode !== undefined ? o.mode : cfg.mode);
     },
 
     /** Le mode actuel ("" = sans mode) */
