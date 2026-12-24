@@ -76,6 +76,7 @@ kbd{background:#140f24;border:1px solid #6f5cb0;border-radius:5px;padding:1px 6p
     <span class="chip" id="hRecordChip">🏆 <b id="hRecord">—</b></span>
     <span class="chip who" id="hWho">👤 —</span>
     <span class="chip test hidden" id="hTest">MODE TEST</span>
+    <span class="chip hidden" id="hPad" title="Manette connectée">🎮</span>
     <button class="hbtn" id="bPause" aria-label="Pause">⏸</button>
     <button class="hbtn" id="bMusic" aria-label="Musique">🎵</button>
     <button class="hbtn" id="bSound" aria-label="Son">🔊</button>
@@ -123,7 +124,7 @@ kbd{background:#140f24;border:1px solid #6f5cb0;border-radius:5px;padding:1px 6p
     </div>
     <h3>🏆 Meilleurs scores</h3>
     <ol id="topList"><li><span class="n sub">Chargement…</span></li></ol>
-    <p class="sub" style="font-size:14px;margin-top:12px">Clavier : <kbd>←</kbd><kbd>→</kbd> marcher · <kbd>↑</kbd><kbd>↓</kbd> escaliers · diagonales : deux flèches ensemble ou pavé num. <kbd>7</kbd><kbd>9</kbd><kbd>1</kbd><kbd>3</kbd> · <kbd>↓</kbd> entrer dans un tuyau · <kbd>Espace</kbd> lancer le gant · <kbd>P</kbd> pause<br>(ZQSD / WASD fonctionnent aussi)</p>
+    <p class="sub" style="font-size:14px;margin-top:12px">Clavier : <kbd>←</kbd><kbd>→</kbd> marcher · <kbd>↑</kbd><kbd>↓</kbd> escaliers · diagonales : deux flèches ensemble ou pavé num. <kbd>7</kbd><kbd>9</kbd><kbd>1</kbd><kbd>3</kbd> · <kbd>↓</kbd> entrer dans un tuyau · <kbd>Espace</kbd> lancer le gant · <kbd>P</kbd> pause<br>(ZQSD / WASD fonctionnent aussi)<br>🎮 Manette Bluetooth (Xbox, PlayStation…) sur PC et téléphone : croix ou stick gauche (diagonales comprises) · <kbd>A</kbd> lancer le gant · <kbd>B</kbd> entrer dans un tuyau · <kbd>Start</kbd> pause · <kbd>A</kbd> valide dans les menus</p>
     <p class="sub" style="font-size:14px">5 vies au départ · +1 vie tous les 5 niveaux</p>
     <div class="legend" id="legend"></div>
   </div>
@@ -784,10 +785,11 @@ function onPlayerArrive(){
 }
 function throwGlove(){
   if(P.gloves<=0 || P.travel || L.shots.length) return;
-  P.gloves--; updateHud(); sfx("throw");
+  P.gloves--; updateHud(); sfx("throw"); padRumble(90,.4);
   L.shots.push({fx:P.fx+P.face*.3,fy:Math.round(P.fy),dir:P.face,life:3});
 }
 function hitPlayer(){
+  if(!(P.dying>0||P.inv>0||G.state!=="play")) padRumble(400,1);
   if(P.dying>0||P.inv>0||G.state!=="play") return;
   P.dying=1.3; P.moving=false; G.lives--; sfx("die"); L.shake=1.2; burst(P.fx+.5,P.fy+.5,"#ffffff",16); updateHud();
 }
@@ -951,7 +953,63 @@ function update(dt){
   for(let i=L.pops.length-1;i>=0;i--){ const p=L.pops[i]; p.y-=dt*.9; p.life-=dt; if(p.life<=0) L.pops.splice(i,1); }
 }
 let last=performance.now();
+/* ---------- manette Bluetooth (API Gamepad, PC et téléphone) ---------- */
+const Pad = { held:{}, prevBtn:{}, count:0 };
+const padDirs = ["left","right","up","down","pipe"];
+function padButtons(gp){ const b=i=>!!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value>.5)); return b; }
+function pollPad(){
+  const list = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const want = {left:false,right:false,up:false,down:false,pipe:false};
+  const edge = {a:false,start:false};
+  for(const gp of list){
+    const b=padButtons(gp), ax=gp.axes||[], x=ax[0]||0, y=ax[1]||0, dz=.42;
+    // croix (boutons 12-15) ou stick gauche ; le stick donne aussi les diagonales
+    if(b(14) || x<-dz) want.left=true;
+    if(b(15) || x> dz) want.right=true;
+    if(b(12) || y<-dz) want.up=true;
+    if(b(13) || y> dz) want.down=true;
+    if(b(1)) want.pipe=true;                                  // B : tuyau
+    const id=gp.index;
+    const a = b(0) || b(2), st = b(9) || b(8);                // A ou X : gant · Start/Select : pause
+    const pv = Pad.prevBtn[id] || {};
+    if(a && !pv.a) edge.a=true;
+    if(st && !pv.st) edge.start=true;
+    Pad.prevBtn[id]={a,st};
+  }
+  if(list.length!==Pad.count){ Pad.count=list.length; show("hPad",Pad.count>0); show("touch",G.mode==="touch" && Pad.count===0); resize(); }
+  if(!list.length) return;
+  // directions : on n'envoie que les changements, pour ne pas gêner le clavier ni le tactile
+  for(const k of padDirs){
+    if(want[k] && !Pad.held[k]){ Pad.held[k]=true; if(G.state==="play") press(k); }
+    else if(!want[k] && Pad.held[k]){ Pad.held[k]=false; release(k); }
+  }
+  if(edge.start){ if(G.state==="play"||G.state==="pause") togglePause(); }
+  if(edge.a){
+    if(G.state==="play") press("action");
+    else padConfirm();
+  }
+}
+// A dans les menus : valide le bouton principal de l'écran affiché
+function padConfirm(){
+  const vis=id=>!$(id).classList.contains("hidden");
+  if(vis("ovIntro")) $("bGo").click();
+  else if(vis("ovMsg")) $("mBtn").click();
+  else if(vis("ovPause")) $("bResume").click();
+  else if(vis("ovMenu")){
+    if(vis("stepPlay")){ const b=document.querySelector("#resumeRow button.big"); if(b) b.click(); }
+    else if($("inName").value.trim()) validateName();
+    else { $("inName").focus(); toast("Écris d'abord ton nom"); }
+  }
+}
+function padRumble(ms,strong){
+  try{ for(const gp of navigator.getGamepads?navigator.getGamepads():[]){ const v=gp&&gp.vibrationActuator;
+    if(v&&v.playEffect) v.playEffect("dual-rumble",{duration:ms,strongMagnitude:strong,weakMagnitude:strong*.6}); } }catch(e){}
+}
+addEventListener("gamepadconnected",e=>{ toast("🎮 Manette connectée"+(e.gamepad&&e.gamepad.id?" : "+e.gamepad.id.split("(")[0].trim().slice(0,28):"")); });
+addEventListener("gamepaddisconnected",()=>{ toast("🎮 Manette déconnectée"); });
+
 function frame(now){
+  pollPad();
   const dt=Math.min(.05,(now-last)/1000); last=now;
   if(L && (G.state==="play")) update(dt);
   else if(L && L.parts.length){ for(let i=L.parts.length-1;i>=0;i--){ const p=L.parts[i]; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=9*dt; p.life-=dt; if(p.life<=0) L.parts.splice(i,1);} }
@@ -962,7 +1020,7 @@ function frame(now){
 /* ---------- flux de jeu ---------- */
 function show(id,on){ $(id).classList.toggle("hidden",!on); }
 function setMode(m){
-  G.mode=m; show("touch",m==="touch"); resize();
+  G.mode=m; show("touch",m==="touch" && !(Pad.count>0)); resize();
 }
 function startGame(level){
   G.level=level; G.lives=5; G.score=0; G.runSubmitted=false; G.recordToast=false;
@@ -1084,8 +1142,9 @@ function resize(){
   const hud=$("hud").offsetHeight+24;
   let availW=innerWidth-16, availH=innerHeight-hud;
   const portrait = innerWidth<=innerHeight*1.15;
-  show("rotateHint", G.mode==="touch" && portrait && innerWidth<700);
-  if(G.mode==="touch"){
+  const touchUI = G.mode==="touch" && !(typeof Pad!=="undefined" && Pad.count>0);
+  show("rotateHint", touchUI && portrait && innerWidth<700);
+  if(touchUI){
     if(!portrait) availW=innerWidth-2*230;
     else availH-=250;
   }
