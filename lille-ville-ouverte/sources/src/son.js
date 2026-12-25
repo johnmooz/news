@@ -1,4 +1,4 @@
-import{lim,mel,graine,choix}from'./outils.js';
+import{lim,mel,graine,choix}from'./outils.js';import{Moteur,GENRE,GENRES}from'./moteurs.js';
 let A,M,BS,BR,FR,bruit;const N=n=>440*Math.pow(2,(n-69)/12);
 export const vol={sons:.8,radio:.7};
 export function init(ctx){if(A)return A;A=ctx||new AudioContext();M=A.createDynamicsCompressor();M.threshold.value=-14;M.ratio.value=5;M.connect(A.destination);BS=A.createGain();BS.connect(M);BR=A.createGain();FR=A.createBiquadFilter();FR.type='lowpass';FR.frequency.value=9000;BR.connect(FR);FR.connect(M);const b=A.createBuffer(1,A.sampleRate*2,A.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;bruit=b;regler();boucles();return A}
@@ -13,6 +13,11 @@ export const S={
  rires(v){if(!A||v<.01)return;const t=T(),f=300+Math.random()*300;for(let i=0;i<5;i++)osc(f*(1.2-i*.05),t+i*.13,.09,v*.05,'sawtooth',BS,{lp:1900,f2:f*.9})},
  pas(s){if(!A)return;bru(T(),.07,s===3||s===11?.05:.08,s===3||s===11?500:1300,'bandpass',1.2)},
  coup(){if(!A)return;bru(T(),.12,.5,300,'lowpass',1);osc(120,T(),.12,.4,'sine',BS,{f2:50})},
+ impact(){if(!A)return;bru(T(),.07,.35,900,'bandpass',1.2);osc(160,T(),.08,.25,'sine',BS,{f2:70})},
+ demarreur(k){if(!A)return;const t=T(),g=/camion|bus|diesel/.test(k),n=g?9:6;for(let i=0;i<n;i++){osc(g?95:165,t+i*.075,.05,.09,'sawtooth',BS,{lp:900});bru(t+i*.075,.05,.07,g?500:1100,'bandpass',1.4)}},
+ air(v=1){if(!A||v<.03)return;const t=T();bru(t,.42,.3*v,5200,'highpass',.5,BS,2600);bru(t+.02,.16,.18*v,1500,'bandpass',.9)},
+ petarade(){if(!A)return;const t=T();for(let i=0;i<3+Math.random()*3;i++)bru(t+.06+i*.07+Math.random()*.04,.05,.3,420+Math.random()*300,'lowpass',1.2)},
+ sonnette(){if(!A)return;const t=T();for(const d of[0,.13])for(const[m,v]of[[1,.12],[2.76,.05],[5.4,.02]])osc(2350*m,t+d,.55,v,'sine')},
  vent(){if(!A)return;bru(T(),.16,.12,900,'bandpass',.8,BS,300)},
  tir(d=0,mi){if(!A)return;const v=lim(1-d/140,.03,1),t=T();bru(t,mi?.12:.22,.7*v,mi?2600:1800,'lowpass',.7,BS,200);osc(190,t,.12,.5*v,'square',BS,{f2:45});bru(t+.05,.5,.1*v,700,'lowpass',.5)},
  vide(){if(!A)return;bru(T(),.03,.2,3500)},recharge(){if(!A)return;bru(T(),.04,.25,2500);bru(T()+.25,.05,.3,1800);bru(T()+.5,.04,.3,3000)},
@@ -20,20 +25,28 @@ export const S={
  boum(d){if(!A)return;const v=lim(1-d/260,.08,1),t=T();bru(t,1.6,1.1*v,900,'lowpass',.6,BS,60);osc(75,t,1.1,1*v,'sine',BS,{f2:24})},
  klaxon(d=0,g=0){if(!A)return;const v=lim(1-d/90,0,1)*.16;if(v<.01)return;for(const f of g?[220,277]:[415,523])osc(f,T(),.38,v,'sawtooth',BS,{lp:2200,a:.02})},
  porte(){if(!A)return;bru(T(),.09,.35,420,'lowpass',1);osc(95,T(),.09,.3)},plouf(){if(!A)return;bru(T(),.9,.6,1500,'lowpass',.6,BS,250)},
+ // annonces parlées : voix française de Windows, précédée d'un carillon
+ dire(t,fort){window.__dit?.(t);if(A)[[76,0],[72,.22]].forEach(([n,d])=>osc(N(n),T()+d,.5,.09,'sine'));const y=window.speechSynthesis;if(!y||!vol.sons)return;try{y.cancel();const u=new SpeechSynthesisUtterance(t.replace(/–/g,',').replace(/\bJ\.-B\./g,'Jean-Baptiste').replace(/\bCHU\b/g,'C H U').replace(/\bSt\b/g,'Saint'));u.lang='fr-FR';const v=y.getVoices().filter(v=>/^fr/i.test(v.lang));u.voice=v.find(v=>/FR/.test(v.lang)&&/Denise|Hortense|Julie|Natural/i.test(v.name))||v.find(v=>/FR/.test(v.lang))||v[0]||null;u.rate=.95;u.pitch=1.05;u.volume=Math.min(1,vol.sons*1.2);setTimeout(()=>y.speak(u),fort?450:550)}catch(e){}},
  ok(){if(!A)return;[0,4,7,12].forEach((n,i)=>osc(N(72+n),T()+i*.09,.35,.16,'triangle'))},piece(){if(!A)return;osc(N(88),T(),.08,.14,'square',BS,{lp:4000});osc(N(93),T()+.07,.25,.14,'square',BS,{lp:4000})},rate(){if(!A)return;[0,-3,-7].forEach((n,i)=>osc(N(62+n),T()+i*.18,.4,.2,'sawtooth',BS,{lp:900}))},clic(){if(!A)return;osc(900,T(),.04,.06,'triangle')},
  cloche(n,d){if(!A)return;const v=lim(1-d/700,0,1)*.3;if(v<.01)return;for(let i=0;i<n;i++)for(const[m,a,l]of[[1,1,4],[2,.6,2.6],[2.4,.5,2],[3,.25,1.4],[4.5,.15,.8]])osc(196*m,T()+i*1.7,l,v*a*.5)},
  cri(d,f){if(!A)return;const v=lim(1-d/50,0,1)*.14;if(v<.01)return;const b=f?520:300;osc(b,T(),.35,v,'sawtooth',BS,{f2:b*1.5,tf:.12,lp:1700,q:4,a:.03})}};
 // ---- boucles : moteur, crissement, sirène, ambiance
-let mo,cr,si,am,pl,vt,feu;
+let mj,mv=[],ra,rv=0,arr_=0,tic=0,cr,si,am,pl,vt,feu;
 function boucles(){const osc_=(t,f)=>{const o=A.createOscillator();o.type=t;o.frequency.value=f;o.start();return o},g=(v=0)=>{const x=A.createGain();x.gain.value=v;return x},nb=(type,f,q)=>{const s=A.createBufferSource(),k=A.createBiquadFilter(),v=g();s.buffer=bruit;s.loop=true;k.type=type;k.frequency.value=f;k.Q.value=q;s.connect(k);k.connect(v);v.connect(BS);s.start();return{k,v}};
- mo={a:osc_('sawtooth',50),b:osc_('square',25),c:osc_('sawtooth',50.6),k:A.createBiquadFilter(),v:g(),n:nb('bandpass',400,.7)};mo.k.type='lowpass';mo.k.Q.value=2;const gb=g(.5);mo.a.connect(mo.k);mo.c.connect(mo.k);mo.b.connect(gb);gb.connect(mo.k);mo.k.connect(mo.v);mo.v.connect(BS);
+ mj=new Moteur(A,BS,bruit);mv=[0,1,2].map(()=>new Moteur(A,BS,bruit));
  cr=nb('bandpass',1100,5);am=nb('lowpass',260,.3);pl=nb('highpass',2400,.3);vt=nb('bandpass',600,.4);feu=nb('lowpass',500,.5);si={o:osc_('square',435),k:A.createBiquadFilter(),v:g()};si.k.type='lowpass';si.k.frequency.value=1500;si.o.connect(si.k);si.k.connect(si.v);si.v.connect(BS)}
-const PM={1:[34,.16,900],2:[42,.17,1500],3:[52,.2,2300],4:[27,.18,700],5:[20,.24,520],6:[58,.15,2200],7:[80,.09,1700],8:[70,.035,600]};
+// véhicules que l'on conduit et véhicules proches
+function moteurs(dt,e,t){const m=e.moteur;if(m){const k=GENRE[m.son]||'voiture',G=GENRES[k];if(rv!==m.id){rv=m.id;ra=m.rap;if(!G.velo&&!G.elec&&m.id)S.demarreur(k)}let g=m.gaz;if(ra!==m.rap){ra=m.rap;arr_=.16;if(G.air)S.air(.5)}if(arr_>0){arr_-=dt;g*=.15}if(G.pet&&(rg_-g)>.6&&m.rpm>.5)S.petarade();rg_=g;mj.maj(k,m.rpm,g,1);
+  if(G.velo){const v=e.vit||0;tic-=v*dt;if(v>.6&&tic<0){tic=g>.05?.55:.12;if(g>.05)bru(t,.03,.025,2200,'bandpass',4);else bru(t,.008,.05,5200,'bandpass',7)}}
+  if(G.air){if(e.vit>1.5)av_=1;else if(av_&&e.vit<.4){av_=0;S.air(1)}if(m.rap==='R'&&(bi_-=dt)<0){bi_=.9;osc(1050,t,.35,.05,'square',BS,{lp:2500,a:.01})}}}
+ else{rv=0;if(mj.k)mj.maj(mj.k,0,0,0)}
+ const l=e.autres||[];for(const x of mv)if(x.id&&!l.some(o=>o.id===x.id)){x.id=0;if(x.k)x.maj(x.k,0,0,0)}for(const o of l){let x=mv.find(q=>q.id===o.id);if(!x){x=mv.find(q=>!q.id);if(!x)continue;x.id=o.id;x.d0=o.d}const vr=lim((x.d0-o.d)/Math.max(dt,.005),-40,40);x.d0=o.d;x.do=(x.do||1)+((1+vr/340)-(x.do||1))*.15;const v=e.interieur?0:Math.pow(1-o.d/48,2)*.75*(e.dans?.45:1);x.maj(GENRE[o.son]||'voiture',o.rpm,o.gaz,v,o.pan*(o.d>4?.8:.3),x.do);if(GENRES[GENRE[o.son]]?.air){if(o.vit>2)x.r_=1;else if(x.r_&&o.vit<.3){x.r_=0;S.air(v)}}}}
+let rg_=0,av_=0,bi_=0;
 let oiseau=0;
-export function maj(dt,e){window.__journal?.(e);if(!A)return;const t=T(),q=(p,v,k=.06)=>p.setTargetAtTime(v,t,k);if(e.moteur){const[b,v,f]=PM[e.moteur.son],r=e.moteur.rpm,h=b*(1+r*3.3);q(mo.a.frequency,h);q(mo.c.frequency,h*1.012);q(mo.b.frequency,h/2);q(mo.k.frequency,f*(.35+r*1.1+e.moteur.gaz*.5));q(mo.v.gain,v*(.42+.4*r+.35*e.moteur.gaz));q(mo.n.v.gain,.02+.05*r)}else{q(mo.v.gain,0);q(mo.n.v.gain,0)}
- q(cr.v.gain,lim(e.derape||0,0,1)*.2,.04);q(cr.k.frequency,900+(e.vit||0)*14);q(am.v.gain,.1*(e.dans?.5:1));q(pl.v.gain,(e.pluie||0)*(e.dans?.05:.11));q(vt.v.gain,lim((e.vit||0)/45,0,1)**2*.22);q(vt.k.frequency,400+(e.vit||0)*18);q(feu.v.gain,lim(1-(e.feu??999)/60,0,1)*.3);
+export function maj(dt,e){window.__journal?.(e);if(!A)return;const t=T(),q=(p,v,k=.06)=>p.setTargetAtTime(v,t,k);moteurs(dt,e,t);
+ q(cr.v.gain,lim(e.derape||0,0,1)*.2,.04);q(cr.k.frequency,900+(e.vit||0)*14);q(am.v.gain,.1*(e.interieur?.15:e.dans?.5:1));q(pl.v.gain,(e.pluie||0)*(e.dans?.05:.11));q(vt.v.gain,lim((e.vit||0)/45,0,1)**2*.22);q(vt.k.frequency,400+(e.vit||0)*18);q(feu.v.gain,lim(1-(e.feu??999)/60,0,1)*.3);
  const d=e.sirene??999;q(si.v.gain,d<220?.055*Math.pow(1-d/220,2):0,.1);si.o.frequency.setValueAtTime((t%1.1)<.55?435:580,t);
- oiseau-=dt;if(oiseau<0&&e.jour&&!e.dans&&!e.pluie){oiseau=2+Math.random()*7;const f=2400+Math.random()*1800,n=2+Math.random()*4|0;for(let i=0;i<n;i++)osc(f*(1+Math.random()*.15),t+i*.13,.08,.018,'sine',BS,{f2:f*1.3})}
+ oiseau-=dt;if(oiseau<0&&e.jour&&!e.dans&&!e.interieur&&!e.pluie){oiseau=2+Math.random()*7;const f=2400+Math.random()*1800,n=2+Math.random()*4|0;for(let i=0;i<n;i++)osc(f*(1+Math.random()*.15),t+i*.13,.08,.018,'sine',BS,{f2:f*1.3})}
  radioMaj()}
 // ---- radios : musiques originales générées
 export const RADIOS=['Radio éteinte','Radio Carillon — électro','Guinguette FM — accordéon','Nuits de Wazemmes — hip-hop','Fonte & Acier — rock','Brume 59 — jazz de nuit','Briques Funk — funk'];
