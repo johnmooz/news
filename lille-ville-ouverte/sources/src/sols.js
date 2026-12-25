@@ -1,7 +1,7 @@
 import * as T from 'three';
 import{D,A,blob,relief,W,H,type,sol,surArete,altArete}from'./ville.js';
 export function faireSols(scene,MS){const[X0,Y0]=D.ext,C=D.C;
- const NIV={asphalte:[0,'asphalte'],pave:[0,'pave'],trottoir:[.12,'trottoir'],dalle:[.12,'dalle'],herbe:[.12,'herbe'],gravier:[.115,'gravier'],cour:[.115,'cour'],rail:[.03,'rail'],eau:[-3,'eau'],pontroute:[0,'asphalte'],ponttrottoir:[.12,'trottoir']};
+ const NIV={asphalte:[0,'asphalte'],pave:[0,'pave'],trottoir:[.17,'trottoir'],dalle:[.17,'dalle'],herbe:[.165,'herbe'],gravier:[.16,'gravier'],cour:[.16,'cour'],rail:[.03,'rail'],eau:[-3,'eau'],pontroute:[0,'asphalte'],ponttrottoir:[.17,'trottoir']};
  for(const k in D.couches){const[y0,mt]=NIV[k];for(const c in D.couches[k]){const[o,nv,ni,sz]=D.couches[k][c],[i,j]=c.split(',').map(Number),q=new Uint16Array(blob,o,nv*2),ix=sz===2?new Uint16Array(blob.slice(o+nv*4,o+nv*4+ni*2)):new Uint32Array(blob.slice(o+nv*4,o+nv*4+ni*4)),p=new Float32Array(nv*3),n=new Int8Array(nv*4);
   for(let v=0;v<nv;v++){const x=X0+i*C+q[v*2]/100,y=Y0+j*C+q[v*2+1]/100;p[v*3]=x;p[v*3+2]=-y;p[v*3+1]=relief(x,y)+y0;n[v*4+1]=127}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(n,4,true));g.setIndex(new T.BufferAttribute(ix,1));const m=new T.Mesh(g,MS[mt]);m.receiveShadow=true;m.matrixAutoUpdate=false;scene.add(m)}}
@@ -11,8 +11,8 @@ export function faireSols(scene,MS){const[X0,Y0]=D.ext,C=D.C;
  const P={},ruban=(mat,l,f0,f1,flip,ep=0)=>{const S=P[mat]??={};for(let i=1;i<l.length;i++){let a=l[i-1],b=l[i];if(flip)[a,b]=[b,a];const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/L,ny=(b[0]-a[0])/L,k=(Math.floor((a[0]-X0)/C))+','+Math.floor((a[1]-Y0)/C),B=S[k]??={p:[],n:[],i:[]};const q=(x,y,h)=>B.p.push(x,relief(x,y)+h,-y);let o=B.p.length/3;const A0=typeof f0==='function'?f0(a):f0,B0=typeof f0==='function'?f0(b):f0;
    q(a[0]+nx*ep,a[1]+ny*ep,A0);q(b[0]+nx*ep,b[1]+ny*ep,B0);q(b[0]+nx*ep,b[1]+ny*ep,f1);q(a[0]+nx*ep,a[1]+ny*ep,f1);for(let z=0;z<4;z++)B.n.push(nx*127,0,-ny*127,0);B.i.push(o+1,o,o+3,o+1,o+3,o+2);
    if(ep){o+=4;q(a[0]-nx*ep,a[1]-ny*ep,A0);q(b[0]-nx*ep,b[1]-ny*ep,B0);q(b[0]-nx*ep,b[1]-ny*ep,f1);q(a[0]-nx*ep,a[1]-ny*ep,f1);for(let z=0;z<4;z++)B.n.push(-nx*127,0,ny*127,0);B.i.push(o,o+1,o+2,o,o+2,o+3);o+=4;for(const[w,t]of[[a,-1],[b,-1],[b,1],[a,1]])q(w[0]+nx*ep*t,w[1]+ny*ep*t,f1);for(let z=0;z<4;z++)B.n.push(0,127,0,0);B.i.push(o,o+1,o+2,o,o+2,o+3)}}};
- for(const l of D.bord)ruban('trottoir',l,-.02,.125,0);
- for(const l of D.quai)ruban('beton',l,-3.4,.12,0);
+ for(const l of D.bord)ruban('bordure',l,-.03,.182,0,.1);
+ for(const l of D.quai)ruban('beton',l,-3.4,.172,0);
  for(const l of D.garde)ruban('beton',l,.05,.95,0,.13);
  for(const l of D.bordpont)ruban('beton',l,-.75,1,0,.14);
  for(const m in P)for(const k in P[m]){const B=P[m][k],g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(B.p,3));g.setAttribute('normal',new T.BufferAttribute(new Int8Array(B.n),4,true));g.setIndex(B.i);const me=new T.Mesh(g,MS[m]);me.receiveShadow=true;me.castShadow=m==='beton';me.matrixAutoUpdate=false;scene.add(me)}

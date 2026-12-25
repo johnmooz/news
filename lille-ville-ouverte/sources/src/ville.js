@@ -9,11 +9,13 @@ export async function charger(){
  const[ro,rw,rh,rp]=D.rel;RW=rw;RH=rh;RP=rp;RL=Float32Array.from(new Int16Array(blob.slice(ro,ro+rw*rh*2)),v=>v/100);
  graphe();segments();return D}
 // relief IGN : grille de 10 m, deux triangles par case (les sols sont découpés sur les mêmes triangles)
-export function relief(x,y){let u=(x-X0)/RP,v=(y-Y0)/RP;u=u<0?0:u>RW-1.0001?RW-1.0001:u;v=v<0?0:v>RH-1.0001?RH-1.0001:v;const i=u|0,j=v|0,fx=u-i,fy=v-j,o=j*RW+i,a=RL[o],d=RL[o+RW+1];return fx>=fy?a+(RL[o+1]-a)*fx+(d-RL[o+1])*fy:a+(RL[o+RW]-a)*fy+(d-RL[o+RW])*fx}
+export function relief(x,y){if(x>PX-200)return 0;let u=(x-X0)/RP,v=(y-Y0)/RP;u=u<0?0:u>RW-1.0001?RW-1.0001:u;v=v<0?0:v>RH-1.0001?RH-1.0001:v;const i=u|0,j=v|0,fx=u-i,fy=v-j,o=j*RW+i,a=RL[o],d=RL[o+RW+1];return fx>=fy?a+(RL[o+1]-a)*fx+(d-RL[o+1])*fy:a+(RL[o+RW]-a)*fy+(d-RL[o+RW])*fx}
 const idx=(x,y)=>{const i=Math.floor(x-X0),j=Math.floor(y-Y0);return i<0||j<0||i>=W||j>=H?-1:j*W+i};
 // types : 1 chaussée 2 trottoir 3 herbe 4 dalle 5 bâti 6 eau 8 rail 9 sentier 10 pavé 11 cour
 export const type=(x,y)=>{const i=idx(x,y);return i<0?0:TY[i]};
-const SUR=[0,0,.13,.13,.13,.13,0,0,.05,.12,0,.12];
+const SUR=[0,0,.175,.17,.175,.175,0,0,.05,.16,0,.16];
+// intérieurs des bâtiments : pièces plates placées hors de la carte
+export const PX=2400;
 // altitude d'un tablier de pont (interpolée), ou null
 function tablier(T,x,y){const k=idx(x,y);if(k<0||!T[k])return null;const fx=x-X0-.5,fy=y-Y0-.5,i=Math.floor(fx),j=Math.floor(fy);let s=0,w=0;for(let a=0;a<2;a++)for(let c=0;c<2;c++){const v=T[lim(j+c,0,H-1)*W+lim(i+a,0,W-1)];if(v){const q=(a?fx-i:1-fx+i)*(c?fy-j:1-fy+j)+1e-4;s+=v*q;w+=q}}return s/w/100-30}
 export function surPont(x,y,z){for(const T of[T2,T1]){const t=tablier(T,x,y);if(t!==null&&z>t-1)return true}return false}

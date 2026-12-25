@@ -6,8 +6,8 @@ export class Auto{constructor(k,x,y,a,mode='gare',coul){const t=TYPES[k];Object.
  get v(){return this.vx*Math.cos(this.a)+this.vy*Math.sin(this.a)}
  // c = {gaz,frein,dir,main}
  pas(dt,c,monde){const t=this.t,ca=Math.cos(this.a),sa=Math.sin(this.a);let vf=this.vx*ca+this.vy*sa,vl=this.vx*sa-this.vy*ca;const ty=type(this.x,this.y);this.pt=this.z>relief(this.x,this.y)+.6;const mou=!this.pt&&(ty===3||ty===11||ty===9||ty===8),gr=t.grip*(mou?.62:1)*(1-U.pluie.value*.28),air=this.z>this.sz+.25;this.gaz=c.gaz;
-  if(!air){const pv=this.pv<=0?0:1;let acc=0;if(c.gaz)acc+=c.gaz*t.acc*pv*Math.max(0,1-Math.pow(Math.abs(vf)/t.vm,2.2))*(vf<-.5?1.6:1)*(mou?.8:1);if(c.frein){if(vf>.6)acc-=c.frein*(9.5*(mou?.7:1));else acc-=c.frein*t.acc*.55*pv*Math.max(0,1-Math.abs(vf)/9)}acc-=Math.sign(vf)*(.35+(mou?1:0)+(c.gaz||c.frein?0:.9))+vf*Math.abs(vf)*.0011;if(!c.gaz&&!c.frein&&Math.abs(vf)<.3){acc=0;vf*=1-6*dt}if(c.main&&Math.abs(vf)>.3)acc-=Math.sign(vf)*5.5;vf+=acc*dt;
-   const mx=.62/(1+Math.abs(vf)*.052);this.braq+=(lim(c.dir,-1,1)*mx-this.braq)*(1-Math.exp(-dt*(t.moto?9:7)));const wb=t.L*.6;let wt=vf/wb*Math.tan(this.braq);const wm=gr*1.25/Math.max(4,Math.abs(vf));wt=lim(wt,-wm,wm);if(c.main&&Math.abs(vf)>6)wt*=1.75;this.w+=(wt-this.w)*(1-Math.exp(-dt*(c.main?5:9)));const f=gr*(c.main?.3:1)*dt*1.15,av=Math.abs(vl);this.derape=lim((av-1.3)/4,0,1);vl=av<f?0:vl-Math.sign(vl)*f}
+  if(!air){const pv=this.pv<=0?0:1;let acc=0;if(c.gaz)acc+=c.gaz*t.acc*pv*Math.max(0,1-Math.pow(Math.abs(vf)/t.vm,2.2))*(vf<-.5?1.6:1)*(mou?.8:1);if(c.frein){if(vf>.6)acc-=c.frein*(12.5*(mou?.7:1));else acc-=c.frein*t.acc*.55*pv*Math.max(0,1-Math.abs(vf)/9)}acc-=Math.sign(vf)*(.35+(mou?1:0)+(c.gaz||c.frein?0:.9))+vf*Math.abs(vf)*.0011;if(!c.gaz&&!c.frein&&Math.abs(vf)<.3){acc=0;vf*=1-6*dt}if(c.main&&Math.abs(vf)>.3)acc-=Math.sign(vf)*5.5;vf+=acc*dt;
+   const mx=(t.L>7?.74:.8)/(1+Math.abs(vf)*.031);this.braq+=(lim(c.dir,-1,1)*mx-this.braq)*(1-Math.exp(-dt*(t.moto?11:9.5)));const wb=t.L*.6;let wt=vf/wb*Math.tan(this.braq);const wm=gr*1.7/Math.max(3.4,Math.abs(vf));wt=lim(wt,-wm,wm);if(c.main&&Math.abs(vf)>6)wt*=1.9;this.w+=(wt-this.w)*(1-Math.exp(-dt*(c.main?5:9)));const f=gr*(c.main?.3:1)*dt*1.15,av=Math.abs(vl);this.derape=lim((av-1.3)/4,0,1);vl=av<f?0:vl-Math.sign(vl)*f}
   else{this.derape=0;this.w*=1-.4*dt}
   this.a-=this.w*dt;// braq>0 = droite → angle diminue
   const c2=Math.cos(this.a),s2=Math.sin(this.a);if(!air){this.vx=c2*vf+s2*vl;this.vy=s2*vf-c2*vl}this.x+=this.vx*dt;this.y+=this.vy*dt;this.rot+=vf*dt/t.wr;
@@ -23,7 +23,7 @@ const _e=new T.Euler(),_v=V(),_q=new T.Quaternion(),_1=V(1,1,1);
 // ---- feux
 export let horl=0;export const feu=(n,ax)=>{const t=(horl+n*3.7)%18;const u=ax?(t+9)%18:t;return u<7?2:u<8.5?1:0};
 // ---- circulation
-const vitR=e=>e.z===1?23:e.z===2?13:e.w>=9?13:e.w>=6&&e.u?11.5:e.w>=6?10:8;
+const vitR=e=>e.z===1?27:e.z===2?16:e.w>=9?15.5:e.w>=6&&e.u?13.5:e.w>=6?12:9.5;
 const deca=(e,vo=0)=>{if(e.u){const n=Math.max(1,Math.round(e.w/3.4));return e.w*((Math.floor(vo*n*.999)+.5)/n-.5)}const n=Math.max(1,Math.round(e.w/6.6));return e.w/2*((n-1-Math.floor(vo*n*.999)+.5)/n)};
 export class Trafic{constructor(){this.l=[];this.gares=D.gare.map((g,i)=>({x:g[0],y:g[1],a:g[2],i,v:null}));this.pris=new Set()}
  naissance(px,py,dir,loin){for(let k=0;k<14;k++){const a=alea(Math.PI*2),d=alea(loin?60:130,250),x=px+Math.cos(a)*d,y=py+Math.sin(a)*d;if(!loin&&Math.cos(a)*dir[0]+Math.sin(a)*dir[1]>.3&&d<170)continue;const e=this.pres(x,y);if(!e)continue;const s=e.u?1:choix([1,-1]),t=alea(e.l);const v=this.creer(e,s,t);if(Math.hypot(v.x-px,v.y-py)<(loin?45:80)||this.l.some(o=>Math.hypot(o.x-v.x,o.y-v.y)<11))continue;this.l.push(v);return v}}
