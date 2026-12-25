@@ -102,6 +102,16 @@ border:calc(var(--cw)*.07) solid var(--k);box-shadow:0 3px 0 rgba(0,0,0,.25),0 6
 .prow2 input{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--cream);color:#2a0a16;padding:0 12px;font-size:16px;width:100%}
 #codeIn{text-transform:uppercase;letter-spacing:.2em;font-weight:700}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#2a0a16;border:1px solid var(--gold);padding:10px 16px;border-radius:12px;z-index:9;max-width:92vw}
+.recbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:0 0 10px;padding-right:110px}
+.recbar .chip{white-space:normal;font-size:14px}
+#hRec{color:var(--gold);cursor:pointer}
+#recLive.beat{background:var(--gold);color:#3a0b1c;font-weight:800}#recLive.lost{opacity:.75}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-weight:700;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--gold)}
+.slot{position:relative}
+.pct{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);padding:1px 6px;border-radius:999px;font:800 13px/1.4 Nunito,sans-serif;color:#1d0710;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:none}
+.pct.hi{background:#8be0a4}.pct.mid{background:#ffc965}.pct.lo{background:#ff9a9a}
+.mark .rp{font-weight:700;opacity:.85;margin-left:4px}
 .gtop{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:8px;padding-right:110px}
 </style>
 </head>
@@ -109,6 +119,7 @@ border:calc(var(--cw)*.07) solid var(--k);box-shadow:0 3px 0 rgba(0,0,0,.25),0 6
 <button class="btn" id="mute" style="position:fixed;top:10px;right:10px;z-index:5;background:rgba(0,0,0,.35)"></button>
 <div class="toast" id="toast" hidden></div>
 <div class="wrap">
+  <div class="recbar" id="recBar" hidden><span class="chip" id="hRec"></span><span class="chip" id="recLive" hidden></span></div>
   <section id="setup">
     <h1 class="logo" aria-label="IPSO"><span style="color:#2e9e4f">I</span><span style="color:#e9b81c">P</span><span style="color:#2f72d6">S</span><span style="color:#ee7420">O</span></h1>
     <p class="tag">Construisez votre pyramide à l'aveugle… et espérez des lignes croissantes.</p>
@@ -159,7 +170,7 @@ border:calc(var(--cw)*.07) solid var(--k);box-shadow:0 3px 0 rgba(0,0,0,.25),0 6
   </section>
 
   <section id="game" hidden>
-    <div class="gtop"><div class="top" id="chips" style="margin:0"></div><span class="seg"><button class="btn vrb" id="vrBtn" hidden>🥽 VR</button><button class="btn" id="quit">Quitter</button></span></div>
+    <div class="gtop"><div class="top" id="chips" style="margin:0"></div><span class="seg"><label class="chk" title="Pourcentage de chances que la ligne finisse croissante"><input type="checkbox" id="stats"> Statistiques</label><button class="btn vrb" id="vrBtn" hidden>🥽 VR</button><button class="btn" id="quit">Quitter</button></span></div>
     <div class="panel table">
       <div class="zone" id="center"></div>
       <div><div class="msg" id="msg"></div><div class="sub" id="sub"></div><div class="acts" id="acts"></div></div>
@@ -178,6 +189,7 @@ border:calc(var(--cw)*.07) solid var(--k);box-shadow:0 3px 0 rgba(0,0,0,.25),0 6
     <div class="row-btns"><button class="btn" id="newG">Changer les joueurs</button><button class="btn" id="leave" hidden>Quitter la partie</button><button class="btn main" id="again">Rejouer</button></div>
   </section>
 </div>
+<script src="scores.js"></script>
 <script>
 {
 const COLS=['#2e9e4f','#e9b81c','#2f72d6','#cf2f8a','#ee7420'];
@@ -257,7 +269,7 @@ function renderSetup(){
     <input id="nm${i}" data-i="${i}" value="${esc(p.name)}" maxlength="16" aria-label="Nom du joueur ${i+1}">
     <div class="seg"><button data-t="${i}" data-ai="0" aria-pressed="${!p.ai}">Joueur</button><button data-t="${i}" data-ai="1" aria-pressed="${p.ai}" ${mode==='host'&&i===0?'disabled':''}>Ordinateur</button></div>
     <button class="btn" data-r="${i}" title="Nom au hasard" aria-label="Nom au hasard">🎲</button></div>`).join('');
-  const total=cfg.length+remoteN();
+  const total=cfg.length+remoteN();if(total>=2&&total<=6)recSetN(total);
   $('#go').textContent=mode==='host'?'Lancer la partie en ligne':'Commencer la partie';
   $('#setupSt').textContent=mode==='host'?(total<2?'Il faut au moins 2 joueurs : attendez un joueur en ligne ou ajoutez un ordinateur.':total>6?'6 joueurs maximum : retirez des joueurs sur cet appareil.':`${total} joueurs au total.`):'';
   const r=Object.values(net.remotes);
@@ -282,7 +294,7 @@ function startFromSetup(){
 $('#go').onclick=()=>startFromSetup();
 $('#goVR').onclick=()=>{if(startFromSetup())enterVR()};
 $('#again').onclick=()=>{if(net.role!=='guest')newGame()};
-$('#newG').onclick=()=>{token++;show('setup');renderSetup();sync()};
+$('#newG').onclick=()=>{token++;show('setup');recLive();renderSetup();sync()};
 $('#leave').onclick=()=>leaveAsGuest('Vous avez quitté la partie.');
 $('#quit').onclick=()=>{if(net.role==='guest')return leaveAsGuest('Vous avez quitté la partie.');token++;show('setup');renderSetup();sync()};
 /* nom du joueur qui rejoint */
@@ -410,6 +422,7 @@ function guestOnMsg(peer,d){
   }
   if(!d.G||!Array.isArray(d.G.players))return;
   G=d.G;
+  recSetN(G.players.length);
   if(d.ph==='game'){
     const my=mine(G.cur);
     if(!my||G.phase!=='play')sel=my?null:d.sel;
@@ -421,6 +434,38 @@ function guestOnMsg(peer,d){
 function guestOnLeave(peer){if(net.role==='guest'&&(peer==='host'||peer===net.hostPeer))leaveAsGuest('L’hôte a quitté la partie.')}
 function leaveAsGuest(msg){closeNet();G=null;mode='join';show('setup');renderSetup();$('#joinSt').textContent=msg;toast(msg)}
 
+/* ---------- records en ligne (scores.js -> tableau des records) ---------- */
+const HS=window.HighScore||null;
+const recMode=n=>`${n} joueurs`;
+if(HS){HS.init({jeu:'ipso',titre:'IPSO',page:'ipso.html',mode:recMode(3),unite:' pts',cible:'hRec'});$('#recBar').hidden=false}
+function recSetN(n){if(HS&&HS.getMode()!==recMode(n))HS.setMode(recMode(n)).then(recLive,recLive)}
+/* points déjà sûrs : lignes entièrement retournées et croissantes (+3 tant que l'étoile est gardée) */
+function sure(p){return rowsScore(p.pyr).reduce((a,r,i)=>a+(p.pyr[i].every(s=>s.up)?r.pts:0),0)+(p.star?3:0)}
+function recLive(){
+  const el=$('#recLive');MSG[2]='';
+  if(!HS||!G||screen==='setup'){el.hidden=true;return}
+  const idx=mine(G.cur)?G.cur:G.players.findIndex((q,i)=>mine(i));
+  if(idx<0){el.hidden=true;return}
+  const p=G.players[idx],r=HS.get(),fin=screen==='end',v=fin?score(p).tot:sure(p);
+  el.hidden=false;el.classList.remove('beat','lost');
+  let t;
+  if(!r)t=fin?`${p.name} : ${v} pts`:`${p.name} : ${v} pts assurés`;
+  else if(v>r.score){t=`${p.name} bat le record ! ${v} pts (ancien : ${r.score})`;el.classList.add('beat')}
+  else if(fin)t=`${p.name} : ${v} pts · record à ${r.score} pts`;
+  else{const m=r.score+1-v;t=`${p.name} : ${v} pts assurés · encore ${m} pt${m>1?'s':''} pour battre le record`}
+  el.textContent=t;MSG[2]=t;
+}
+function recSend(){
+  if(!HS||net.role==='guest'||G.sent)return;G.sent=true;
+  const n=G.players.length;let chain=Promise.resolve();
+  G.players.forEach(p=>{if(p.ai)return;const t=score(p).tot;
+    chain=chain.then(()=>HS.envoyer(p.name,t,recMode(n))).then(rk=>{
+      if(rk===1)toast(`🏆 Nouveau record pour ${p.name} : ${t} pts !`);else if(rk>1)toast(`Bravo ${p.name}, ${rk}e du top 5 !`);
+      recLive();vrRender()}).catch(()=>{})});
+}
+/* si quelqu'un d'autre bat le record pendant la partie, l'affichage se met à jour */
+setInterval(()=>{if(HS&&screen!=='setup')HS.rafraichir().then(()=>{recLive();vrRender()}).catch(()=>{})},45000);
+
 /* ---------- partie ---------- */
 let G=null,sel=null,token=0;
 const pileLen=()=>G.pile?G.pile.length:(G.pileN||0);
@@ -431,6 +476,7 @@ function newGame(){
   const d=makeDeck();token++;sel=null;prevCur=-1;vrSeat=-1;
   const list=[...cfg.map(p=>({name:p.name,ai:p.ai,remote:null,rid:null})),
     ...(net.role==='host'?Object.values(net.remotes).map(r=>({name:r.name,ai:false,remote:r.peer,rid:r.id})):[])];
+  recSetN(list.length);
   G={players:list.map(p=>({...p,star:true,choice:null,
       pyr:ROWS.map(L=>Array.from({length:L},()=>({card:d.pop(),up:false})))})),
      center:[d.pop(),d.pop()],pile:d,cur:0,phase:'play',last:null,drawn:null,log:[],fresh:null};
@@ -495,17 +541,56 @@ async function aiTurn(){
 /* ---------- affichage ---------- */
 const cardH=(card,cls='')=>`<div class="card ${cls}" style="--k:${COLS[card.c]}"><b>${card.n}</b><i>${'★'.repeat(card.s)}</i></div>`;
 const backH=()=>`<div class="card back"><span>ipso</span></div>`;
-function liveMark(row){const up=row.filter(s=>s.up).map(s=>s.card);if(!up.length)return'';
-  const ok=up.every((c,i)=>!i||c.n>up[i-1].n);return`<span class="mark ${ok?'ok':'ko'}">${ok?'✓':'✗'}</span>`}
+/* ---------- statistiques : chance qu'une ligne finisse croissante ---------- */
+let STATS=store.get('ipso-stats')==='1',PCT={},ROWP={};
+function unseenPool(){const vis=new Set();
+  G.players.forEach(p=>p.pyr.forEach(r=>r.forEach(s=>{if(s.up)vis.add(s.card.n)})));
+  (G.center||[]).forEach(c=>vis.add(c.n));if(G.drawn)vis.add(G.drawn.n);
+  const out=[];for(let n=1;n<=90;n++)if(!vis.has(n))out.push(n);return out}
+/* vals : numéros connus (null = carte cachée). Chaque carte cachée sera remplacée plus tard par la meilleure
+   de quelques cartes tirées au hasard parmi celles pas encore vues (simulation de Monte-Carlo). */
+function rowChance(vals,pool,C=3,N=300){
+  const kn=vals.filter(v=>v!=null);if(kn.some((v,i)=>i&&v<=kn[i-1]))return 0;
+  if(!vals.includes(null))return 100;if(!pool.length)return 0;
+  let ok=0;
+  for(let t=0;t<N;t++){let prev=0,fail=false;
+    for(let i=0;i<vals.length&&!fail;i++){
+      if(vals[i]!=null){prev=vals[i];continue}
+      let j=i+1;while(j<vals.length&&vals[j]==null)j++;
+      const hi=j<vals.length?vals[j]:91,gaps=j-i,ideal=prev+(hi-prev)/(gaps+1);let best=null;
+      for(let k=0;k<C;k++){const v=pool[Math.random()*pool.length|0];
+        if(v>prev&&v<hi&&hi-v-1>=gaps-1&&(best==null||Math.abs(v-ideal)<Math.abs(best-ideal)))best=v}
+      if(best==null)fail=true;else prev=best}
+    if(!fail)ok++}
+  return Math.round(ok/N*100)}
+const pctCls=v=>v>=60?'hi':v>=30?'mid':'lo';
+function computeStats(p){
+  PCT={};ROWP={};if(!STATS||!mine(G.cur))return;
+  const pool=unseenPool();
+  p.pyr.forEach((row,r)=>{const base=row.map(s=>s.up?s.card.n:null);
+    if(row.some(s=>!s.up))ROWP[r]=rowChance(base,pool);
+    if(G.phase==='play'&&sel!==null)row.forEach((s,c)=>{if(s.up)return;const v=base.slice();v[c]=G.center[sel].n;
+      const x=rowChance(v,pool);PCT[r+'-'+c]={t:x+'%',cls:pctCls(x)}});
+  });
+  if(G.phase==='final'&&G.drawn){const b=score({pyr:p.pyr,star:false}).tot;
+    p.pyr.forEach((row,r)=>row.forEach((s,c)=>{const o=s.card;s.card=G.drawn;const d=score({pyr:p.pyr,star:false}).tot-b;s.card=o;
+      PCT[r+'-'+c]={t:(d>0?'+':d<0?'−':'')+Math.abs(d)+' pt'+(Math.abs(d)>1?'s':''),cls:d>0?'hi':d<0?'lo':'mid'}}))}
+}
+$('#stats').checked=STATS;
+$('#stats').onchange=()=>{STATS=$('#stats').checked;store.set('ipso-stats',STATS?'1':'0');playS('pick');render()};
+function liveMark(row,r){const up=row.filter(s=>s.up).map(s=>s.card);
+  const rp=r!=null&&ROWP[r]!=null?`<span class="rp">${ROWP[r]}%</span>`:'';if(!up.length)return rp?`<span class="mark">${rp}</span>`:'';
+  const ok=up.every((c,i)=>!i||c.n>up[i-1].n);return`<span class="mark ${ok?'ok':'ko'}">${ok?'✓':'✗'}${ok?rp:''}</span>`}
 function pyrH(p,pi,click){
   return`<div class="pyr"><div class="starcard ${p.star?'':'gone'}" title="Carte Étoile">★</div>`+
   p.pyr.map((row,r)=>`<div class="prw">${row.map((s,c)=>{const last=G.last&&G.last.p===pi&&G.last.r===r&&G.last.c===c;
     const inner=s.up?cardH(s.card,last?'flip':''):backH();const can=click&&click(s);
-    return click?`<button class="slot ${can?'can':''} ${last?'last':''}" data-r="${r}" data-c="${c}" ${can?'':'disabled'} aria-label="Ligne ${r+1}, carte ${c+1}">${inner}</button>`:inner}).join('')}${liveMark(row)}</div>`).join('')+`</div>`;
+    const pc=click&&PCT[r+'-'+c];
+    return click?`<button class="slot ${can?'can':''} ${last?'last':''}" data-r="${r}" data-c="${c}" ${can?'':'disabled'} aria-label="Ligne ${r+1}, carte ${c+1}${pc?', '+pc.t:''}">${inner}${pc?`<span class="pct ${pc.cls}">${pc.t}</span>`:''}</button>`:inner}).join('')}${liveMark(row,click?r:null)}</div>`).join('')+`</div>`;
 }
 const tag=q=>q.ai?' · ordi':q.remote||q.rid?' · en ligne':'';
 const canSlot=s=>mine(G.cur)&&(G.phase==='play'?(sel!==null&&!s.up):!!G.drawn);
-let MSG=['',''];
+let MSG=['','',''];
 function render(){
   if(!G)return;
   const p=P(),me=mine(G.cur);
@@ -524,9 +609,10 @@ function render(){
     else{msg=`Tour final — ${me?p.name:wait2}`;sub=`Score actuel de ${p.name} : ${score(p).tot} pts (étoile comprise).`;
       if(me)acts=`<button class="btn main" id="keep">Garder l’étoile (+3)</button><button class="btn" id="draw">Sacrifier l’étoile et piocher</button>`}
   }
-  MSG=[msg,sub];
+  MSG=[msg,sub,''];recLive();
   $('#msg').textContent=msg;$('#sub').textContent=sub;$('#acts').innerHTML=acts;
   $('#who').textContent=p.name+tag(p);
+  computeStats(p);
   $('#main').innerHTML=pyrH(p,G.cur,canSlot);
   $('#others').innerHTML=G.players.map((q,i)=>i===G.cur?'':`<div class="mini"><h3>${esc(q.name)}</h3>${pyrH(q,i,null)}</div>`).join('');
   $('#log').innerHTML=G.log.map(l=>`<p>${esc(l)}</p>`).join('');
@@ -564,7 +650,7 @@ function endGame(){
   $('#again').hidden=guest;$('#newG').hidden=guest;$('#leave').hidden=!guest;
   $('#newG').textContent=net.role==='host'?'Retour au salon':'Changer les joueurs';
   $('#endNote').textContent=guest?'L’hôte peut relancer une partie : restez connecté.':'';
-  show('end');sfx('win');sync();vrRender();
+  show('end');sfx('win');recLive();recSend();sync();vrRender();
 }
 
 /* ---------- mode VR (WebXR + three.js) ---------- */
@@ -629,7 +715,9 @@ function pyr3(group,p,pi,clickable){
   p.pyr.forEach((row,r)=>row.forEach((s,c)=>{
     const m=new THREE.Mesh(cardGeo,cardMat(s.up?s.card:null));m.position.set((c-(row.length-1)/2)*.092,.2-r*.124,0);group.add(m);
     if(G.last&&G.last.p===pi&&G.last.r===r&&G.last.c===c)glow(group,m.position);
-    if(clickable&&canSlot(s)){m.userData={act:['slot',r,c],bs:1};HITS.push(m)}}));
+    if(clickable&&canSlot(s)){m.userData={act:['slot',r,c],bs:1};HITS.push(m)}
+    const pc=clickable&&pi===G.cur&&PCT[r+'-'+c];
+    if(pc){const t=textMesh([pc.t],.066,.03,{fs:[24],bg:{hi:'#8be0a4',mid:'#ffc965',lo:'#ff9a9a'}[pc.cls],c:'#1d0710'});t.position.set(m.position.x,m.position.y-.032,.003);group.add(t)}}));
   const st=textMesh(['★'],.07,.07,{fs:[56],bg:p.star?'#f6c445':'rgba(255,255,255,.12)',c:p.star?'#5e1631':'#9a8088'});st.position.set(0,.31,0);group.add(st);
 }
 function addBtn(group,id,label,y,main){const m=textMesh([label],.36,.08,{fs:[40],bg:main?'#f6c445':'rgba(0,0,0,.55)',c:main?'#3a0b1c':'#fff6ec'});
@@ -682,7 +770,7 @@ function vrRender(){
     let y=.08;if(net.role!=='guest'){addBtn(bg,'again','Rejouer',y,true);y-=.1}
     addBtn(bg,'exit','Quitter la VR',y);return;
   }
-  pg.add(textMesh([MSG[0]||' ',MSG[1]||' '],.95,.2,{fs:[44,28]}));
+  pg.add(textMesh([MSG[0]||' ',MSG[1]||' ',MSG[2]||(HS&&HS.get()?`Record : ${HS.get().joueur} — ${HS.get().score} pts`:' ')],.95,.27,{fs:[44,28,30]}));
   /* cartes du centre au milieu de la table */
   const cg=new T.Group();cg.position.set(0,.86,TZ+.05);cg.rotation.x=-1.05;DYN.add(cg);
   if(G.phase==='play')G.center.forEach((cd,i)=>{const m=new T.Mesh(cardGeo,cardMat(cd));m.scale.setScalar(1.25);m.position.set((i-.5)*.13,0,sel===i?.03:0);
