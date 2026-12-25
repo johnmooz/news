@@ -20,7 +20,7 @@ export class Piece{constructor(s,i,W,P,H,o){this.W=W;this.P=P;this.H=H;this.x=PX
   const c=o.plinthe||'#4a3524';for(const[x,y,w,d]of[[0,P,W,.05],[-W/2,P/2,.05,P],[W/2,P/2,.05,P]])this.b(x,y,0,w,d,.14,c);for(const s_ of[-1,1])this.b(s_*(W/4+.4),0,0,W/2-.8,.05,.14,c);
   // porte d'entrée
   this.b(0,.03,0,1.5,.1,2.5,'#2c2018').b(0,.07,.04,1.24,.08,2.36,o.porte||'#5b3a22');this.v.boite(0,1.55,-.12,.8,1.3,.02,'#fff');this.m.boule(.5,1.05,-.16,.04,.04,.06,'#d8b45c',8,6);
-  ajoutePoly([[-W/2,0],[W/2,0],[W/2,P],[-W/2,P]].map(([a,b])=>[this.x+a,b]),-1,H,1);this.act.push({x:0,y:.9,r:1.1,txt:'E · Sortir',f:J=>J.sortirBat()});s.add(this.g);this.g.visible=false}
+  ajoutePoly([[-W/2,0],[W/2,0],[W/2,o.fond||P],[-W/2,o.fond||P]].map(([a,b])=>[this.x+a,b]),-1,H,1);this.act.push({x:0,y:.9,r:1.1,txt:'E · Sortir',f:J=>J.sortirBat()});s.add(this.g);this.g.visible=false}
  // boîte : x, y (profondeur), hauteur de base, largeur, profondeur, hauteur
  b(x,y,h0,w,d,h,c,so=0,a=0){this.m.boite(x,h0+h/2,-y,w,h,d,c,a);if(so){const q=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([u,v])=>[this.x+x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a)]);ajoutePoly(q,-1,h0+h,1)}return this}
  cy(x,y,h0,r,h,c,r1=r,so=0,s=18){this.m.cyl(x,h0+h/2,-y,r,r1,h,c,s);if(so)ajoutePoly([...Array(8)].map((_,i)=>[this.x+x+Math.cos(i*PI/4)*r,y+Math.sin(i*PI/4)*r]),-1,h0+h,1);return this}

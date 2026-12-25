@@ -26,6 +26,15 @@ Si le jeu n'est pas fluide : Options, Qualité des graphismes, Moyenne ou Basse.
 
 Jeu original. Rues, ponts, relief, contours et hauteurs des bâtiments viennent des données de l'IGN, à l'échelle 1:1. La couleur des toits vient de la photo aérienne de l'IGN. Les façades ordinaires sont générées ; les principaux monuments sont modélisés à la main, simplifiés, en regardant de vraies photos. Quelques lieux portent leur vrai nom, écrit sans logo ; leurs intérieurs sont reconstitués, pas relevés. Le jeu n'est lié à aucun d'eux. Les autres commerces, les véhicules, les personnages et les bandes sont inventés.
 
+Nouveautés de la version 5
+  Métro 1 et 2 : entre dans une station (E), attends la rame, monte à pied, descends à la station voulue.
+  E sur le quai change de direction, ou de ligne aux gares. Ligne 2 en viaduc à l'est de la carte.
+  Bus : E à un arrêt des Lianes 1 et 5, puis E au prochain arrêt pour descendre. Tram à la station Romarin.
+  Gares Lille-Flandres et Lille-Europe à visiter, avec des trains ouverts.
+  Panneaux de sens unique et de sens interdit, placés d'après les sens de circulation de l'IGN.
+  Citadelle : parcours sportif de dix agrès (E, puis Espace en rythme). 300 euros si tu les fais tous.
+  La carte (M) montre les lignes. L'emplacement exact des agrès et une partie des tracés sont reconstitués.
+
 Nouveautés de la version 4
   Grand'Place refaite d'après photos : Voix du Nord, Furet du Nord, grande roue de 47 m à sa place.
   Lieux où entrer (E devant la porte) : Furet du Nord, galerie de la Grand'Place, Opéra, Apple Store,
