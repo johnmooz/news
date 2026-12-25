@@ -8,6 +8,7 @@ from shapely.ops import substring,polygonize
 from shapely.geometry import MultiLineString
 from scipy.ndimage import gaussian_filter,distance_transform_edt
 from monuments_ign import MON,COMMERCES
+import lieux4 as L4
 random.seed(59000);rnd=random.random;t0=time.time();dit=lambda *a:print(f'[{time.time()-t0:5.0f}s]',*a,flush=True)
 X0,Y0,X1,Y1=-1760,-1560,1760,1260;EXT=box(X0,Y0,X1,Y1);C=200;P=10
 U=lambda l:unary_union([g for g in l if not g.is_empty]) if l else Polygon()
@@ -167,7 +168,11 @@ for m in MON:
         else:dit('  pas de bâtiment sous',i)
     MJ.append([i,round(x,1),round(y,1),round(a,1),w,d,nom])
     if w>1:
-        g=Point(x,y).buffer(w/2) if i=='siecle' else rect(x,y,a,w,d);mon.append((i,g))
+        g=Point(x,y).buffer(w/2) if i=='siecle' else L4.CATHO if i=='catho' else rect(x,y,a,w,d);mon.append((i,g))
+        if i=='catho':
+            for c_ in L4.CATHO_PTS:
+                for q in TB.query(Point(c_)):
+                    if BG[q].contains(Point(c_)):ote.add(int(q))
         for q in TB.query(g.buffer(1)):
             o=BG[q].intersection(g).area
             if o>.35*BG[q].area or o>.4*g.area or i in('roue','sapin') and o>0:ote.add(int(q))
@@ -246,9 +251,9 @@ for g,p in lire('troncon_de_voie_ferree'):
 rail=arr(U([LineString([c[:2] for c in r]).buffer(2.6,cap_style=2) for r,l in RL if l<=0]),3).difference(U([route,piet,bu,eau]))
 trott=U([buf(e,sw(e)) for e in S if not set('pq')&set(e['f']) and not e['z']]).buffer(1.5).buffer(-1.5).difference(U([route,piet,bu,rail]))
 pl=U([g.buffer(3) for n,g in places]).difference(U([route,bu,rail,eau]))
-dalle=U([pl,piet.difference(eau),U([m[1].buffer(6) for m in mon]).difference(U([route,bu,rail,eau,trott]))]).buffer(0);trott=trott.difference(dalle)
+dalle=U([pl,piet.difference(eau),U([m[1].buffer(6) for m in mon]+[L4.ESPLANADE]).difference(U([route,bu,rail,eau,trott]))]).buffer(0);trott=trott.difference(dalle)
 occupe=U([route,trott,dalle,rail,eau]).union(bu)
-sent=U([buf(e,0) for e in S if 'q' in e['f']]).difference(occupe);occupe=occupe.union(sent)
+sent=U([buf(e,0) for e in S if 'q' in e['f']]+[L4.SENT]).difference(occupe);occupe=occupe.union(sent)
 citad=Polygon([(-1760,-260),(-1000,-30),(-800,120),(-770,420),(-900,700),(-1010,1260),(-1760,1260)])
 autor=U([buf(e,28) for e in S+PT if e['z']])
 herbe=U([nat,parcs,citad,autor]).intersection(EXT).difference(occupe).buffer(0);occupe=occupe.union(herbe)
@@ -395,7 +400,7 @@ for i,(g,H,p,c) in enumerate(bats):
     BJ.append([sty,round(H,1),shop,round(rnd(),2),''.join(map(str,cd)),[[round(x,2),round(y,2)] for x,y in c],toit])
 dit('toits',sum(1 for b in BJ if b[6]),'en pente rect.',sum(1 for b in BJ if not b[6]))
 # ---- arbres : vraie végétation
-arbres=[];interdit=U([route.buffer(.4),bu.buffer(1.4),rail,eau,ANN.buffer(4),sent,piet]);shapely.prepare(interdit);ouv=U([m[1].buffer(5) for m in mon]+[rect(q[1],q[2],q[3],20,60) for q in MJ if q[0] in('beauxarts','opera','flandres')]);shapely.prepare(ouv)
+arbres=[];interdit=U([route.buffer(.4),bu.buffer(1.4),rail,eau,ANN.buffer(4),sent,piet,L4.ESPLANADE,L4.ENCLOS]);shapely.prepare(interdit);ouv=U([m[1].buffer(5) for m in mon]+[rect(q[1],q[2],q[3],20,60) for q in MJ if q[0] in('beauxarts','opera','flandres')]);shapely.prepare(ouv)
 def semer(g,pas_,t,sc):
     for p in polys(g):
         b=p.bounds;nx=int((b[2]-b[0])/pas_)+1;ny=int((b[3]-b[1])/pas_)+1;x=b[0]+(np.arange(nx)+.5)*pas_;y=b[1]+(np.arange(ny)+.5)*pas_;xx,yy=np.meshgrid(x,y);r=np.random.default_rng(nx*ny+int(b[0])+9999);xx=xx+r.uniform(-.35,.35,xx.shape)*pas_;yy=yy+r.uniform(-.35,.35,xx.shape)*pas_

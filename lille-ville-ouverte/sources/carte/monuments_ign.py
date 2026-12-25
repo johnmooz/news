@@ -25,12 +25,12 @@ MON=[
 ("citadelle",-1339,448,-54,0,0,"Citadelle de Vauban",0),
 ("sebastopol",-385,-867,60,38,46,"Théâtre Sébastopol",1),
 ("rameau",-975,-285,150,48,54,"Palais Rameau",1),
-("catho",-1245,-415,60,130,44,"Université catholique",1),
+("catho",-1239,-425,-29.4,126,13,"Université catholique",0),
 ("sauveur",611,-1128,90,120,28,"Gare Saint-Sauveur",0),
 ("halles",-1002,-1142,60,62,40,"Halles de Wazemmes",1),
 ("pierrepaul",-889,-1203,150,30,64,"Église Saint-Pierre-Saint-Paul",1),
-("roue",-52,20,55,8,8,"Grande Roue",0),
+("roue",10,-34,107,12,12,"Grande Roue",0),
 ("marche",-66,-163,18,2,2,"Marché de Noël",0),
-("sapin",18,-28,0,7,7,"Sapin de Noël",0),
+("sapin",20,-13,0,7,7,"Sapin de Noël",0),
 ]
 COMMERCES=set("""Rue Nationale|Rue Esquermoise|Rue de Béthune|Rue Neuve|Rue Faidherbe|Rue Pierre Mauroy|Rue de Paris|Rue de la Monnaie|Rue Basse|Rue Lepelletier|Rue de la Grande Chaussée|Rue des Chats Bossus|Rue de la Clef|Rue de Gand|Rue Gambetta|Rue Léon Gambetta|Rue Solférino|Rue Masséna|Rue du Molinel|Rue des Postes|Rue d'Arras|Rue Jules Guesde|Rue du Sec Arembault|Rue des Ponts de Comines|Rue des Manneliers|Rue Pierre Legrand|Rue du Faubourg de Roubaix|Rue du Faubourg de la Madeleine|Rue Colbert|Rue de Tournai|Rue des Tanneurs|Rue de la Barre|Boulevard de la Liberté|Place du Général de Gaulle|Place Rihour|Place de Béthune|Place du Théâtre|Place de la Gare|Place Louise de Bettignies|Place du Lion d'Or|Rue Saint-Nicolas|Rue du Curé Saint Etienne|Rue des Débris-Saint-Etienne|Boulevard Carnot|Rue des Sarrazins|Rue des Arts""".split('|'))

@@ -4,7 +4,7 @@ for(const f of fs.readdirSync(D+'/locales'))if(!['fr.pak','en-US.pak'].includes(
 fs.rmSync(D+'/resources/default_app.asar',{force:true});const A=D+'/resources/app';fs.cpSync('exe',A,{recursive:true});fs.rmSync(A+'/icone.png',{force:true});fs.mkdirSync(A+'/jeu');for(const f of['index.html','jeu.js','ville.bin'])fs.copyFileSync('build/'+f,A+'/jeu/'+f);
 const e=PE.NtExecutable.from(fs.readFileSync(D+'/electron.exe')),r=PE.NtExecutableResource.from(e),ic=RE.Data.IconFile.from(fs.readFileSync('exe/icone.ico'));
 for(const g of RE.Resource.IconGroupEntry.fromEntries(r.entries))RE.Resource.IconGroupEntry.replaceIconsForResource(r.entries,g.id,g.lang,ic.icons.map(i=>i.data));
-const v=RE.Resource.VersionInfo.fromEntries(r.entries)[0];v.setFileVersion(3,0,0,0);v.setProductVersion(3,0,0,0);for(const l of v.getAllLanguagesForStringValues())v.setStringValues(l,{ProductName:N,FileDescription:N,CompanyName:'',InternalName:N,OriginalFilename:N+'.exe'});v.outputToResourceEntries(r.entries);r.outputResource(e);fs.writeFileSync(`${D}/${N}.exe`,Buffer.from(e.generate()));fs.unlinkSync(D+'/electron.exe');
+const v=RE.Resource.VersionInfo.fromEntries(r.entries)[0];v.setFileVersion(4,0,0,0);v.setProductVersion(4,0,0,0);for(const l of v.getAllLanguagesForStringValues())v.setStringValues(l,{ProductName:N,FileDescription:N,CompanyName:'',InternalName:N,OriginalFilename:N+'.exe'});v.outputToResourceEntries(r.entries);r.outputResource(e);fs.writeFileSync(`${D}/${N}.exe`,Buffer.from(e.generate()));fs.unlinkSync(D+'/electron.exe');
 fs.writeFileSync(D+'/LISEZ-MOI.txt','\ufeff'+`LILLE VILLE OUVERTE
 
 Pour jouer : double-clique sur "Lille Ville Ouverte.exe" (garde tous les fichiers dans ce dossier).
@@ -24,14 +24,16 @@ Commandes (clavier français)
 Les sauvegardes sont dans Documents\\Lille Ville Ouverte.
 Si le jeu n'est pas fluide : Options, Qualité des graphismes, Moyenne ou Basse.
 
-Jeu original. Rues, ponts, relief, contours et hauteurs des bâtiments viennent des données de l'IGN, à l'échelle 1:1. La couleur des toits vient de la photo aérienne de l'IGN. Les façades ordinaires sont générées ; les principaux monuments sont modélisés à la main, simplifiés, en regardant de vraies photos. Commerces, véhicules, personnages et bandes sont inventés.
+Jeu original. Rues, ponts, relief, contours et hauteurs des bâtiments viennent des données de l'IGN, à l'échelle 1:1. La couleur des toits vient de la photo aérienne de l'IGN. Les façades ordinaires sont générées ; les principaux monuments sont modélisés à la main, simplifiés, en regardant de vraies photos. Quelques lieux portent leur vrai nom, écrit sans logo ; leurs intérieurs sont reconstitués, pas relevés. Le jeu n'est lié à aucun d'eux. Les autres commerces, les véhicules, les personnages et les bandes sont inventés.
 
-Nouveautés de la version 3
-  Voitures plus rapides, qui braquent beaucoup plus. Pistolet dès le départ.
-  Nom de la rue toujours affiché au-dessus de la mini-carte.
-  Bâtiments où entrer (E devant la porte) : ton appartement près de la Grand'Place, estaminets,
-  magasins de vêtements, armureries, supérettes, Palais des Beaux-Arts. La cour de la Vieille Bourse est ouverte.
-  Véhicules et personnages refaits, reflets de la ville sur les carrosseries (Haute et Ultra), trottoirs surélevés.
+Nouveautés de la version 4
+  Grand'Place refaite d'après photos : Voix du Nord, Furet du Nord, grande roue de 47 m à sa place.
+  Lieux où entrer (E devant la porte) : Furet du Nord, galerie de la Grand'Place, Opéra, Apple Store,
+  commerces de la rue Colbert, Université catholique (hôtel académique, chapelle, amphi, atrium,
+  bibliothèque, facultés), maison tropicale du zoo.
+  Esplanade : la foire et le cirque, un jour sur deux (réglable dans Options). On monte dans les manèges (E),
+  on visite le train fantôme, le palais des glaces et la boîte à rire, on conduit les auto-tamponneuses (F).
+  Zoo avec animaux, barques électriques sur la Deûle (F depuis le quai).
   Tes anciennes sauvegardes fonctionnent.
 
 Données cartographiques : IGN, BD TOPO, RGE ALTI et BD ORTHO, Licence Ouverte Etalab 2.0.

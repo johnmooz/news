@@ -8,6 +8,9 @@ function osc(f,t,d,v,type='sine',dest=BS,o={}){const s=A.createOscillator(),g=A.
 function bru(t,d,v,f,type='bandpass',q=1,dest=BS,f2){const s=A.createBufferSource(),g=A.createGain(),k=A.createBiquadFilter();s.buffer=bruit;s.loop=true;k.type=type;k.frequency.setValueAtTime(f,t);if(f2)k.frequency.exponentialRampToValueAtTime(f2,t+d);k.Q.value=q;s.connect(k);k.connect(g);env(g,t,.003,v,d);g.connect(dest);s.start(t,Math.random());s.stop(t+d+.06)}
 const T=()=>A.currentTime;
 export const S={
+ bravo(){if(!A)return;const t=T();for(let i=0;i<90;i++)bru(t+Math.random()*2.6,.03,.05+Math.random()*.07,1100+Math.random()*1400,'bandpass',1.5);for(let i=0;i<4;i++)osc(420+i*70,t+.3+i*.2,.5,.03,'sawtooth',BS,{f2:700,lp:1600})},
+ orgue(v,p){if(!A||v<.01)return;const t=T(),m=[0,4,7,12,11,7,4,7,5,9,12,17,16,12,9,5,7,11,14,19,17,14,11,7,0,4,7,12,7,4,0,-5],n=m[p%32];for(const d of[-6,7])osc(N(72+n),t,.2,v*.05,'square',BS,{lp:2600,det:d});if(p%4===0)osc(N(48+[0,5,7,0][(p>>3)%4]),t,.3,v*.12,'triangle');else if(p%2===0)osc(N(60+[0,5,7,0][(p>>3)%4]+4),t,.12,v*.05,'square',BS,{lp:1500})},
+ rires(v){if(!A||v<.01)return;const t=T(),f=300+Math.random()*300;for(let i=0;i<5;i++)osc(f*(1.2-i*.05),t+i*.13,.09,v*.05,'sawtooth',BS,{lp:1900,f2:f*.9})},
  pas(s){if(!A)return;bru(T(),.07,s===3||s===11?.05:.08,s===3||s===11?500:1300,'bandpass',1.2)},
  coup(){if(!A)return;bru(T(),.12,.5,300,'lowpass',1);osc(120,T(),.12,.4,'sine',BS,{f2:50})},
  vent(){if(!A)return;bru(T(),.16,.12,900,'bandpass',.8,BS,300)},
@@ -25,7 +28,7 @@ let mo,cr,si,am,pl,vt,feu;
 function boucles(){const osc_=(t,f)=>{const o=A.createOscillator();o.type=t;o.frequency.value=f;o.start();return o},g=(v=0)=>{const x=A.createGain();x.gain.value=v;return x},nb=(type,f,q)=>{const s=A.createBufferSource(),k=A.createBiquadFilter(),v=g();s.buffer=bruit;s.loop=true;k.type=type;k.frequency.value=f;k.Q.value=q;s.connect(k);k.connect(v);v.connect(BS);s.start();return{k,v}};
  mo={a:osc_('sawtooth',50),b:osc_('square',25),c:osc_('sawtooth',50.6),k:A.createBiquadFilter(),v:g(),n:nb('bandpass',400,.7)};mo.k.type='lowpass';mo.k.Q.value=2;const gb=g(.5);mo.a.connect(mo.k);mo.c.connect(mo.k);mo.b.connect(gb);gb.connect(mo.k);mo.k.connect(mo.v);mo.v.connect(BS);
  cr=nb('bandpass',1100,5);am=nb('lowpass',260,.3);pl=nb('highpass',2400,.3);vt=nb('bandpass',600,.4);feu=nb('lowpass',500,.5);si={o:osc_('square',435),k:A.createBiquadFilter(),v:g()};si.k.type='lowpass';si.k.frequency.value=1500;si.o.connect(si.k);si.k.connect(si.v);si.v.connect(BS)}
-const PM={1:[34,.16,900],2:[42,.17,1500],3:[52,.2,2300],4:[27,.18,700],5:[20,.24,520],6:[58,.15,2200],7:[80,.09,1700]};
+const PM={1:[34,.16,900],2:[42,.17,1500],3:[52,.2,2300],4:[27,.18,700],5:[20,.24,520],6:[58,.15,2200],7:[80,.09,1700],8:[70,.035,600]};
 let oiseau=0;
 export function maj(dt,e){window.__journal?.(e);if(!A)return;const t=T(),q=(p,v,k=.06)=>p.setTargetAtTime(v,t,k);if(e.moteur){const[b,v,f]=PM[e.moteur.son],r=e.moteur.rpm,h=b*(1+r*3.3);q(mo.a.frequency,h);q(mo.c.frequency,h*1.012);q(mo.b.frequency,h/2);q(mo.k.frequency,f*(.35+r*1.1+e.moteur.gaz*.5));q(mo.v.gain,v*(.42+.4*r+.35*e.moteur.gaz));q(mo.n.v.gain,.02+.05*r)}else{q(mo.v.gain,0);q(mo.n.v.gain,0)}
  q(cr.v.gain,lim(e.derape||0,0,1)*.2,.04);q(cr.k.frequency,900+(e.vit||0)*14);q(am.v.gain,.1*(e.dans?.5:1));q(pl.v.gain,(e.pluie||0)*(e.dans?.05:.11));q(vt.v.gain,lim((e.vit||0)/45,0,1)**2*.22);q(vt.k.frequency,400+(e.vit||0)*18);q(feu.v.gain,lim(1-(e.feu??999)/60,0,1)*.3);

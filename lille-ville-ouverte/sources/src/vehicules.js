@@ -1,5 +1,6 @@
 import * as T from 'three';
-import{Mail,M4,V,C,mel,lim,liss,toile}from'./outils.js';
+import{Mail,M4,V,C,mel,lim,liss,toile}from'./outils.js';import{barque}from'./zoo.js';
+const tampon=()=>{const P=new Mail(),G=new Mail(),D=new Mail(),F=new Mail();P.geo(new T.SphereGeometry(1,20,12),M4(.05,.34,0,0,0,0,.92,.3,.56),'#fff').boite(-.62,.62,0,.22,.5,.95,'#fff').geo(new T.SphereGeometry(1,16,10),M4(.55,.5,0,0,0,-.15,.42,.2,.44),'#fff');D.geo(new T.TorusGeometry(1,.17,8,32),M4(0,.24,0,PI/2,0,0,.98,.62,.9),'#1a1b1d').boite(-.32,.5,0,.5,.1,.8,'#22252a').boite(-.5,.72,0,.08,.4,.78,'#22252a').cyl(.2,.78,.12,.02,.02,.4,'#888',6,0,0,.7).cyl(-.75,1.75,0,.025,.02,2.4,'#b9bdbf',6);F.boite(.93,.46,.25,.06,.12,.16,'#ffffff').boite(.93,.46,-.25,.06,.12,.16,'#ffffff');return{P,G,D,F,L:2.1,W:1.25,H:1.1,roues:[],wr:.3,cond:[[-.25,.55,0]],moto:0,st:0}};
 const PI=Math.PI,interp=(P,x)=>{if(x<=P[0][0])return P[0][1];for(let i=1;i<P.length;i++)if(x<=P[i][0]){const a=P[i-1],b=P[i],t=(x-a[0])/(b[0]-a[0]||1);return mel(a[1],b[1],t)}return P[P.length-1][1]};
 const doux=(P,x,e=.07)=>(interp(P,x-e)+interp(P,x)*2+interp(P,x+e))/4;
 // coque : loft de sections le long de x ; f(x) -> liste de [z,y] du bas au centre haut (côté droit)
@@ -97,7 +98,9 @@ E('camion','Camion Wazemmes Express',()=>gros({t:'camion',L:8.2,W:2.42,H:3.4,wr:
 E('pompiers','Camion de pompiers',()=>gros({t:'camion',L:8,W:2.4,H:3.1,wr:.48,gc:.42,xr:[2.85,-2.4],gyro:1,echelle:1}),{m:8000,acc:5.0,vm:44,grip:7.1,p:.5,son:5,coul:['#c3150f']}),
 E('bus','Bus Métropole',()=>gros({t:'bus',L:12,W:2.5,H:3.05,wr:.48,gc:.3,xr:[3.6,-3.1]}),{m:11000,acc:3.2,vm:33,grip:6.4,p:3,son:5,coul:['#d8231f','#e7e7e3']}),
 E('moto','Moto Braderie 900',()=>moto({emp:1.46,wr:.32}),{m:210,acc:13.9,vm:95,grip:11.2,p:2.4,son:6}),
-E('scooter','Scooter Gaufre 50',()=>moto({emp:1.24,wr:.23,scoot:1}),{m:110,acc:5.5,vm:27,grip:8.8,p:2,son:7})];
+E('scooter','Scooter Gaufre 50',()=>moto({emp:1.24,wr:.23,scoot:1}),{m:110,acc:5.5,vm:27,grip:8.8,p:2,son:7}),
+E('barque','Barque électrique',()=>barque(),{m:500,acc:1.1,vm:3.3,grip:3,p:0,son:8,eau:1,coul:['#f4f1e8','#1f5a78','#c9302a','#2f7a4a','#e3b52a']}),
+E('tampon','Auto-tamponneuse',()=>tampon(),{m:260,acc:4.2,vm:4.6,grip:6,p:0,son:7,tamp:1,coul:['#d3202c','#1f62c4','#f2b41d','#22a05a','#7a3fc0','#ff7a1c']})];
 export const COUL=['#b51d1a','#e9e9e6','#1b1c1f','#8d9196','#23467f','#4d555c','#c8ccd0','#5d1520','#2e5b45','#d9a11e','#7fa3bd','#e4dcc6','#c2521c'];
 function roue(st,lo){if(lo){const m=new Mail(),t=st===2?.28:st===3?.13:.24,c=st===2?'#9a9b98':'#75797c';m.cyl(0,0,0,1,1,t*2,'#141516',14,PI/2).cyl(0,0,0,.64,.64,t*2.04,'#2a2c2f',12,PI/2);for(const s of[-1,1])for(let i=0;i<5;i++){const a=i*2*PI/5;m.boite(Math.cos(a)*.33,Math.sin(a)*.33,s*t*1.03,.58,.15,.03,c,0,0,a)}return m.fin()}const m=new Mail(),t=st===2?.28:st===3?.13:.24,p=[];const pr=[[.665,-t*.86],[.7,-t*.98],[.8,-t*1.05],[.9,-t*1.0],[.965,-t*.88],[.992,-t*.7],[1,-t*.3],[1,t*.3],[.992,t*.7],[.965,t*.88],[.9,t*1.0],[.8,t*1.05],[.7,t*.98],[.665,t*.86]];for(const[a,b]of pr)p.push(new T.Vector2(a,b));m.geo(new T.LatheGeometry(p,44),M4(0,0,0,PI/2),'#141516');const nr=st===3?26:44;for(let i=0;i<nr;i++){const a=i*2*PI/nr;for(const z of[-.42,.42])m.boite(Math.cos(a)*1.0,Math.sin(a)*1.0,z*t,.012,.05,t*.62,'#1d1e20',0,0,a)}for(const z of[-.12,.12])m.geo(new T.TorusGeometry(1.001,.008,4,44),M4(0,0,z*t),'#060606');
  m.geo(new T.CylinderGeometry(.66,.66,t*1.66,34,1,true),M4(0,0,0,PI/2),'#4c5053').geo(new T.CylinderGeometry(.655,.655,t*1.6,34,1,true),M4(0,0,0,PI/2,0,0,-1,1,1),'#3a3d40');if(st!==3||1){m.cyl(0,0,0,.47,.47,t*.14,'#8d9194',30,PI/2).cyl(0,0,0,.2,.2,t*.5,'#34373a',18,PI/2);m.geo(new T.TorusGeometry(.4,.08,6,14,1),M4(0,0,0,0,0,.6,1,1,1.1*t/.24),st===1?'#c01f18':'#5a5e61')}
