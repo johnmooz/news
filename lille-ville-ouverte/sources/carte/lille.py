@@ -10,7 +10,7 @@ from scipy.ndimage import gaussian_filter,distance_transform_edt
 from monuments_ign import MON,COMMERCES
 import lieux4 as L4
 random.seed(59000);rnd=random.random;t0=time.time();dit=lambda *a:print(f'[{time.time()-t0:5.0f}s]',*a,flush=True)
-X0,Y0,X1,Y1=-1760,-1560,1760,1260;EXT=box(X0,Y0,X1,Y1);C=200;P=10
+X0,Y0,X1,Y1=-1760,-1560,1760,1340;EXT=box(X0,Y0,X1,Y1);C=200;P=10
 U=lambda l:unary_union([g for g in l if not g.is_empty]) if l else Polygon()
 geoms=lambda g:list(getattr(g,'geoms',[g])) if not g.is_empty else []
 polys=lambda g:[p for p in geoms(g) if p.geom_type=='Polygon']
@@ -168,7 +168,7 @@ for m in MON:
         else:dit('  pas de bâtiment sous',i)
     MJ.append([i,round(x,1),round(y,1),round(a,1),w,d,nom])
     if w>1:
-        g=Point(x,y).buffer(w/2) if i=='siecle' else L4.CATHO if i=='catho' else rect(x,y,a,w,d);mon.append((i,g))
+        g=Point(x,y).buffer(w/2) if i=='siecle' else L4.CATHO if i=='catho' else L4.JUSTICE if i=='justice' else rect(x,y,a,w,d);mon.append((i,g))
         if i=='catho':
             for c_ in L4.CATHO_PTS:
                 for q in TB.query(Point(c_)):
@@ -254,7 +254,7 @@ pl=U([g.buffer(3) for n,g in places]).difference(U([route,bu,rail,eau]))
 dalle=U([pl,piet.difference(eau),U([m[1].buffer(6) for m in mon]+[L4.ESPLANADE]).difference(U([route,bu,rail,eau,trott]))]).buffer(0);trott=trott.difference(dalle)
 occupe=U([route,trott,dalle,rail,eau]).union(bu)
 sent=U([buf(e,0) for e in S if 'q' in e['f']]+[L4.SENT]).difference(occupe);occupe=occupe.union(sent)
-citad=Polygon([(-1760,-260),(-1000,-30),(-800,120),(-770,420),(-900,700),(-1010,1260),(-1760,1260)])
+citad=Polygon([(-1760,-260),(-1000,-30),(-800,120),(-770,420),(-900,700),(-1010,1340),(-1760,1340)])
 autor=U([buf(e,28) for e in S+PT if e['z']])
 herbe=U([nat,parcs,citad,autor]).intersection(EXT).difference(occupe).buffer(0);occupe=occupe.union(herbe)
 cour=EXT.difference(occupe).buffer(0)

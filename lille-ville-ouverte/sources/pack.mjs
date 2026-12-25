@@ -26,6 +26,15 @@ Si le jeu n'est pas fluide : Options, Qualité des graphismes, Moyenne ou Basse.
 
 Jeu original. Rues, ponts, relief, contours et hauteurs des bâtiments viennent des données de l'IGN, à l'échelle 1:1. La couleur des toits vient de la photo aérienne de l'IGN. Les façades ordinaires sont générées ; les principaux monuments sont modélisés à la main, simplifiés, en regardant de vraies photos. Quelques lieux portent leur vrai nom, écrit sans logo ; leurs intérieurs sont reconstitués, pas relevés. Le jeu n'est lié à aucun d'eux. Les autres commerces, les véhicules, les personnages et les bandes sont inventés.
 
+Nouveautés de la version 6
+  Palais de justice : salle des pas perdus et salle d'audience. Trois commissariats dans la carte, avec bureaux,
+  quatre cellules et une cellule de dégrisement. Si la police t'arrête, tu te réveilles en garde à vue.
+  Lieux de culte où entrer : Saint-Maurice, cathédrale de la Treille, douze autres églises, temple protestant, synagogue.
+  Hôpitaux (polyclinique de la Louvière, CHU Les Bateliers) : soins, radio et IRM (E dans chaque salle).
+  Musées : Palais des Beaux-Arts, Hospice Comtesse, histoire naturelle, maison natale de Charles de Gaulle.
+  Hors de la carte : parc Barbieux (reste dans le tram depuis Romarin), Lille-Sud avec l'hôtel de police et la Grande
+  mosquée (métro 2, sortie Porte d'Arras), CHU (métro 1, sorties CHU).
+
 Nouveautés de la version 5
   Métro 1 et 2 : entre dans une station (E), attends la rame, monte à pied, descends à la station voulue.
   E sur le quai change de direction, ou de ligne aux gares. Ligne 2 en viaduc à l'est de la carte.
