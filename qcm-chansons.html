@@ -318,14 +318,15 @@ function choisir(s,l){const sans=t=>NF(String(t).replace(/\(.*?\)|\[.*?\]/g,''))
   return(a.includes(A)||A.includes(a))&&T.some(t=>NF(r.t).startsWith(t)||sans(r.t)===t||t.length>8&&NF(r.t).includes(t))});
  if(s.v!=='C')ok.sort((a,b)=>NF(b.t).startsWith(T[0])-NF(a.t).startsWith(T[0]));
  const propre=r=>!MOYEN.test(r.t)||MOYEN.test(s.t);
- return ok.find(r=>propre(r)&&!CONCERT.test(r.al))||ok.find(propre)||ok.find(r=>!CONCERT.test(r.al+r.t))||ok[0]}
+ const net=ok.find(r=>propre(r)&&!CONCERT.test(r.al));if(net){net.net=true;return net}
+ return ok.find(propre)||ok.find(r=>!CONCERT.test(r.al+r.t))||ok[0]}
 const versDz=r=>({id:r.id,t:r.title,a:r.artist.name,al:r.album?r.album.title:'',u:r.preview,p:r.album&&r.album.cover_medium});
-async function chercher(s){
+async function chercher(s){let bof=null;/* une version concert ou remixée ne sert qu'à défaut d'original */
  const qs=s.q?[s.q]:[`artist:"${s.a.replace(/"/g,'')}" track:"${s.t.replace(/\(.*?\)|"/g,'').trim()||s.t}"`,s.a+' '+s.t.replace(/[()]/g,'')];
- for(const q of qs)try{const r=choisir(s,((await dz('search?limit=40&q='+encodeURIComponent(q))).data||[]).map(versDz));if(r)return r}catch(e){}
+ for(const q of qs)try{const r=choisir(s,((await dz('search?limit=40&q='+encodeURIComponent(q))).data||[]).map(versDz));if(r&&r.net)return r;bof=bof||r}catch(e){}
  try{const d=await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=25&country=FR&term='+encodeURIComponent(s.q||s.a+' '+s.t));
-  const r=choisir(s,(d.results||[]).map(r=>({t:r.trackName,a:r.artistName,al:r.collectionName||'',u:r.previewUrl,p:(r.artworkUrl100||'').replace('100x100','250x250')})));if(r)return r}catch(e){}
- return null}
+  const r=choisir(s,(d.results||[]).map(r=>({t:r.trackName,a:r.artistName,al:r.collectionName||'',u:r.previewUrl,p:(r.artworkUrl100||'').replace('100x100','250x250')})));if(r&&r.net)return r;bof=bof||r}catch(e){}
+ return bof||null}
 const PISTES=new Map();
 function piste(k){const v=PISTES.get(k);if(v&&Date.now()-v.a<6e5)return v.p;const s=CH[k];
  const p=(async()=>{if(!s)return null;if(s.id)try{const d=await dz('track/'+s.id);if(d.preview)return versDz(d)}catch(e){}return chercher(s)})();
@@ -654,9 +655,9 @@ async function demarrer(){accueil();const h=memo.lire('hote'),g=memo.lire('invit
    if(H.phase==='jeu')H.j.forEach(j=>{if(j.pid!==pid)j.on=true});eveil();diffuser()}catch(e){H=null;memo.oter('hote')}alerte('')}
  else if(frais(g)){alerte('Reprise de la partie…');nom=g.nom;try{await rejoindrePartie(g.code)}catch(e){memo.oter('invite')}alerte('')}
 }
-/* contrôle des extraits : qcm-chansons.html?verif (ou ?verif=0-100) */
-async function verif(z){const[a,b]=(z||'0-9999').split('-').map(Number),pre=document.createElement('pre');pre.style='font-size:11px;background:#fff';document.body.prepend(pre);
- for(const s of CH.slice(a,b)){let r=null,o='';if(s.id)try{const d=await dz('track/'+s.id);if(d.preview){r=versDz(d);o='='}}catch(e){}if(!r)r=await chercher(s);
+/* contrôle des extraits : qcm-chansons.html?verif (ou ?verif=0-100, ou ?verif=3,18) */
+async function verif(z){const lot=z.includes(',')?z.split(',').map(k=>CH[k]):CH.slice(...(z||'0-9999').split('-').map(Number)),pre=document.createElement('pre');pre.style='font-size:11px;background:#fff';document.body.prepend(pre);
+ for(const s of lot){let r=null,o='';if(s.id)try{const d=await dz('track/'+s.id);if(d.preview){r=versDz(d);o='='}}catch(e){}if(!r)r=await chercher(s);
   const pareil=r&&s.v!=='C'&&NF(r.a)===NF(s.a)&&NF(r.t)===NF(s.t);if(!pareil&&!(r&&s.v!=='C'&&NF(r.a)===NF(s.a)&&/^[^(]*\((feat|.*remaster)[^(]*$/i.test(r.t))||CONCERT.test(r.al))pre.textContent+=s.k+' '+(r?o+(r.id||'apple')+(pareil?'':' '+r.a+' / '+r.t+' / '+r.al+'  <- '+s.a+' / '+s.t):'RIEN <- '+s.a+' / '+s.t)+'\n';await new Promise(x=>setTimeout(x,120))}
  pre.textContent+='FINI'}
 const vz=new URLSearchParams(location.search).get('verif');if(vz!==null)verif(vz);else demarrer();
