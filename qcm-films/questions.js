@@ -1,4 +1,4 @@
-/* QCM Films : la banque de questions (facile à compléter).
+/* Quiz Films : la banque de questions (facile à compléter).
    Une ligne = une question :  Question | bonne réponse | faux | faux | faux | faux // petite explication (facultative)
    La BONNE réponse est toujours en premier, le jeu mélange tout seul.
    {Requin} = une image de la liste QCM_IMAGES (tout en bas). Elle marche dans la question comme dans les réponses.

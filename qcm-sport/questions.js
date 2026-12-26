@@ -1,4 +1,4 @@
-/* QCM Sport : la banque de questions (facile à compléter).
+/* Quiz Sport : la banque de questions (facile à compléter).
    Une ligne = une question :  Question | bonne réponse | faux | faux | faux | faux // petite explication (facultative)
    La BONNE réponse est toujours en premier, le jeu mélange tout seul.
    {Coq} = une image de la liste QCM_IMAGES (tout en bas). Elle marche dans la question comme dans les réponses.
