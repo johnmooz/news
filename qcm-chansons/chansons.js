@@ -530,7 +530,7 @@ Edvard Grieg | Dans l'antre du roi de la montagne | 1875 | C | | | grieg in the 
 Edvard Grieg | Au matin (Peer Gynt) | 1875 | C | | | grieg peer gynt morning mood | morning
 Richard Wagner | La Chevauchée des Walkyries | 1870 | C | | | wagner ride of the valkyries | valkyr
 Johann Strauss II | Le Beau Danube bleu | 1867 | C | | | strauss blue danube waltz wiener philharmoniker | danube
-Carl Orff | O Fortuna (Carmina Burana) | 1937 | C | | | orff carmina burana o fortuna | o fortuna
+Carl Orff | O Fortuna (Carmina Burana) | 1937 | C | | | carl orff carmina burana o fortuna | o_fortuna
 Johann Pachelbel | le Canon en ré majeur | 1690 | C | | | pachelbel canon in d | canon
 Frédéric Chopin | la Valse minute | 1847 | C | | | chopin waltz op 64 no 1 minute | 64
 Frédéric Chopin | le Nocturne n° 2, opus 9 | 1832 | C | | | chopin nocturne op 9 no 2 | nocturne 9 2
