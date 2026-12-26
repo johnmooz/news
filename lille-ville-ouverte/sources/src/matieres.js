@@ -1,6 +1,6 @@
 import * as T from 'three';
 import{toile,graine,bruitGrille,mel,lim}from'./outils.js';
-export const U={sol:{value:new T.Vector3(0,1,0)},nuit:{value:0},pluie:{value:0},temps:{value:0}};
+export const U={sol:{value:new T.Vector3(0,1,0)},nuit:{value:0},pluie:{value:0},temps:{value:0},leg:0};
 const S=512;let R=graine(7);
 const br=[bruitGrille(8,1),bruitGrille(32,2),bruitGrille(128,3)];
 const hsl=(h,s,l)=>`hsl(${h},${s}%,${l}%)`;
@@ -43,7 +43,7 @@ function mur(k){let t;if(k===0){t=new Tuile('#000');t.briques(12,42,34,30,10,'#a
 function toit(k){const t=new Tuile(k===1?'#39424c':k===0?'#8e3f24':k===2?'#8b979f':'#6f6d69',k===1?120:k===2?95:220);if(k<2){const w=k?32:42.667,h=k?25.6:42.667;for(let j=0;j<S/h;j++)for(let i=-1;i<=S/w;i++){const x=i*w+(k&&j%2?w/2:0),y=j*h,l=(k?26:35)+R()*10-5;t.rect(x+1,y,w-2,h-1,k?hsl(212,12,l):hsl(14+R()*8,52,l),0);const g=t.h.createLinearGradient(k?0:x,y,k?0:x+w,y+(k?h:0));if(k){g.addColorStop(0,'#6a6a6a');g.addColorStop(1,'#aaa')}else{g.addColorStop(0,'#505050');g.addColorStop(.4,'#d0d0d0');g.addColorStop(1,'#606060')}t.h.fillStyle=g;t.h.fillRect(x,y,w,h);t.rect(x,y+h-3,w,3,'rgba(0,0,0,.4)')}}else if(k===2)for(let i=0;i<4;i++)t.rect(i*128,0,9,S,'#a5b0b7',210,90);return t.sale(k===3?.16:.13)}
 export const CO={etage:0,rdc:9,shop:18,mur:24,toit:28,N:32};
 export function matiereVille(aniso){const n=CO.N,A=new Uint8Array(S*S*4*n),B=new Uint8Array(S*S*4*n);const L=[];for(let k=0;k<9;k++)L.push(facade(k,0));for(let k=0;k<9;k++)L.push(facade(k,1));for(let k=0;k<6;k++)L.push(boutique(k));for(let k=0;k<4;k++)L.push(mur(k));for(let k=0;k<4;k++)L.push(toit(k));L.forEach((t,i)=>t.extraire(A,B,i*S*S*4));
- const mk=(d,cs)=>{const t=new T.DataArrayTexture(d,S,S,n);t.format=T.RGBAFormat;t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=aniso;t.colorSpace=cs;t.needsUpdate=true;return t};
+ const mk=(d,cs)=>{const t=new T.DataArrayTexture(d,S,S,n);t.format=T.RGBAFormat;t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=aniso;t.colorSpace=cs;t.needsUpdate=true;t.onUpdate=()=>{t.image={width:S,height:S,depth:n,data:null}};return t};
  const a=mk(A,T.SRGBColorSpace),b=mk(B,T.NoColorSpace);
  const m=new T.MeshStandardMaterial({color:'#fff',vertexColors:true,roughness:1,metalness:0,envMapIntensity:1});m.defines={USE_UV:''};
  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tA:{value:a},tB:{value:b},uNuit:U.nuit,uPluie:U.pluie});
@@ -57,7 +57,7 @@ export function matiereVille(aniso){const n=CO.N,A=new Uint8Array(S*S*4*n),B=new
   .replace('#include <emissivemap_fragment>',`{float e=floor(vUv.y+.001),c=floor(vUv.x*2.+.001);bool sh=vAux.x>17.5&&vAux.x<23.5;float r=h12(vec2(c+vAux.y*917.,e*7.3+vAux.y*331.));float on=sh?step(.25,h12(vec2(vAux.y*77.,3.))):step(.62,r);vec3 k=sh?vec3(1.,.83,.55):mix(vec3(1.,.62,.28),vec3(.95,.9,.75),h12(vec2(r*91.,c)));totalEmissiveRadiance+=gW*on*uNuit*k*(sh?.42:.08+.42*r*r)*(.3+cA.rgb*2.2);}`)};
  return m}
 // ---- sols : textures répétées
-function texSol(f,rep,aniso,fz=2.2){const t=new Tuile('#777');f(t);const A=new Uint8Array(S*S*4),B=new Uint8Array(S*S*4);t.extraire(A,B,0,fz);for(let i=3;i<A.length;i+=4)A[i]=255;const mk=(d,c)=>{const x=new T.DataTexture(d,S,S);x.wrapS=x.wrapT=T.RepeatWrapping;x.minFilter=T.LinearMipmapLinearFilter;x.magFilter=T.LinearFilter;x.generateMipmaps=true;x.anisotropy=aniso;x.colorSpace=c;x.repeat.set(1/rep,1/rep);x.needsUpdate=true;return x};return[mk(A,T.SRGBColorSpace),mk(B,T.NoColorSpace)]}
+function texSol(f,rep,aniso,fz=2.2){const t=new Tuile('#777');f(t);const A=new Uint8Array(S*S*4),B=new Uint8Array(S*S*4);t.extraire(A,B,0,fz);for(let i=3;i<A.length;i+=4)A[i]=255;const mk=(d,c)=>{const x=new T.DataTexture(d,S,S);x.wrapS=x.wrapT=T.RepeatWrapping;x.minFilter=T.LinearMipmapLinearFilter;x.magFilter=T.LinearFilter;x.generateMipmaps=true;x.anisotropy=aniso;x.colorSpace=c;x.repeat.set(1/rep,1/rep);x.needsUpdate=true;x.onUpdate=()=>{x.image={width:S,height:S,data:null}};return x};return[mk(A,T.SRGBColorSpace),mk(B,T.NoColorSpace)]}
 const grain=(t,n,f)=>{for(let i=0;i<n;i++){const x=R()*S,y=R()*S;f(x,y,R())}};
 export function matieresSol(aniso){
  const F={

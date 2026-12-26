@@ -2,9 +2,9 @@
 import{lim,mel}from'./outils.js';
 export let D,TY,T1,T2,RL,W,H,X0,Y0,blob;let RW,RH,RP;
 export async function charger(){
- const r=await fetch('ville.bin').then(r=>r.arrayBuffer());let b=new Uint8Array(r);
+ let b;{const r=await fetch('ville.bin');if(!r.ok)throw new Error('le plan de la ville ne se télécharge pas');const n=+r.headers.get('content-length')||0,cp=r.headers.get('content-encoding');if(!r.body||!n||cp||!window.__tele)b=new Uint8Array(await r.arrayBuffer());else{b=new Uint8Array(n);let k=0;const l=r.body.getReader();for(;;){const{done,value}=await l.read();if(done)break;if(k+value.length>b.length){const c=new Uint8Array((k+value.length)*1.3|0);c.set(b);b=c}b.set(value,k);k+=value.length;window.__tele(k,Math.max(n,k))}b=b.subarray(0,k)}}
  if(b[0]===0x1f&&b[1]===0x8b)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
- const n=new DataView(b.buffer).getUint32(0,true);D=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));blob=b.buffer.slice(4+n);
+ const n=new DataView(b.buffer,b.byteOffset).getUint32(0,true);D=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));blob=b.buffer.slice(b.byteOffset+4+n,b.byteOffset+b.length);
  const[o,w,h]=D.grille;W=w;H=h;TY=new Uint8Array(blob,o,w*h);T1=creux(D.top[0]);T2=creux(D.top[1]);[X0,Y0]=D.ext;
  const[ro,rw,rh,rp]=D.rel;RW=rw;RH=rh;RP=rp;RL=Float32Array.from(new Int16Array(blob.slice(ro,ro+rw*rh*2)),v=>v/100);
  graphe();segments();return D}
