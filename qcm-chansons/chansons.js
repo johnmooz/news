@@ -512,14 +512,14 @@ Shakira | Waka Waka (This Time for Africa) | 2010 | F e | pop
 Ludwig van Beethoven | la 5e Symphonie | 1808 | C | | | beethoven symphony no 5 allegro con brio | symphon 5
 Ludwig van Beethoven | la Lettre à Élise | 1810 | C | | | beethoven fur elise | elise
 Ludwig van Beethoven | la Sonate au clair de lune | 1801 | C | | | beethoven moonlight sonata adagio sostenuto | moonlight
-Ludwig van Beethoven | l'Ode à la joie (9e Symphonie) | 1824 | C | | | beethoven ode to joy | ode joy
+Ludwig van Beethoven | l'Ode à la joie (9e Symphonie) | 1824 | C | | | beethoven symphony no 9 ode to joy orchestra | joy 9
 Wolfgang Amadeus Mozart | la Petite Musique de nuit | 1787 | C | | | mozart eine kleine nachtmusik allegro | kleine nachtmusik
-Wolfgang Amadeus Mozart | la Marche turque | 1784 | C | | | mozart rondo alla turca | turca
+Wolfgang Amadeus Mozart | la Marche turque | 1784 | C | | | mozart piano sonata no 11 rondo alla turca | turca
 Wolfgang Amadeus Mozart | le Lacrimosa du Requiem | 1791 | C | | | mozart requiem lacrimosa | lacrimosa
 Wolfgang Amadeus Mozart | la 40e Symphonie | 1788 | C | | | mozart symphony no 40 molto allegro | 40
 Antonio Vivaldi | Le Printemps (Les Quatre Saisons) | 1725 | C | | | vivaldi four seasons spring allegro | spring
 Antonio Vivaldi | L'Hiver (Les Quatre Saisons) | 1725 | C | | | vivaldi four seasons winter allegro non molto | winter
-Jean-Sébastien Bach | la Toccata et fugue en ré mineur | 1708 | C | | | bach toccata and fugue in d minor bwv 565 | toccata
+Jean-Sébastien Bach | la Toccata et fugue en ré mineur | 1708 | C | | | bach toccata and fugue in d minor bwv 565 toccata organ | toccata 565
 Jean-Sébastien Bach | le Prélude de la Suite pour violoncelle n° 1 | 1720 | C | | | bach cello suite no 1 prelude | cello suite 1
 Piotr Ilitch Tchaïkovski | Le Lac des cygnes | 1877 | C | | | tchaikovsky swan lake scene | swan
 Piotr Ilitch Tchaïkovski | la Danse de la fée Dragée (Casse-Noisette) | 1892 | C | | | tchaikovsky nutcracker dance of the sugar plum fairy | sugar
@@ -529,13 +529,13 @@ Georges Bizet | la Habanera (Carmen) | 1875 | C | | | bizet carmen habanera | ca
 Edvard Grieg | Dans l'antre du roi de la montagne | 1875 | C | | | grieg in the hall of the mountain king | mountain
 Edvard Grieg | Au matin (Peer Gynt) | 1875 | C | | | grieg peer gynt morning mood | morning
 Richard Wagner | La Chevauchée des Walkyries | 1870 | C | | | wagner ride of the valkyries | valkyr
-Johann Strauss II | Le Beau Danube bleu | 1867 | C | | | strauss blue danube waltz | danube
-Carl Orff | O Fortuna (Carmina Burana) | 1937 | C | | | orff carmina burana o fortuna | fortuna
+Johann Strauss II | Le Beau Danube bleu | 1867 | C | | | strauss blue danube waltz wiener philharmoniker | danube
+Carl Orff | O Fortuna (Carmina Burana) | 1937 | C | | | orff carmina burana o fortuna | o fortuna
 Johann Pachelbel | le Canon en ré majeur | 1690 | C | | | pachelbel canon in d | canon
 Frédéric Chopin | la Valse minute | 1847 | C | | | chopin waltz op 64 no 1 minute | 64
 Frédéric Chopin | le Nocturne n° 2, opus 9 | 1832 | C | | | chopin nocturne op 9 no 2 | nocturne 9 2
 Erik Satie | la Gymnopédie n° 1 | 1888 | C | | | satie gymnopedie no 1 | gymnop 1
-Giuseppe Verdi | La donna è mobile (Rigoletto) | 1851 | C | | | verdi la donna e mobile | donna mobile
+Giuseppe Verdi | La donna è mobile (Rigoletto) | 1851 | C | | | verdi rigoletto la donna e mobile pavarotti | donna mobile
 Gioachino Rossini | l'ouverture de Guillaume Tell | 1829 | C | | | rossini william tell overture | tell
 Antonín Dvořák | la Symphonie du Nouveau Monde | 1893 | C | | | dvorak symphony no 9 new world allegro con fuoco | new world
 Camille Saint-Saëns | Le Cygne (Le Carnaval des animaux) | 1886 | C | | | saint-saens carnival of the animals the swan | swan
