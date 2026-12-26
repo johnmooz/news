@@ -1,7 +1,7 @@
 # Couleur réelle des toits : orthophoto IGN (BD ORTHO, Licence Ouverte 2.0) -> teinte de chaque bâtiment dans ville.bin
 import subprocess,os,gzip,struct,json,numpy as np,cv2
-X,Y=704494,7059999;R='data/ign/ortho';os.makedirs(R,exist_ok=True)
-b=open('data/ville.bin','rb').read();b=gzip.decompress(b);n=struct.unpack('<I',b[:4])[0];D=json.loads(b[4:4+n]);x0,y0,x1,y1=D['ext'];P=.5;T=880
+X,Y=704494,7059999;R='data/ign8/ortho';os.makedirs(R,exist_ok=True)
+b=open('data/ville8.bin','rb').read();b=gzip.decompress(b);n=struct.unpack('<I',b[:4])[0];D=json.loads(b[4:4+n]);x0,y0,x1,y1=D['ext'];P=.5;T=880
 W=int((x1-x0)/P);H=int((y1-y0)/P);O=np.zeros((H,W,3),np.uint8)
 for i in range(x0,x1,T):
   for j in range(y0,y1,T):
@@ -21,4 +21,4 @@ for q in D['bats']:
   l=v.mean(1);v=v[l>=np.percentile(l,40)];r=np.median(v,0)[::-1].astype(int);del q[7:];q.append('%02x%02x%02x'%tuple(r));t+=1
 print(t,'toits teintés');h=json.dumps(D,separators=(',',':'),ensure_ascii=False).encode();h+=b' '*((-len(h)-4)%8)
 assert (n+4)%8==0 or True
-open('data/ville.bin','wb').write(gzip.compress(struct.pack('<I',len(h))+h+b[4+n:],9))
+open('data/ville8.bin','wb').write(gzip.compress(struct.pack('<I',len(h))+h+b[4+n:],9))

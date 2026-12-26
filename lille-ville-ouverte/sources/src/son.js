@@ -17,6 +17,7 @@ export const S={
  demarreur(k){if(!A)return;const t=T(),g=/camion|bus|diesel/.test(k),n=g?9:6;for(let i=0;i<n;i++){osc(g?95:165,t+i*.075,.05,.09,'sawtooth',BS,{lp:900});bru(t+i*.075,.05,.07,g?500:1100,'bandpass',1.4)}},
  air(v=1){if(!A||v<.03)return;const t=T();bru(t,.42,.3*v,5200,'highpass',.5,BS,2600);bru(t+.02,.16,.18*v,1500,'bandpass',.9)},
  petarade(){if(!A)return;const t=T();for(let i=0;i<3+Math.random()*3;i++)bru(t+.06+i*.07+Math.random()*.04,.05,.3,420+Math.random()*300,'lowpass',1.2)},
+ verre(){if(!A)return;const t=T();bru(t,.16,.6,5200,'highpass',.7);for(let i=0;i<16;i++){const d=Math.random()*.42;osc(2600+Math.random()*4800,t+d,.07+Math.random()*.12,.07*(1-d),'sine');bru(t+d,.03,.1*(1-d),6000+Math.random()*3000,'bandpass',9)}},
  sonnette(){if(!A)return;const t=T();for(const d of[0,.13])for(const[m,v]of[[1,.12],[2.76,.05],[5.4,.02]])osc(2350*m,t+d,.55,v,'sine')},
  vent(){if(!A)return;bru(T(),.16,.12,900,'bandpass',.8,BS,300)},
  tir(d=0,mi){if(!A)return;const v=lim(1-d/140,.03,1),t=T();bru(t,mi?.12:.22,.7*v,mi?2600:1800,'lowpass',.7,BS,200);osc(190,t,.12,.5*v,'square',BS,{f2:45});bru(t+.05,.5,.1*v,700,'lowpass',.5)},
@@ -27,6 +28,7 @@ export const S={
  porte(){if(!A)return;bru(T(),.09,.35,420,'lowpass',1);osc(95,T(),.09,.3)},plouf(){if(!A)return;bru(T(),.9,.6,1500,'lowpass',.6,BS,250)},
  // annonces parlées : voix française de Windows, précédée d'un carillon
  dire(t,fort){window.__dit?.(t);if(A)[[76,0],[72,.22]].forEach(([n,d])=>osc(N(n),T()+d,.5,.09,'sine'));const y=window.speechSynthesis;if(!y||!vol.sons)return;try{y.cancel();const u=new SpeechSynthesisUtterance(t.replace(/–/g,',').replace(/\bJ\.-B\./g,'Jean-Baptiste').replace(/\bCHU\b/g,'C H U').replace(/\bSt\b/g,'Saint'));u.lang='fr-FR';const v=y.getVoices().filter(v=>/^fr/i.test(v.lang));u.voice=v.find(v=>/FR/.test(v.lang)&&/Denise|Hortense|Julie|Natural/i.test(v.name))||v.find(v=>/FR/.test(v.lang))||v[0]||null;u.rate=.95;u.pitch=1.05;u.volume=Math.min(1,vol.sons*1.2);setTimeout(()=>y.speak(u),fort?450:550)}catch(e){}},
+ voix(t,f){window.__dit?.(t);const y=window.speechSynthesis;if(!y||!vol.sons)return;try{y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';const v=y.getVoices().filter(v=>/^fr/i.test(v.lang)),h=/Paul|Claude|Henri|Remy|Thierry|Male/i;u.voice=v.find(v=>h.test(v.name)!==!!f)||v[0]||null;u.rate=1.08;u.pitch=f?1.15:.8;u.volume=Math.min(1,vol.sons);y.speak(u)}catch(e){}},
  ok(){if(!A)return;[0,4,7,12].forEach((n,i)=>osc(N(72+n),T()+i*.09,.35,.16,'triangle'))},piece(){if(!A)return;osc(N(88),T(),.08,.14,'square',BS,{lp:4000});osc(N(93),T()+.07,.25,.14,'square',BS,{lp:4000})},rate(){if(!A)return;[0,-3,-7].forEach((n,i)=>osc(N(62+n),T()+i*.18,.4,.2,'sawtooth',BS,{lp:900}))},clic(){if(!A)return;osc(900,T(),.04,.06,'triangle')},
  cloche(n,d){if(!A)return;const v=lim(1-d/700,0,1)*.3;if(v<.01)return;for(let i=0;i<n;i++)for(const[m,a,l]of[[1,1,4],[2,.6,2.6],[2.4,.5,2],[3,.25,1.4],[4.5,.15,.8]])osc(196*m,T()+i*1.7,l,v*a*.5)},
  cri(d,f){if(!A)return;const v=lim(1-d/50,0,1)*.14;if(v<.01)return;const b=f?520:300;osc(b,T(),.35,v,'sawtooth',BS,{f2:b*1.5,tf:.12,lp:1700,q:4,a:.03})}};

@@ -13,13 +13,13 @@ export function faireDecor(scene){const O={},ec=matC({roughness:1});
  // lampadaires
  const L=new Mail();L.cyl(0,.35,0,.13,.1,.7,'#20262a',10).cyl(0,3.6,0,.075,.05,6,'#262d31',10).boule(0,.75,0,.13,.07,.13,'#20262a').geo(new T.TorusGeometry(.7,.035,6,10,Math.PI/2),M4(-0+.7*0,6.55,0,0,0,Math.PI/2).multiply(M4(0,0,0)),'#262d31');const L2=new Mail();L.cyl(.75,7.0,0,.03,.03,1.5,'#262d31',6,0,0,Math.PI/2+.1).cyl(0,6.8,0,.05,.045,.6,'#262d31',8).boite(1.45,7.05,0,.75,.1,.26,'#30383c');L2.boite(1.45,6.98,0,.6,.04,.2,'#fff');
  O.mLampe=new T.MeshStandardMaterial({color:'#fff6df',emissive:'#ffd9a0',emissiveIntensity:0});
- const pl=D.lamp.map(([x,y,a])=>{const p=mk(x,y,1,a-Math.PI/2);p.lx=x+Math.cos(a-Math.PI/2)*1.45;p.ly=y+Math.sin(a-Math.PI/2)*1.45;ajoutePoly([[x-.1,y-.1],[x+.1,y-.1],[x+.1,y+.1],[x-.1,y+.1]],-1,7,5);return p});O.lampes=pl;
+ const pl=D.lamp.map(([x,y,a])=>{const p=mk(x,y,1,a-Math.PI/2);p.lx=x+Math.cos(a-Math.PI/2)*1.45;p.ly=y+Math.sin(a-Math.PI/2)*1.45;p.segs=ajoutePoly([[x-.1,y-.1],[x+.1,y-.1],[x+.1,y+.1],[x-.1,y+.1]],-1,7,5);return p});O.lampes=pl;
  O.lamp=new Champ(scene,pl,[[[[L.fin(),matC({roughness:.45,metalness:.5})],[L2.fin(),O.mLampe]],0,260]],1400);
  // halos et flaques de lumière
  const th=halo(),mh=O.mHalo=new T.MeshBasicMaterial({map:th,color:'#ffcf8a',transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,fog:false});mh.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <project_vertex>','vec4 mvPosition=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);mvPosition.xy+=position.xy*length(instanceMatrix[0].xyz);gl_Position=projectionMatrix*mvPosition;')};
  const mfl=O.mFlaque=new T.MeshBasicMaterial({map:th,color:'#ffb866',transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
- O.halo=new Champ(scene,pl.map(p=>({x:p.lx,y:p.ly,m:M4(p.lx,relief(p.lx,p.ly)+7,-p.ly,0,0,0,1.5,1.5,1.5)})),[[new T.PlaneGeometry(1,1),mh,320,0]],1400);
- O.flaque=new Champ(scene,pl.map(p=>({x:p.lx,y:p.ly,m:M4(p.lx,relief(p.lx,p.ly)+.17,-p.ly)})),[[new T.PlaneGeometry(17,17).rotateX(-Math.PI/2),mfl,170,0]],700);
+ O.halo=new Champ(scene,pl.map(p=>{const z={x:p.lx,y:p.ly,m:M4(p.lx,relief(p.lx,p.ly)+7,-p.ly,0,0,0,1.5,1.5,1.5)};p.lies=[z];return z}),[[new T.PlaneGeometry(1,1),mh,320,0]],1400);
+ O.flaque=new Champ(scene,pl.map(p=>{const z={x:p.lx,y:p.ly,m:M4(p.lx,relief(p.lx,p.ly)+.17,-p.ly)};p.lies.push(z);return z}),[[new T.PlaneGeometry(17,17).rotateX(-Math.PI/2),mfl,170,0]],700);
  // plaques de rue, bancs, poubelles, bornes, abribus
  const B=new Mail();for(let i=0;i<4;i++)B.boite(0,.46,-.18+i*.13,1.8,.04,.1,'#7a5230');for(let i=0;i<3;i++)B.boite(0,.62+i*.14,.3+i*.03,1.8,.1,.035,'#7a5230');for(const s of[-.75,.75])B.boite(s,.23,0,.05,.46,.42,'#1f2427').boite(s,.7,.31,.05,.5,.05,'#1f2427');
  const P=new Mail();P.cyl(0,.5,0,.24,.27,.85,'#2f4a3a',14).cyl(0,.95,0,.28,.28,.06,'#22362b',14).cyl(0,.05,0,.2,.2,.1,'#1a1a1a',10);

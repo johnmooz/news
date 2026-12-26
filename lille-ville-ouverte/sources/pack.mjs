@@ -26,6 +26,15 @@ Si le jeu n'est pas fluide : Options, Qualité des graphismes, Moyenne ou Basse.
 
 Jeu original. Rues, ponts, relief, contours et hauteurs des bâtiments viennent des données de l'IGN, à l'échelle 1:1. La couleur des toits vient de la photo aérienne de l'IGN. Les façades ordinaires sont générées ; les principaux monuments sont modélisés à la main, simplifiés, en regardant de vraies photos. Quelques lieux portent leur vrai nom, écrit sans logo ; leurs intérieurs sont reconstitués, pas relevés. Le jeu n'est lié à aucun d'eux. Les autres commerces, les véhicules, les personnages et les bandes sont inventés.
 
+Nouveautés de la version 8
+  Carte agrandie : Lambersart, La Madeleine, Saint-André, Marquette et Wambrechies. Molette pour dézoomer sur la carte (M).
+  Euralille, Lillenium, supermarchés, piscines (Espace près du bord pour sortir de l'eau) et marché de Wazemmes (7 h à 16 h).
+  Nouvelle partie : crée ton personnage. En cours de partie : Échap puis « Mon personnage ».
+  Voiture fermée : F casse la vitre, puis le moteur met quelques secondes à démarrer.
+  Police ou ambulance : monte à bord puis E pour prendre une mission. L pour la sirène.
+  Métro : deux quais, un par direction, indiqués au bout du hall. E pour parler aux gens.
+  Le convoi exceptionnel et la voiture de course sont rares : cherche-les dans la circulation.
+
 Nouveautés de la version 7
   Corrigé : pluie dans les bâtiments, écran noir en passant une porte, tirs et coups sans effet.
   Échap puis « Me débloquer » te remet dans la rue la plus proche si jamais tu es coincé.

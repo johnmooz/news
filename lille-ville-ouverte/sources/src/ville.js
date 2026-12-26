@@ -5,11 +5,13 @@ export async function charger(){
  const r=await fetch('ville.bin').then(r=>r.arrayBuffer());let b=new Uint8Array(r);
  if(b[0]===0x1f&&b[1]===0x8b)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
  const n=new DataView(b.buffer).getUint32(0,true);D=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));blob=b.buffer.slice(4+n);
- const[o,w,h]=D.grille;W=w;H=h;TY=new Uint8Array(blob,o,w*h);T1=new Uint16Array(blob.slice(D.top[0],D.top[0]+w*h*2));T2=new Uint16Array(blob.slice(D.top[1],D.top[1]+w*h*2));[X0,Y0]=D.ext;
+ const[o,w,h]=D.grille;W=w;H=h;TY=new Uint8Array(blob,o,w*h);T1=creux(D.top[0]);T2=creux(D.top[1]);[X0,Y0]=D.ext;
  const[ro,rw,rh,rp]=D.rel;RW=rw;RH=rh;RP=rp;RL=Float32Array.from(new Int16Array(blob.slice(ro,ro+rw*rh*2)),v=>v/100);
  graphe();segments();return D}
 // relief IGN : grille de 10 m, deux triangles par case (les sols sont découpés sur les mêmes triangles)
 export function relief(x,y){if(x>PX-200)return 0;let u=(x-X0)/RP,v=(y-Y0)/RP;u=u<0?0:u>RW-1.0001?RW-1.0001:u;v=v<0?0:v>RH-1.0001?RH-1.0001:v;const i=u|0,j=v|0,fx=u-i,fy=v-j,o=j*RW+i,a=RL[o],d=RL[o+RW+1];return fx>=fy?a+(RL[o+1]-a)*fx+(d-RL[o+1])*fy:a+(RL[o+RW]-a)*fy+(d-RL[o+RW])*fx}
+// tabliers de ponts : blocs de 64 x 64 m, seulement là où il y a un pont
+function creux(t){if(typeof t==='number'){const a=new Uint16Array(blob.slice(t,t+W*H*2));return k=>a[k]}const m=new Map();for(const k in t)m.set(+k,new Uint16Array(blob,t[k],4096));return k=>{const j=k/W|0,i=k-j*W,b=m.get((j>>6)*256+(i>>6));return b?b[(j&63)*64+(i&63)]:0}}
 const idx=(x,y)=>{const i=Math.floor(x-X0),j=Math.floor(y-Y0);return i<0||j<0||i>=W||j>=H?-1:j*W+i};
 // types : 1 chaussée 2 trottoir 3 herbe 4 dalle 5 bâti 6 eau 8 rail 9 sentier 10 pavé 11 cour
 export const type=(x,y)=>{const i=idx(x,y);return i<0?0:TY[i]};
@@ -17,9 +19,9 @@ const SUR=[0,0,.175,.17,.175,.175,0,0,.05,.16,0,.16];
 // intérieurs des bâtiments : pièces plates placées hors de la carte
 export const PX=2400;
 // altitude d'un tablier de pont (interpolée), ou null
-function tablier(T,x,y){const k=idx(x,y);if(k<0||!T[k])return null;const fx=x-X0-.5,fy=y-Y0-.5,i=Math.floor(fx),j=Math.floor(fy);let s=0,w=0;for(let a=0;a<2;a++)for(let c=0;c<2;c++){const v=T[lim(j+c,0,H-1)*W+lim(i+a,0,W-1)];if(v){const q=(a?fx-i:1-fx+i)*(c?fy-j:1-fy+j)+1e-4;s+=v*q;w+=q}}return s/w/100-30}
+function tablier(T,x,y){const k=idx(x,y);if(k<0||!T(k))return null;const fx=x-X0-.5,fy=y-Y0-.5,i=Math.floor(fx),j=Math.floor(fy);let s=0,w=0;for(let a=0;a<2;a++)for(let c=0;c<2;c++){const v=T(lim(j+c,0,H-1)*W+lim(i+a,0,W-1));if(v){const q=(a?fx-i:1-fx+i)*(c?fy-j:1-fy+j)+1e-4;s+=v*q;w+=q}}return s/w/100-30}
 export function surPont(x,y,z){for(const T of[T2,T1]){const t=tablier(T,x,y);if(t!==null&&z>t-1)return true}return false}
-export function sol(x,y,ref=1e3){const i=idx(x,y),b=relief(x,y);if(i<0)return b;let m=TY[i]===6?b-3.1:b+SUR[TY[i]];if(T1[i]){const t=tablier(T1,x,y);if(ref>t-1.1&&t>m)m=t}if(T2[i]){const t=tablier(T2,x,y);if(ref>t-1.1&&t>m)m=t}return m}
+export function sol(x,y,ref=1e3){const i=idx(x,y),b=relief(x,y);if(i<0)return b;let m=TY[i]===6?b-3.1:b+SUR[TY[i]];if(T1(i)){const t=tablier(T1,x,y);if(ref>t-1.1&&t>m)m=t}if(T2(i)){const t=tablier(T2,x,y);if(ref>t-1.1&&t>m)m=t}return m}
 // point dégagé le plus proche (hors bâtiments, eau, tranchée)
 export function libre(x,y,r=.6,hors){const bon=(a,b)=>{const t=type(a,b);if(!t||hors&&(t===1||t===10||type(a+r,b)===1||type(a-r,b)===1||type(a,b+r)===1||type(a,b-r)===1)||t===5||t===6||t===8||t===11)return 0;const c=cercle(a,b,r,relief(a,b)+.3);return c[4]===0};if(bon(x,y))return[x,y];for(let d=1;d<90;d+=1)for(let k=0;k<16;k++){const a=x+Math.cos(k*.3927+d)*d,b=y+Math.sin(k*.3927+d)*d;if(bon(a,b))return[a,b]}return[x,y]}
 // endroit le plus dégagé autour d'un point (pour les bandes)
@@ -27,7 +29,7 @@ export function clairiere(x,y,R=110){let b=[x,y],m=-1;const ok=(a,c,r)=>{for(let
 // ---- collisions : segments rangés par cases de 16 m
 export const cases=new Map(),PAS=16;const cle=(i,j)=>i*4096+j;
 export function ajouteSeg(ax,ay,bx,by,h0=-9,h1=99,k=0){const s=[ax,ay,bx,by,h0,h1,k,0],i0=Math.floor(Math.min(ax,bx)/PAS)+200,i1=Math.floor(Math.max(ax,bx)/PAS)+200,j0=Math.floor(Math.min(ay,by)/PAS)+200,j1=Math.floor(Math.max(ay,by)/PAS)+200;for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const c=cle(i,j);let l=cases.get(c);if(!l)cases.set(c,l=[]);l.push(s)}return s}
-export const ajoutePoly=(p,h0,h1,k)=>{for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];ajouteSeg(a[0],a[1],b[0],b[1],h0,h1,k)}};
+export const ajoutePoly=(p,h0,h1,k)=>p.map((a,i)=>{const b=p[(i+1)%p.length];return ajouteSeg(a[0],a[1],b[0],b[1],h0,h1,k)});
 let marque=0;
 export function proches(x,y,r,f){marque++;for(let i=Math.floor((x-r)/PAS)+200;i<=Math.floor((x+r)/PAS)+200;i++)for(let j=Math.floor((y-r)/PAS)+200;j<=Math.floor((y+r)/PAS)+200;j++){const l=cases.get(cle(i,j));if(l)for(const s of l)if(s[7]!==marque){s[7]=marque;f(s)}}}
 // repousse un cercle hors des murs ; renvoie [x,y,nx,ny,force]

@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, screen, Menu, protocol, net } = require('el
 const fs = require('fs'), path = require('path');
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // le jeu lit sa carte (ville.bin) dans son propre dossier
 protocol.registerSchemesAsPrivileged([{ scheme: 'jeu', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
