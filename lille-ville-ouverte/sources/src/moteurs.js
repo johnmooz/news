@@ -11,8 +11,14 @@ export const GENRES={
  bus:{ral:620,max:2200,al:reg(6),fr:[42,82,300],d:.03,br:.12,cl:.22,v:.5,pb:520,tu:.6,air:1,boite:1},
  moto:{ral:1250,max:10200,al:[0,.375],fr:[130,330,980],d:.01,br:.26,cl:0,v:.42,pb:3200,pet:1},
  scooter:{ral:1900,max:8600,al:[0,.5],fr:[240,560,1700],d:.005,br:.3,cl:0,v:.24,pb:2600},
+ rotor:{ral:1100,max:1500,al:reg(4),fr:[34,62,190],d:.03,br:.5,cl:.12,v:.85,pb:900,tu:1.2},
+ helice:{ral:800,max:2700,al:reg(6),fr:[88,176,420],d:.012,br:.2,cl:.1,v:.62,pb:1700},
+ reac:{ral:2400,max:9000,al:reg(9).map((x,i)=>x+(i%3)*.02),fr:[180,620,2100],d:.02,br:1.1,cl:0,v:.62,pb:3800,tu:2.4},
+ chenille:{ral:650,max:2400,al:reg(12),fr:[44,88,520],d:.024,br:.4,cl:.9,v:.8,pb:1000,tu:1.4},
+ bateau:{ral:750,max:5200,al:reg(6),fr:[70,190,520],d:.014,br:.35,cl:0,v:.45,pb:1600},
+ peniche:{ral:260,max:900,al:reg(3),fr:[46,92,260],d:.03,br:.18,cl:.35,v:.6,pb:620},
  elec:{ral:300,max:4000,elec:1,v:.07,pb:1800},velo:{velo:1,v:0}};
-export const GENRE={1:'voiture',2:'sportive',3:'supercar',4:'diesel',5:'camion',6:'moto',7:'scooter',8:'elec',9:'velo',10:'bus'};
+export const GENRE={1:'voiture',2:'sportive',3:'supercar',4:'diesel',5:'camion',6:'moto',7:'scooter',8:'elec',9:'velo',10:'bus',12:'rotor',13:'helice',14:'reac',15:'chenille',16:'bateau',17:'peniche'};
 const BANC={};
 function boucle(A,k,rpm){const c=BANC[k+rpm];if(c)return c;const G=GENRES[k],sr=A.sampleRate,cy=rpm/120,nc=Math.max(6,Math.round(cy*.9)),N=Math.round(nc/cy*sr),b=A.createBuffer(1,N,sr),o=b.getChannelData(0),r=graine(k.length*31+rpm);const am=G.al.map(()=>.82+r()*.36),pr=G.fr.map((f,i)=>[f*2*Math.PI/sr,[1,.62,.3][i],Math.exp(-1/(G.d*[1.5,.9,.5][i]*sr))]);
  for(let c_=0;c_<nc;c_++)G.al.forEach((t,q)=>{const s=Math.round((c_+t+(r()-.5)*.006)/cy*sr),a=am[q]*(.9+r()*.2),L=Math.min(N,Math.round(G.d*7*sr)),ph=r()*.4;const e=pr.map(p=>1);let bl=0;for(let i=0;i<L;i++){let v=0;for(let z=0;z<pr.length;z++){v+=Math.sin(pr[z][0]*i+ph*z)*pr[z][1]*e[z];e[z]*=pr[z][2]}bl+=((r()*2-1)-bl)*.32;v+=bl*G.br*Math.exp(-i/(G.d*.8*sr));if(G.cl){const j=i-Math.round(.0012*sr);if(j>=0&&j<sr*.007)v+=(r()*2-1)*G.cl*Math.exp(-j/(sr*.0016))*(.6+.4*Math.sin(j*.9))}const at=i<20?i/20:1;o[((s+i)%N+N)%N]+=v*a*at}});

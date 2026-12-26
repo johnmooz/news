@@ -1,10 +1,10 @@
 import fs from'fs';import{execFileSync as x}from'child_process';import*as PE from'pe-library';import*as RE from'resedit';
 const D='/tmp/pq/Lille Ville Ouverte',N='Lille Ville Ouverte';fs.rmSync('/tmp/pq',{recursive:true,force:true});fs.mkdirSync(D,{recursive:true});x('python3',['-c',`import zipfile;zipfile.ZipFile('/tmp/el.zip').extractall(${JSON.stringify(D)})`]);
 for(const f of fs.readdirSync(D+'/locales'))if(!['fr.pak','en-US.pak'].includes(f))fs.unlinkSync(D+'/locales/'+f);
-fs.rmSync(D+'/resources/default_app.asar',{force:true});const A=D+'/resources/app';fs.cpSync('exe',A,{recursive:true});fs.rmSync(A+'/icone.png',{force:true});fs.mkdirSync(A+'/jeu');for(const f of['index.html','jeu.js','ville.bin'])fs.copyFileSync('build/'+f,A+'/jeu/'+f);
+fs.rmSync(D+'/resources/default_app.asar',{force:true});const A=D+'/resources/app';fs.cpSync('exe',A,{recursive:true});fs.rmSync(A+'/icone.png',{force:true});fs.mkdirSync(A+'/jeu');for(const f of['index.html','jeu.js','ville.bin'])fs.copyFileSync('build/'+f,A+'/jeu/'+f);fs.cpSync('build/ecran',A+'/jeu/ecran',{recursive:true});
 const e=PE.NtExecutable.from(fs.readFileSync(D+'/electron.exe')),r=PE.NtExecutableResource.from(e),ic=RE.Data.IconFile.from(fs.readFileSync('exe/icone.ico'));
 for(const g of RE.Resource.IconGroupEntry.fromEntries(r.entries))RE.Resource.IconGroupEntry.replaceIconsForResource(r.entries,g.id,g.lang,ic.icons.map(i=>i.data));
-const v=RE.Resource.VersionInfo.fromEntries(r.entries)[0];v.setFileVersion(7,0,0,0);v.setProductVersion(7,0,0,0);for(const l of v.getAllLanguagesForStringValues())v.setStringValues(l,{ProductName:N,FileDescription:N,CompanyName:'',InternalName:N,OriginalFilename:N+'.exe'});v.outputToResourceEntries(r.entries);r.outputResource(e);fs.writeFileSync(`${D}/${N}.exe`,Buffer.from(e.generate()));fs.unlinkSync(D+'/electron.exe');
+const v=RE.Resource.VersionInfo.fromEntries(r.entries)[0];v.setFileVersion(9,0,0,0);v.setProductVersion(9,0,0,0);for(const l of v.getAllLanguagesForStringValues())v.setStringValues(l,{ProductName:N,FileDescription:N,CompanyName:'',InternalName:N,OriginalFilename:N+'.exe'});v.outputToResourceEntries(r.entries);r.outputResource(e);fs.writeFileSync(`${D}/${N}.exe`,Buffer.from(e.generate()));fs.unlinkSync(D+'/electron.exe');
 fs.writeFileSync(D+'/LISEZ-MOI.txt','\ufeff'+`LILLE VILLE OUVERTE
 
 Pour jouer : double-clique sur "Lille Ville Ouverte.exe" (garde tous les fichiers dans ce dossier).
@@ -15,9 +15,10 @@ Commandes (clavier français)
   F : monter / descendre                  E : entrer, parler, acheter, mission
   Maj : courir                            Espace : sauter / frein à main
   Clic gauche : frapper ou tirer          Clic droit : viser
-  Molette ou 1 à 4 : arme                 R : recharger
+  Molette ou 1 à 5 : arme                 R : recharger
   A / W : changer de radio                H : klaxon      V : vue intérieure
   L : sirène (police, secours)            M : carte et GPS
+  C : taper un code secret                Espace / Maj : monter / descendre en vol
   F5 : sauvegarde rapide                  F11 : plein écran
   Échap : menu, sauvegarder, restaurer    Manette type Xbox reconnue
 
@@ -25,6 +26,35 @@ Les sauvegardes sont dans Documents\\Lille Ville Ouverte.
 Si le jeu n'est pas fluide : Options, Qualité des graphismes, Moyenne ou Basse.
 
 Jeu original. Rues, ponts, relief, contours et hauteurs des bâtiments viennent des données de l'IGN, à l'échelle 1:1. La couleur des toits vient de la photo aérienne de l'IGN. Les façades ordinaires sont générées ; les principaux monuments sont modélisés à la main, simplifiés, en regardant de vraies photos. Quelques lieux portent leur vrai nom, écrit sans logo ; leurs intérieurs sont reconstitués, pas relevés. Le jeu n'est lié à aucun d'eux. Les autres commerces, les véhicules, les personnages et les bandes sont inventés.
+
+Nouveautés de la version 9
+  Codes secrets. Clavier : C pendant le jeu, puis le mot. Manette : LB et RB maintenus, puis la suite.
+    BOLIDE       ↑ ↑ → → A   Voiture de sport
+    LIANE        ← → ← → A   Bus classique
+    ACCORDEON    ← → ← → B   Bus accordéon
+    HORSGABARIT  ↓ ↓ ← → X   Convoi exceptionnel
+    ROUTIER      ↓ ↓ ← → A   Camion avec sa remorque
+    MOUSSAILLON  ↓ ← ↓ → A   Vedette rapide, posée sur l'eau la plus proche
+    BATELIER     ↓ ← ↓ → B   Péniche, posée sur le canal le plus proche
+    GLISSE       → ↓ → ↓ A   Overboard
+    FUSEE        ↑ ↑ ↑ ↓ B   Jetpack (refais le code pour l'enlever)
+    MOULINETTE   ↑ ↓ ↑ ↓ Y   Hélicoptère
+    COUCOU       ↑ → ↑ → A   Avion à hélice
+    MURDUSON     ↑ → ↑ → B   Avion à réaction
+    MASTOC       ← ← ↓ ↓ B   Char d'assaut
+    DRACHE       ↓ ↓ ↓ X     Change la météo : averse ou soleil
+    MINUIT       ← → ↓ Y     Change l'heure : jour ou nuit
+    ZOUP         ↑ ← ↓ → Y   Téléportation : choisis l'endroit sur le plan
+    PETARD       A → A → X   Pistolet et 60 balles
+    RAFALE       A → A → B   Mitraillette et 240 balles
+    LONGUEVUE    A → A → Y   Fusil à lunette et 30 balles
+    VITAMINE     X ← X → A   Santé et protection au maximum
+    INCOGNITO    X ← X → B   La police t'oublie
+  Hélicoptère : Espace monte, Maj descend. Avions : Z pour les gaz, Espace pour lever le nez une fois lancé.
+  Char : la tourelle suit le regard, clic gauche pour tirer. F en vol : tu sautes en parachute.
+  Péniches et vedettes : F depuis le quai ou depuis l'eau, F près de la rive pour débarquer.
+  Métro : marche sous le panneau de ta ligne et de ta direction. Aux stations à deux lignes, chaque quai a son passage.
+  37 hauts bâtiments : entre par la porte « Terrasse, ascenseur », puis E devant l'ascenseur.
 
 Nouveautés de la version 8
   Carte agrandie : Lambersart, La Madeleine, Saint-André, Marquette et Wambrechies. Molette pour dézoomer sur la carte (M).
