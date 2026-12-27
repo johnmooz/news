@@ -4,7 +4,8 @@
    À placer dans la page juste après <head>, avant les scripts du jeu :
      <script src="quitter-vr.js"></script>
    Rien d'autre à faire. Dans le casque, maintenir B ou Y pendant 1 seconde
-   ouvre le menu : Continuer / Sortir de la VR / Quitter le jeu.
+   ouvre le menu : Continuer / Changer de jeu / Sortir de la VR / Quitter le jeu.
+   « Changer de jeu » ouvre le menu de tous les jeux VR (dépôt apk4quest, dossier menu).
    Marche avec toutes les versions de three.js et avec les pages en WebGL pur.
    ===================================================================== */
 (function () {
@@ -12,9 +13,16 @@
   const DUREE = 1000;        // temps d'appui sur B ou Y, en millisecondes
   const AIDE = 7000;         // durée du rappel affiché en entrant en VR
   const FIN = "fin-vr";      // repère d'adresse de la page de fin
+  const VENU = "menu-vr";    // repère d'adresse d'un jeu ouvert depuis le menu
+  const MENU = location.hostname === "localhost" ? "/menu/" : "https://johnmooz.github.io/apk4quest/menu/";
 
   /* ---------- page de fin : le jeu et sa musique sont arrêtés ---------- */
   const adresse = new URL(location.href);
+  const memoire = { lire() { try { return sessionStorage.getItem(VENU); } catch (e) { return null; } }, garder() { try { sessionStorage.setItem(VENU, "1"); } catch (e) { } } };
+  if (adresse.searchParams.has(VENU)) {
+    adresse.searchParams.delete(VENU); memoire.garder();
+    try { history.replaceState(history.state, "", adresse.href); } catch (e) { }
+  }
   if (adresse.searchParams.has(FIN)) {
     adresse.searchParams.delete(FIN);
     window.stop();
@@ -24,7 +32,8 @@
       'button{display:block;width:100%;font:700 21px system-ui,sans-serif;padding:18px;margin:0 0 14px;border:0;border-radius:14px;background:#f2b566;color:#2a1a05;cursor:pointer}' +
       'button+button{background:#3f3763;color:#fff}</style></head><body><main><h1>Partie terminée</h1>' +
       '<p>Pour revenir à l’accueil du casque, ferme cette fenêtre ou appuie sur le bouton Meta de la manette droite.</p>' +
-      '<button id="f">Fermer la fenêtre</button><button id="r">Rejouer</button></main></body>';
+      '<button id="m">Changer de jeu</button><button id="r">Rejouer</button><button id="f">Fermer la fenêtre</button></main></body>';
+    document.getElementById("m").onclick = () => location.replace(MENU);
     document.getElementById("f").onclick = e => {
       window.close(); // si le navigateur refuse, dire quoi faire
       setTimeout(() => { e.target.textContent = "Appuie sur le bouton Meta de la manette droite"; }, 400);
@@ -32,9 +41,7 @@
     document.getElementById("r").onclick = () => location.replace(adresse.href);
     return;
   }
-  const xr = navigator.xr;
-  if (!xr || !xr.requestSession) return;
-
+  function changerDeJeu() { location.href = MENU; }
   function quitterLeJeu() {
     window.close(); // permis quand la fenêtre a été ouverte par l'application
     setTimeout(() => { const u = new URL(location.href); u.searchParams.set(FIN, "1"); location.replace(u.href); }, 350);
@@ -80,11 +87,12 @@
   const point = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
 
   /* ---------- images : le menu et le rappel ---------- */
-  const L = 1024, H = 860, LARGEUR = 1.0, HAUTEUR = LARGEUR * H / L;
+  const L = 1024, H = 1050, LARGEUR = .95, HAUTEUR = LARGEUR * H / L;
   const BOUTONS = [
     { t: "Continuer", y: 250, f: "#f2b566", c: "#2a1a05" },
-    { t: "Sortir de la VR", y: 440, f: "#3f3763", c: "#ffffff" },
-    { t: "Quitter le jeu", y: 630, f: "#c93a3a", c: "#ffffff" }
+    { t: "Changer de jeu", y: 440, f: "#3f3763", c: "#ffffff" },
+    { t: "Sortir de la VR", y: 630, f: "#3f3763", c: "#ffffff" },
+    { t: "Quitter le jeu", y: 820, f: "#c93a3a", c: "#ffffff" }
   ].map(b => ({ ...b, x: 92, l: 840, h: 160 }));
   const POLICE = 'system-ui,"Segoe UI",Roboto,sans-serif';
   function toile(l, h) { const c = document.createElement("canvas"); c.width = l; c.height = h; return c; }
@@ -98,7 +106,7 @@
     rond(g, 6, 6, L - 12, H - 12, 60); g.fillStyle = "#1b1730"; g.fill();
     g.lineWidth = 6; g.strokeStyle = "#6a5f98"; g.stroke();
     g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = "#f3eefb"; g.font = "700 78px " + POLICE; g.fillText("Quitter ?", L / 2, 105);
+    g.fillStyle = "#f3eefb"; g.font = "700 78px " + POLICE; g.fillText("Menu", L / 2, 105);
     g.fillStyle = "#bfb4d8"; g.font = "38px " + POLICE; g.fillText("Vise un bouton et appuie sur la gâchette", L / 2, 188);
     BOUTONS.forEach((b, i) => {
       rond(g, b.x, b.y, b.l, b.h, 36); g.fillStyle = b.f; g.fill();
@@ -112,7 +120,7 @@
     rond(g, 4, 4, 1016, 120, 58); g.fillStyle = "rgba(27,23,48,.92)"; g.fill();
     if (avance > 0) { g.save(); g.clip(); g.fillStyle = "#c93a3a"; g.fillRect(0, 0, 1024 * avance, 128); g.restore(); }
     g.fillStyle = "#ffffff"; g.font = "700 50px " + POLICE; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(avance > 0 ? "Continue d’appuyer pour quitter…" : "Pour quitter : maintiens B ou Y", 512, 68);
+    g.fillText(avance > 0 ? "Continue d’appuyer pour le menu…" : "Menu et quitter : maintiens B ou Y", 512, 68);
   }
 
   /* ---------- dessin par-dessus l'image du jeu ---------- */
@@ -273,7 +281,7 @@
           }
           rayons.push({ o, dir, bout });
         }
-        if (clic >= 0) { fermer(); if (clic > 0) partir(clic === 2); return; }
+        if (clic >= 0) { fermer(); if (clic > 0) partir(clic); return; }
         const echelle = new Float32Array([LARGEUR, 0, 0, 0, 0, HAUTEUR, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
         formes.push({ voile: true }, { m: mul(place, echelle), menu: true });
         for (const r of rayons) {
@@ -312,22 +320,35 @@
     }
     function ouvrir() { ouvert = true; masque = true; place = null; relache = false; }
     function fermer() { ouvert = false; debut = -1e9; } // le jeu retrouve les boutons une fois tout relâché
-    function partir(toutQuitter) {
+    function partir(choix) { // 1 changer de jeu, 2 sortir de la VR, 3 quitter
       arret = true;
-      session.end().catch(() => {}).then(() => { masque = false; if (toutQuitter) quitterLeJeu(); else apresVR(); });
+      session.end().catch(() => {}).then(() => { masque = false; if (choix === 1) changerDeJeu(); else if (choix === 3) quitterLeJeu(); else apresVR(); });
     }
   }
 
-  /* ---------- de retour sur la page à plat : un bouton pour partir ---------- */
-  function apresVR() {
-    if (document.getElementById("quitter-vr") || !document.body) return;
-    const b = document.createElement("button");
-    b.id = "quitter-vr"; b.type = "button"; b.textContent = "✕ Quitter le jeu";
-    b.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483647;font:700 18px system-ui,sans-serif;padding:14px 20px;border:2px solid #fff;border-radius:999px;background:#c93a3a;color:#fff;cursor:pointer;width:auto;margin:0";
-    b.onclick = e => { e.stopPropagation(); quitterLeJeu(); };
-    document.body.append(b);
+  /* ---------- sur la page à plat : changer de jeu ou quitter ---------- */
+  function apresVR() { barre(true); }
+  function barre(large) {
+    const vieux = document.getElementById("quitter-vr"); if (vieux) vieux.remove();
+    if (!document.body) return;
+    const d = document.createElement("div");
+    d.id = "quitter-vr";
+    d.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483647;display:flex;gap:10px;margin:0;padding:0";
+    const bouton = (texte, titre, fond, f) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = texte; b.title = titre; b.setAttribute("aria-label", titre);
+      b.style.cssText = "font:700 18px system-ui,sans-serif;line-height:1.2;padding:" + (large ? "14px 20px" : "12px 15px") + ";border:2px solid #fff;border-radius:999px;color:#fff;cursor:pointer;width:auto;margin:0;opacity:" + (large ? 1 : .8) + ";background:" + fond;
+      b.onclick = e => { e.stopPropagation(); f(); };
+      d.append(b);
+    };
+    bouton(large ? "☰ Changer de jeu" : "☰", "Changer de jeu", "#3f3763", changerDeJeu);
+    bouton(large ? "✕ Quitter le jeu" : "✕", "Quitter le jeu", "#c93a3a", quitterLeJeu);
+    document.body.append(d);
   }
+  if (memoire.lire()) { if (document.body) barre(false); else document.addEventListener("DOMContentLoaded", () => barre(false)); }
 
+  const xr = navigator.xr;
+  if (!xr || !xr.requestSession) return;
   const demander = xr.requestSession;
   const remplace = function (mode, options) {
     return demander.call(xr, mode, options).then(s => {
