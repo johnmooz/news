@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Écris ton texte, il s'affiche en 7 segments rouges sur fond noir.">
+<title>Afficheur 7 segments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--rouge:#ff2018;--clair:#f1e4e2;--gris:#b3a09d;--boite:#191313;--bord:#5a4441;--vh:100vh;
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:#000}
+body{color:var(--clair);font:400 16px/1.45 Barlow,system-ui,sans-serif}
+#ecran{position:sticky;top:0;z-index:2;background:#000;height:calc(var(--vh)*.46);padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) 14px calc(var(--sl) + 16px);overflow:auto;border-bottom:1px solid var(--bord)}
+#toile{display:block;width:100%}
+main{max-width:720px;margin:0 auto;padding:20px calc(var(--sr) + 16px) calc(var(--sb) + 28px) calc(var(--sl) + 16px)}
+h1{font-size:20px;font-weight:600;line-height:1.2;margin:0 0 10px}
+textarea{display:block;width:100%;min-height:96px;resize:vertical;border:1px solid var(--bord);border-radius:10px;background:var(--boite);color:var(--clair);font:500 19px/1.4 Barlow,system-ui,sans-serif;padding:12px 14px;caret-color:var(--rouge)}
+textarea::placeholder{color:var(--gris);opacity:1}
+:focus-visible{outline:3px solid var(--rouge);outline-offset:2px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;cursor:pointer}
+.opts{margin:12px 0 18px}
+.opt input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--rouge);flex:none}
+.opt input[type=range]{width:min(230px,55%);height:32px;margin:0;accent-color:var(--rouge)}
+.bts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:600 16px/1.2 Barlow,system-ui,sans-serif;min-height:52px;padding:8px 14px;border-radius:10px;border:1px solid var(--bord);background:var(--boite);color:var(--clair);cursor:pointer;touch-action:manipulation}
+button.p{background:#c9140d;border-color:#c9140d;color:#fff}
+@media(hover:hover){button:hover{border-color:var(--clair)}}
+#info{color:var(--gris);font-size:15px;margin:16px 0 0;max-width:60ch}
+#sortir{position:fixed;z-index:5;top:calc(var(--st) + 10px);right:calc(var(--sr) + 10px);transition:opacity .4s}
+#sortir.cache:not(:focus-visible){opacity:0}
+body.plein{overflow:hidden}
+body.plein #ecran{position:fixed;inset:0;height:auto;border:0;padding-bottom:calc(var(--sb) + 14px)}
+body.plein main{display:none}
+</style>
+</head>
+<body>
+<div id="ecran"><canvas id="toile" role="img"></canvas></div>
+<button id="sortir" type="button" hidden>Quitter</button>
+<main>
+<h1><label for="texte">Écris ton texte</label></h1>
+<textarea id="texte" maxlength="400" placeholder="Bonjour" autocomplete="off" spellcheck="false"></textarea>
+<div class="opts">
+<label class="opt">Montrer les segments éteints<input type="checkbox" id="eteints" checked></label>
+<label class="opt">Faire défiler le texte<input type="checkbox" id="defile"></label>
+<label class="opt" id="lv" hidden>Vitesse<input type="range" id="vitesse" min="1" max="10" value="4"></label>
+</div>
+<div class="bts"><button class="p" id="plein" type="button">Plein écran</button><button id="image" type="button">Enregistrer l'image</button></div>
+<p id="info" role="status"></p>
+</main>
+<script>
+(()=>{
+const $=i=>document.getElementById(i),toile=$('toile'),ecran=$('ecran'),texte=$('texte');
+/* Segments :  a haut, b haut droite, c bas droite, d bas, e bas gauche, f haut gauche, g milieu.
+   M et W prennent deux chiffres, comme sur les vrais afficheurs. */
+const G={
+0:'abcdef',1:'bc',2:'abdeg',3:'abcdg',4:'bcfg',5:'acdfg',6:'acdefg',7:'abc',8:'abcdefg',9:'abcdfg',
+A:'abcefg',B:'cdefg',C:'adef',D:'bcdeg',E:'adefg',F:'aefg',G:'acdef',H:'bcefg',I:'ef',J:'bcde',K:'acefg',L:'def',M:'abcef abc',
+N:'abcef',O:'abcdef',P:'abefg',Q:'abcfg',R:'eg',S:'acdfg',T:'defg',U:'bcdef',V:'cde',W:'bcdef bcd',X:'bcefg',Y:'bcdfg',Z:'abdeg',
+a:'abcdeg',c:'deg',e:'abdefg',g:'abcdfg',h:'cefg',i:'c',n:'ceg',o:'cdeg',u:'cde',
+'-':'g','–':'g','—':'g','_':'d','=':'dg','+':'bcg',"'":'f','’':'f','"':'bf','«':'bf','»':'bf','(':'adef','[':'adef',')':'abcd',']':'abcd',
+'/':'beg','\\':'cfg','°':'abfg','*':'abfg','%':'abfg cdeg','€':'adefg','<':'deg','>':'cdg','@':'abcdeg','&':'acdefg',
+'!':'b.','?':'abeg.',' ':''};
+const L=60,H=108,E=12,PAS=86,DEUX=40,INTER=146,PENTE=.1;
+/* Formes des segments */
+const P={};
+{const k=E/2,j=1.6;
+const h=(y)=>{const p=new Path2D(),x1=k+j,x2=L-k-j;p.moveTo(x1,y);p.lineTo(x1+k,y-k);p.lineTo(x2-k,y-k);p.lineTo(x2,y);p.lineTo(x2-k,y+k);p.lineTo(x1+k,y+k);p.closePath();return p};
+const v=(x,a,b)=>{const p=new Path2D(),y1=a+j,y2=b-j;p.moveTo(x,y1);p.lineTo(x+k,y1+k);p.lineTo(x+k,y2-k);p.lineTo(x,y2);p.lineTo(x-k,y2-k);p.lineTo(x-k,y1+k);p.closePath();return p};
+const r=(x,y)=>{const p=new Path2D();p.arc(x,y,E*.58,0,7);return p};
+const m=H/2;
+P.a=h(k);P.g=h(m);P.d=h(H-k);P.f=v(k,k,m);P.b=v(L-k,k,m);P.e=v(k,m,H-k);P.c=v(L-k,m,H-k);
+P['.']=r(L+11,H-k);P[':']=r(14,m-22);P[';']=r(14,m+22)}
+
+/* Texte -> cellules */
+let inconnus=[];
+function cellules(t){
+ const out=[];inconnus=[];
+ t=t.replace(/œ/g,'oe').replace(/Œ/g,'OE').replace(/æ/g,'ae').replace(/Æ/g,'AE').replace(/ß/g,'ss').replace(/…/g,'...').replace(/[\u00a0\u202f\t]/g,' ')
+   .normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ for(const c of t){
+  const der=out[out.length-1];
+  if(c==='\n'){out.push({nl:1});continue}
+  if(c==='.'||c===','){ if(der&&!der.nl&&!der.sp&&!der.deux&&!der.s.includes('.'))der.s+='.';else out.push({s:'.',w:PAS});continue}
+  if(c===':'||c===';'){out.push({s:':;',w:DEUX,deux:1});continue}
+  let g=G[c];if(g===undefined)g=G[c.toUpperCase()];
+  if(g===undefined){if(!/[\ufe0f\u200d]/.test(c)&&!inconnus.includes(c))inconnus.push(c);continue}
+  if(c===' '){out.push({s:'',w:PAS,sp:1});continue}
+  const d=g.split(' '),lie=d.length>1&&c!=='%';d.forEach((s,i)=>out.push({s,w:lie&&!i?L-E:PAS,sans:lie?(i?'ef':'.'):''}));
+ }
+ return out;
+}
+/* Mise en lignes pour une largeur donnée (en unités de dessin) */
+function lignes(cel,max){
+ const res=[[]];let coupe=false,mot=[],lm=0,ll=0;
+ const larg=a=>a.reduce((n,c)=>n+c.w,0);
+ const pose=()=>{if(!mot.length)return;
+  let cur=res[res.length-1];
+  if(ll+lm>max&&cur.length){while(cur.length&&cur[cur.length-1].sp)cur.pop();cur=[];res.push(cur);ll=0}
+  for(const c of mot){if(ll+c.w>max&&cur.length){coupe=true;cur=[];res.push(cur);ll=0}cur.push(c);ll+=c.w}
+  mot=[];lm=0};
+ for(const c of cel){
+  if(c.nl){pose();res.push([]);ll=0}
+  else if(c.sp){pose();if(ll+c.w<=max){res[res.length-1].push(c);ll+=c.w}}
+  else{mot.push(c);lm+=c.w}
+ }
+ pose();
+ return{l:res,coupe,larg:Math.max(1,...res.map(larg))};
+}
+const MARGE=H*PENTE;
+function ajuste(cel,W,Ht,min){
+ let a=min,b=Math.max(min,Ht/H),ok=null;
+ const essai=e=>{const m=lignes(cel,(W/e)-MARGE);m.e=e;m.h=(m.l.length*INTER-(INTER-H))*e;return m};
+ for(let i=0;i<16;i++){const e=(a+b)/2,m=essai(e);if(!m.coupe&&m.h<=Ht&&(m.larg+MARGE)*e<=W+.5){a=e;ok=m}else b=e}
+ return ok||essai(min);
+}
+function cellule(x,c,ghost){
+ if(ghost){x.fillStyle='#260503';for(const s of c.deux?':;':'abcdefg.')if(!c.s.includes(s)&&!(c.sans&&c.sans.includes(s)))x.fill(P[s])}
+ if(!c.s)return;
+ x.strokeStyle='rgba(255,32,24,.17)';x.lineWidth=9;x.lineJoin='round';
+ for(const s of c.s)x.stroke(P[s]);
+ x.fillStyle='#ff2018';for(const s of c.s)x.fill(P[s]);
+}
+function ligne(x,l,x0,y0,e,ghost,W){
+ let px=0;
+ for(const c of l){const sx=x0+px*e;
+  if(W===undefined||(sx>-PAS*e*1.3&&sx<W+20)){x.save();x.translate(sx+MARGE*e,y0);x.scale(e,e);x.transform(1,0,-PENTE,1,0,0);cellule(x,c,ghost);x.restore()}
+  px+=c.w}
+}
+/* Affichage */
+let cel=[],pos=0,raf=0,avant=0,W=0,Ht=0,dpr=1;
+const x=toile.getContext('2d');
+function taille(h){const w=Math.round(W*dpr),k=Math.round(h*dpr);if(toile.width!==w||toile.height!==k){toile.width=w;toile.height=k;toile.style.height=h+'px'}
+ x.setTransform(dpr,0,0,dpr,0,0);x.fillStyle='#000';x.fillRect(0,0,W,h)}
+function mesure(){const s=getComputedStyle(ecran);W=ecran.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight);Ht=ecran.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom);dpr=Math.min(window.devicePixelRatio||1,3)}
+function fixe(){
+ const m=ajuste(cel,W,Ht-8,.24),h=Math.max(Ht,m.h+8);taille(h);
+ let y=(h-m.h)/2;for(const l of m.l){ligne(x,l,0,y,m.e,$('eteints').checked);y+=INTER*m.e}
+}
+function bande(t){
+ raf=requestAnimationFrame(bande);
+ const dt=Math.min(.05,(t-avant)/1000||0);avant=t;
+ const l=cel.filter(c=>!c.nl),e=Math.min(Ht*.8/H,W/(PAS*4.5)),tot=l.reduce((n,c)=>n+c.w,0)*e;
+ pos+=dt*(+$('vitesse').value)*PAS*e*.7;if(pos>tot+W)pos=0;
+ taille(Ht);ligne(x,l,W-pos,(Ht-H*e)/2,e,$('eteints').checked,W);
+}
+function dessine(){
+ cancelAnimationFrame(raf);mesure();if(W<=0||Ht<=0)return;
+ if($('defile').checked){ecran.scrollTop=0;raf=requestAnimationFrame(t=>{avant=t;bande(t)})}else fixe();
+}
+const lu=()=>texte.value.trim()?texte.value.replace(/\s+$/,''):'Bonjour';
+function maj(){
+ cel=cellules(lu().replace(/\n/g,$('defile').checked?' ':'\n'));toile.setAttribute('aria-label','Affichage : '+lu());
+ $('info').textContent=inconnus.length?'Impossible à former en 7 segments : '+inconnus.join(' '):'';
+ $('lv').hidden=!$('defile').checked;
+ try{localStorage.setItem('aff7seg',JSON.stringify({t:texte.value,e:$('eteints').checked,d:$('defile').checked,v:$('vitesse').value}))}catch(_){}
+ dessine();
+}
+try{const s=JSON.parse(localStorage.getItem('aff7seg'));if(s){texte.value=s.t||'';$('eteints').checked=s.e!==false;$('defile').checked=!!s.d;$('vitesse').value=s.v||4}}catch(_){}
+texte.oninput=$('eteints').onchange=$('vitesse').oninput=maj;
+$('defile').onchange=()=>{pos=W*.6;maj()};
+/* Plein écran (en CSS aussi, car l'iPhone ne le propose pas aux pages) */
+let minu=0,veille=null;
+function montre(){const b=$('sortir');b.classList.remove('cache');clearTimeout(minu);minu=setTimeout(()=>b.classList.add('cache'),2500)}
+async function entre(){document.body.classList.add('plein');$('sortir').hidden=false;montre();dessine();
+ try{await document.documentElement.requestFullscreen()}catch(_){}
+ try{veille=await navigator.wakeLock.request('screen')}catch(_){}}
+function sort(){if(!document.body.classList.contains('plein'))return;document.body.classList.remove('plein');$('sortir').hidden=true;
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+ if(veille){veille.release().catch(()=>{});veille=null}dessine();$('plein').focus()}
+$('plein').onclick=entre;$('sortir').onclick=sort;
+ecran.addEventListener('pointerdown',()=>{if(document.body.classList.contains('plein'))montre()});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)sort()});
+addEventListener('keydown',e=>{if(e.key==='Escape')sort()});
+/* Image PNG */
+$('image').onclick=()=>{
+ const c=document.createElement('canvas'),m=ajuste(cellules(lu()),1480,900,.6);
+ c.width=1600;c.height=Math.ceil(m.h+120);const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
+ const larg=(m.larg+MARGE)*m.e;let y=60;for(const l of m.l){ligne(g,l,(1600-larg)/2,y,m.e,$('eteints').checked);y+=INTER*m.e}
+ c.toBlob(async b=>{
+  if(!b){$('info').textContent="L'image n'a pas pu être créée. Essaie avec un texte plus court.";return}
+  const f=new File([b],'7-segments.png',{type:'image/png'});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){
+   try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ },'image/png');
+};
+/* L'écran reste visible au-dessus du clavier du téléphone */
+const vv=window.visualViewport,haut=()=>document.documentElement.style.setProperty('--vh',(vv?vv.height:innerHeight)+'px');
+haut();if(vv)vv.addEventListener('resize',haut);addEventListener('resize',haut);
+new ResizeObserver(()=>dessine()).observe(ecran);
+maj();
+})();
+</script>
+</body>
+</html>
