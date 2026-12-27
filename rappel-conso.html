@@ -99,7 +99,7 @@ dialog::backdrop{background:rgba(10,12,16,.6)}
 .do ul{margin:0;padding-left:20px}
 dl{margin:18px 0 0}
 dt{font-size:.85rem;color:var(--soft);margin-top:14px}
-dd{margin:1px 0 0;overflow-wrap:anywhere}
+dd{margin:1px 0 0;white-space:pre-line;overflow-wrap:anywhere}
 dd ul{margin:0;padding-left:18px}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .acts .btn{flex:1 1 180px}
@@ -158,7 +158,8 @@ const API='https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappe
 const PAGE=24;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const cap=s=>{s=String(s??'').trim();return s.charAt(0).toUpperCase()+s.slice(1)};
+/* Le jeu de données est en minuscules, avec ¤ pour les retours à la ligne */
+const cap=s=>String(s??'').replace(/\s*¤+\s*/g,'\n').trim().replace(/(^|[.!?]\s+|\n)(\p{Ll})/gu,(m,a,b)=>a+b.toUpperCase());
 const nb=n=>Number(n).toLocaleString('fr-FR');
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
@@ -344,7 +345,7 @@ function setFav(r,on){const k=key(r);if(on)favs[k]=r;else delete favs[k];store.s
 const linkify=s=>esc(s).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g,m=>`<a href="mailto:${m}">${m}</a>`).replace(/(?<![\d\w])(?:\+33\s?|0)[1-9](?:[\s.]?\d{2}){4}(?!\d)/g,m=>`<a href="tel:${m.replace(/[\s.]/g,'')}">${m}</a>`);
 function show(r){
   const L=(t,v,h)=>v?`<dt>${t}</dt><dd>${h?v:esc(cap(v))}</dd>`:'';
-  const bul=(t,v)=>{const a=list(v);return a.length>1?`<dt>${t}</dt><dd><ul>${a.map(x=>`<li>${esc(cap(x.replace(/\$/g,' · ')))}</li>`).join('')}</ul></dd>`:L(t,(a[0]||'').replace(/\$/g,' · '))};
+  const bul=(t,v)=>{const a=list(v).map(x=>x.split('$').map(y=>y.trim()).filter(Boolean).map(y=>/^\d{4}-\d\d-\d\d/.test(y)?fmtV(y):y).join(' · ')).filter(Boolean);return a.length>1?`<dt>${t}</dt><dd><ul>${a.map(x=>`<li>${esc(cap(x))}</li>`).join('')}</ul></dd>`:L(t,a[0]||'')};
   const todo=list(val(r,'todo')),im=urls(val(r,'imgs')),u=urls(val(r,'url'))[0],pdf=urls(val(r,'pdf'))[0],dl=urls(val(r,'dlist'))[0],pl=urls(val(r,'plist'))[0];
   const a=fmtV(val(r,'start')),b=fmtV(val(r,'end'));
   $('dd').textContent='Publié le '+fmt(when(r));
@@ -391,13 +392,13 @@ async function startScan(){
       if(!window.ZXing)await script('https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js');
       if(t!==scan)return;
       const h=new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A]],[ZXing.DecodeHintType.TRY_HARDER,true]]);
-      const rd=new ZXing.MultiFormatReader();rd.setHints(h);
+      const rd=new ZXing.MultiFormatReader();
       const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
       const tick=()=>{
         if(t!==scan)return;
         if(v.videoWidth){
           cv.width=Math.min(960,v.videoWidth);cv.height=Math.round(cv.width*v.videoHeight/v.videoWidth);cx.drawImage(v,0,0,cv.width,cv.height);
-          try{const res=rd.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));if(isCode(res.getText()))return found(res.getText())}catch{}
+          try{const res=rd.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))),h);if(isCode(res.getText()))return found(res.getText())}catch{}
         }
         setTimeout(tick,160);
       };tick();
