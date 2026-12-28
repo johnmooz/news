@@ -94,6 +94,8 @@ label{font-weight:800;font-size:14.5px;display:block;margin-bottom:6px}
 .hurry .top{position:sticky;top:0;z-index:5;background:var(--cover);padding:8px 0;margin:-8px 0}
 #alarm{position:fixed;inset:0;z-index:8;pointer-events:none}
 #alarm:before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 7px #ff3b4e,inset 0 0 22px rgba(255,59,78,.6);animation:glow .5s infinite alternate}
+#alarm.calm div{display:none}
+#soon{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));translate:-50% 0;z-index:8;pointer-events:none;display:flex;align-items:center;gap:13px;background:var(--sun);color:var(--ink);border-radius:18px;padding:14px 20px 10px 16px;font:400 19px/1.1 var(--disp);white-space:nowrap;box-shadow:0 8px 26px rgba(0,0,0,.35);animation:drop 2.6s forwards}#soon .clk{animation:none}
 #alarm.wait:before{box-shadow:inset 0 0 0 6px var(--sun)}
 @keyframes glow{from{opacity:.25}}
 #alarm div{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));translate:-50% 0;background:var(--ink);color:#fff;border-radius:22px;padding:22px 24px 14px;text-align:center;font:400 21px/1.1 var(--disp);white-space:nowrap;box-shadow:0 8px 30px rgba(0,0,0,.4);animation:drop 2s forwards}
@@ -248,6 +250,7 @@ const SFX={
  redo(){note(300,0,.14,'triangle',.1,620);hiss(0,.13,.07,900,2600)},
  bin(){for(let i=0;i<13;i++)hiss(i*.035+Math.random()*.02,.05,.1+Math.random()*.2,1200+Math.random()*3500,0,2);note(150,.55,.12,'sine',.2,80)},
  tick(l){note(l%2?950:760,0,.05,'square',.04);if(l<=5)note(l%2?950:760,.5,.05,'square',.04)},
+ soon(){note(880,0,.16,'triangle',.13);note(660,.17,.3,'triangle',.13)},
  /* sonnerie de réveil */
  alarm(){for(let i=0;i<14;i++)note(i%2?1760:1480,i*.055,.07,'square',.04)},
  croque(){crunch(.0,.6);crunch(.16,.6);crunch(.32,.5);note(392,.52,.2,'sawtooth',.05,370);note(349,.74,.2,'sawtooth',.05,330);note(294,.96,.55,'sawtooth',.06,180)},
@@ -500,7 +503,7 @@ function hostStart(){
 function nextRound(){
  H.round++;const n=H.players.length;
  if(H.round>=(H.T||n)){H.phase='show';H.round=(H.T||n)-1;H.endAt=0;H.show={b:0,n:0};pushBook(0);pushState();return}
- H.done=H.players.map(()=>false);const secs=timeFor(H.round);H.endAt=secs?Date.now()+secs*1000+800:0;
+ H.done=H.players.map(()=>false);H.draft={};const secs=timeFor(H.round);H.endAt=secs?Date.now()+secs*1000+800:0;
  if(hm()==='gomme'&&H.round)H.zap=H.books.map(B=>makeZap(underlay('mains',[0,...B],B.length+1)));
  H.players.forEach((p,i)=>{if(p.gone)fill(i,true)});
  H.players.forEach((p,i)=>sendTo(p,taskFor(i)));
@@ -539,13 +542,17 @@ function fill(i,sub){
  else{const last=[...b].reverse().find(q=>q.k==='t');e={k:'t',v:hm()==='histoire'?'…':last?last.v:hm()==='question'?rnd(QUESTIONS):rnd(IDEAS.Mots),by:i,x:1}}
  b[H.round]=e;H.done[i]=true;
 }
-function hostSubmit(i,m){
- if(!H||H.phase!=='play'||m.gid!==H.gid||m.round!==H.round||H.done[i]||!m.e)return;
+/* range une réponse dans le carnet */
+function accept(i,m){
  const k=kindOf(H.round),b=H.books[bookOf(i,H.round,H.players.length)];
  if(k==='draw'){let s=cleanOps(m.e.s);if(hm()==='trait'&&!H.round)s=s.filter(o=>o[0]===0).slice(0,3);if(!s.length)fill(i);else{b[H.round]=zapped({k:'d',s,by:i},b);H.done[i]=true}}
  else{const v=clean(m.e.v,textMax(hm(),k));if(!v)fill(i);else{b[H.round]={k:'t',v,by:i};H.done[i]=true}}
- check();
 }
+const fits=(i,m)=>H&&H.phase==='play'&&m.gid===H.gid&&m.round===H.round&&!H.done[i]&&m.e&&typeof m.e==='object';
+function hostSubmit(i,m){if(!fits(i,m))return;accept(i,m);check()}
+/* brouillon envoyé au fil du dessin : il sert si le temps s'écoule sans réponse du téléphone */
+function hostDraft(i,m){if(fits(i,m))(H.draft=H.draft||{})[i]=m}
+function timeUp(){H.players.forEach((p,i)=>{if(H.done[i])return;const m=H.draft&&H.draft[i];m?accept(i,m):fill(i)});nextRound()}
 function check(){if(H.done.every(Boolean))nextRound();else pushState()}
 function hostSkip(i){if(!H||H.phase!=='play'||H.done[i]||!H.players[i])return;if(!H.players[i].on)H.players[i].gone=true;fill(i,true);check()}
 function hostNext(i,m){
@@ -581,7 +588,7 @@ function hostData(c,m){
  }
  const p=conns.get(c);if(!p||p.conn!==c)return;p.seen=Date.now();const i=H.players.indexOf(p);if(i<0)return;
  if(!p.on){p.on=true;pushState()}
- if(m.t==='sub')hostSubmit(i,m);else if(m.t==='next')hostNext(i,m);
+ if(m.t==='sub')hostSubmit(i,m);else if(m.t==='draft')hostDraft(i,m);else if(m.t==='next')hostNext(i,m);
  else if(m.t==='bye'){lost(p,true)}
 }
 function lost(p,bye){
@@ -650,14 +657,14 @@ async function guestLost(){
  }
  retrying=false;
 }
-function toHost(m){if(N.role==='host'){m.t==='sub'?hostSubmit(0,m):hostNext(0,m)}else try{N.conn&&N.conn.open&&N.conn.send(m)}catch(e){}}
+function toHost(m){if(N.role==='host'){m.t==='sub'?hostSubmit(0,m):m.t==='draft'?hostDraft(0,m):hostNext(0,m)}else try{N.conn&&N.conn.open&&N.conn.send(m)}catch(e){}}
 /* battement de cœur : repère les téléphones qui se sont mis en veille */
 setInterval(()=>{
  const now=Date.now();
  if(N.role==='host'&&H){
   let ch=false;H.players.forEach(p=>{if(p.pid==='host'||p.bot)return;sendTo(p,{t:'ping'});if(p.on&&now-p.seen>16000){p.on=false;ch=true}});
   if(ch)pushState();
-  if(H.phase==='play'&&H.endAt&&now>H.endAt+5000){H.players.forEach((p,i)=>{if(!H.done[i])fill(i)});nextRound()}
+  if(H.phase==='play'&&H.endAt&&now>H.endAt+2500)timeUp()
  }else if(N.role==='guest'&&!retrying&&now-N.last>16000)guestLost();
 },4000);
 addEventListener('visibilitychange',()=>{if(document.hidden)return;awake();
@@ -772,7 +779,7 @@ function lobby(){
  ${n===2&&M.word&&!few?'<p class="note" style="margin-top:12px">À 2, il n’y a qu’un mot puis un dessin. Le jeu prend tout son sel à partir de 3.</p>':''}${host?`<button class="alt" id="bot" style="width:100%;margin-top:12px" ${n>=MAX?'disabled':''}>Ajouter un ordinateur</button>${s.players.some(p=>p.b)?'<p class="note" style="margin-top:10px">Si la partie est pleine, un ordinateur laisse sa place au joueur qui arrive.</p>':''}`:''}</section>
  ${n>6&&M.vary?(host?`<section class="sheet"><h3>Nombre de tours</h3><div class="seg" role="group" aria-label="Nombre de tours">${Array.from({length:n-5},(_,k)=>`<button data-r="${k+6}" aria-pressed="${s.total===k+6}">${k+6}</button>`).join('')}</div><p class="note" style="margin-top:10px">Chaque carnet passera entre ${s.total} mains${s.total===n?', donc chez tout le monde':''}.</p></section>`:`<p style="color:#fff;text-align:center;font-weight:700">Partie en ${s.total} tours</p>`):''}
  ${host?`<section class="sheet"><h3>Chrono</h3><div class="seg" role="group" aria-label="Chrono">${['Sans','Normal','Rapide'].map((t,k)=>`<button data-ch="${k}" aria-pressed="${s.set.chrono===k}">${t}</button>`).join('')}</div>
- <p class="note" style="margin-top:10px">${id==='toile'?'Pas de chrono dans ce mode : c’est voulu.':id==='copie'?'Ce mode est toujours chronométré, de plus en plus vite. « Rapide » le corse encore.':['Chacun prend son temps.','2 minutes pour dessiner, 1 minute pour écrire.','1 minute pour dessiner, 30 secondes pour écrire.'][s.set.chrono]}</p></section>
+ <p class="note" style="margin-top:10px">${id==='toile'?'Pas de chrono dans ce mode : c’est voulu.':id==='copie'?'Ce mode est toujours chronométré, de plus en plus vite. « Rapide » le corse encore.':['Chacun prend son temps.','2 minutes pour dessiner, 1 minute pour écrire. À la fin du temps, la page part toute seule.','1 minute pour dessiner, 30 secondes pour écrire. À la fin du temps, la page part toute seule.'][s.set.chrono]}</p></section>
  <button class="go big" id="start" ${few?'disabled':''}>${few?'Il faut au moins '+M.min+' joueurs':n<2?'Commencer seul':'Commencer à '+n+' joueurs'}</button>`
  :`<p style="color:#fff;text-align:center;font-weight:700">L’hôte lance la partie quand tout le monde est là.</p>`}</main>`;
  bindTop();paintIcons($('#app'));if(host)$('#modes').onclick=openModes;
@@ -796,7 +803,7 @@ function writeScreen(){
  ${first?`<section class="sheet stack"><h3>Pas d’idée ?</h3>${Object.keys(sets).length>1?`<div class="seg" role="group" aria-label="Type d’idée">${Object.keys(sets).map(k=>`<button data-i="${k}" aria-pressed="${k===C.ideas}">${k}</button>`).join('')}</div>`:''}<div class="ideas" id="ideas"></div><button class="alt" id="more">D’autres idées</button></section>`:''}</main>`;
  bindTop();ready();
  if($('#see'))drawAll($('#see').getContext('2d',{willReadFrequently:true}),pv.s);
- const w=$('#w'),ok=$('#ok');w.oninput=()=>ok.disabled=!clean(w.value,max);
+ const w=$('#w'),ok=$('#ok');w.oninput=()=>{ok.disabled=!clean(w.value,max);draft(()=>({k:'t',v:clean(w.value,max)}))};
  const send=()=>{const v=clean(w.value,max);if(v)submit({k:'t',v})};ok.onclick=send;w.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send()}};
  C.auto=()=>submit({k:'t',v:clean(w.value,max)});
  if(first){
@@ -874,7 +881,7 @@ function drawScreen(){
  bindTop();ready();
  const pad=$('#pad'),bx=$('#base').getContext('2d',{willReadFrequently:true}),lx=$('#live').getContext('2d');
  const ui=()=>{$$('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===D.col));$('#own').parentNode.setAttribute('aria-pressed',!COLS.includes(D.col));$$('[data-t]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.t===D.tool));$('#shp').setAttribute('aria-pressed',D.tool===4||D.tool===20);$('#cat').setAttribute('aria-pressed',D.tool===20);$('#hint').textContent=D.tool===20?'Touche la feuille pour poser, glisse pour la taille':lines&&ops.length?(ops.length<3?'Encore '+(3-ops.length)+(ops.length<2?' traits':' trait'):'Tes trois traits sont posés'):br.hint;$('#shp').innerHTML=`<svg viewBox="0 0 24 24"${D.full&&D.shape>4?' style="fill:currentColor"':''}>${SH[D.shape][1]}</svg>`;$$('[data-s]').forEach(b=>{b.setAttribute('aria-pressed',D.tool!==20&&+b.dataset.s===D.shape);b.classList.toggle('plein',D.full&&+b.dataset.s>4)});$('#full').setAttribute('aria-checked',D.full);$$('[data-w]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.w===D.w));$('#undo').disabled=$('#bin').disabled=$('#ok').disabled=!ops.length;$('#redo').disabled=!redo.length};
- const save=()=>{store.set(dk,JSON.stringify(ops));ui()};
+ const save=()=>{store.set(dk,JSON.stringify(ops));ui();draft(()=>({k:'d',s:ops}))};
  const full=()=>drawAll(bx,[...lock,...ops]);full();ui();
  const setCol=c=>{D.col=c;if(D.tool===2)D.tool=0;ui()};
  $$('[data-c]').forEach(b=>b.onclick=()=>{sfx('pop');setCol(b.dataset.c)});$('#own').oninput=e=>setCol(e.target.value);$('#own').onclick=e=>setCol(e.target.value);
@@ -910,12 +917,14 @@ function drawScreen(){
  $('#ok').onclick=()=>{if(ops.length)send()};C.auto=send;
 }
 addEventListener('keydown',e=>{if(C.keys&&$('#pad'))C.keys(e)});
-function submit(e){const s=C.st;if(!s||s.phase!=='play'||s.players[s.you].done)return;C.auto=null;C.sent={t:'sub',gid:s.gid,round:s.round,e};sfx('ok');const b=$('#ok');if(b){b.disabled=true;b.textContent='Envoi…'}toHost(C.sent)}
+let draftT=0;
+function draft(get){clearTimeout(draftT);if(!C.end)return;const g=C.st.gid,r=C.st.round;draftT=setTimeout(()=>{const s=C.st;if(s&&s.phase==='play'&&s.gid===g&&s.round===r&&!s.players[s.you].done&&!C.sent)toHost({t:'draft',gid:g,round:r,e:get()})},900)}
+function submit(e){clearTimeout(draftT);const s=C.st;if(!s||s.phase!=='play'||s.players[s.you].done)return;C.auto=null;C.sent={t:'sub',gid:s.gid,round:s.round,e};sfx('ok');const b=$('#ok');if(b){b.disabled=true;b.textContent='Envoi…'}toHost(C.sent)}
 
 /* attente */
 function waiting(){
  const s=C.st,host=N.role==='host',late=s.players.filter(p=>!p.done).length,last=s.round===s.total-1;C.auto=null;cover(s.players[s.you].c);
- $('#app').innerHTML=`<main class="wrap">${roundTop()}<section class="sheet"><h2>${last?'Dernier tour bouclé !':'C’est envoyé !'}</h2><p style="margin-bottom:14px">${late===1?'Il ne manque plus qu’un joueur.':'On attend encore '+late+' joueurs.'}</p>
+ $('#app').innerHTML=`<main class="wrap">${roundTop()}<section class="sheet"><h2>${C.late===C.key.slice(0,-1)+'t'?'Temps écoulé !':last?'Dernier tour bouclé !':'C’est envoyé !'}</h2>${C.late===C.key.slice(0,-1)+'t'?'<p style="margin-bottom:8px;font-weight:700">'+(!C.sent||(C.sent.e.k==='d'?C.sent.e.s.length:C.sent.e.v)?'Ta page a été validée telle quelle.':'Ta page est partie vide.')+'</p>':''}<p style="margin-bottom:14px">${late===1?'Il ne manque plus qu’un joueur.':'On attend encore '+late+' joueurs.'}</p>
  <ul class="plist">${s.players.map((p,i)=>`<li>${nb(p)}<span class="n">${esc(p.n)}</span><span class="tag ${p.done?'ok':p.on?'':'off'}">${p.gone?'parti':p.done?'prêt':!p.on?'déconnecté':({write:'écrit…',draw:'dessine…',guess:s.set.mode==='histoire'?'écrit…':'devine…'})[MODES[s.set.mode].kind(s.round,s.total)]}</span>${host&&!p.done&&!p.b?`<button class="alt" data-skip="${i}">Passer</button>`:''}</li>`).join('')}</ul>
  ${host?'<p class="note" style="margin-top:12px">« Passer » laisse un ordinateur jouer ce tour à la place du joueur.</p>':''}</section></main>`;
  bindTop();ready();$$('[data-skip]').forEach(b=>b.onclick=()=>{const i=+b.dataset.skip,r=H.round;ask('Passer son tour ?','Un ordinateur jouera ce tour à la place '+de(s.players[i].n)+'.','Passer',()=>{if(H&&H.round===r)hostSkip(i)})});
@@ -1058,12 +1067,15 @@ function peek(b){
  $('#app').innerHTML=`<main class="wrap show"><div class="owner"><span>Le carnet de</span><h2>${esc(o.n)}</h2></div><div class="stack" id="items"></div><div class="foot"><button class="go big" id="bk">Retour aux carnets</button></div></main>`;
  const id=C.st.set.mode;if(MODES[id].whole)$('#items').append(wholeEl(id,it,P));else it.forEach((e,k)=>$('#items').append(itemEl(e,k,P,false,it,id)));const v=verdictEl(it,id);if(v)$('#items').append(v);$('#items').append(keepBtn(b));$('#bk').onclick=()=>{C.peek=null;scrollTo(0,0);endScreen(false)};
 }
-const HURRY=15;
+const HURRY=15,SOON=30;
+/* première annonce, plus discrète que le réveil des 15 secondes */
+function soon(n){const old=$('#soon');if(old)old.remove();const e=document.createElement('div');e.id='soon';e.setAttribute('role','status');e.innerHTML=clock(100,n)+'<span>Plus que '+n+' secondes</span>';($('#dlg').open?$('#dlg'):document.body).append(e);sfx('soon');setTimeout(()=>e.remove(),2600)}
 const clock=(p,n)=>`<span class="clk${n==null?' wait':''}" style="--p:${p}"><i></i>${n==null?'':`<b>${n}</b>`}</span>`;
 function hurryUp(on,p,n){
- let a=$('#alarm');document.body.classList.toggle('hurry',on);if(!on){if(a)a.remove();C.alarm='';return}
+ const host=$('#dlg').open?$('#dlg'):document.body;let a=$('#alarm');document.body.classList.toggle('hurry',on);if(!on){if(a)a.remove();C.alarm='';return}
  const id=C.key+(n==null?'w':'t');
- if(C.alarm!==id||!a){if(a)a.remove();C.alarm=id;a=document.createElement('div');a.id='alarm';a.className=n==null?'wait':'';a.setAttribute('role','status');a.innerHTML=`<div>${clock(p,n)}${n==null?'On n’attend plus que toi !':'Dépêche-toi !'}</div>`;document.body.append(a);sfx('alarm')}
+ if(C.alarm!==id||!a){if(a)a.remove();C.alarm=id;a=document.createElement('div');a.id='alarm';a.className=n==null?'wait':'';a.setAttribute('role','status');a.innerHTML=`<div>${clock(p,n)}${n==null?'On n’attend plus que toi !':'Plus que '+n+' secondes !'}</div>`;host.append(a);sfx('alarm')}
+ if(a.parentNode!==host){a.classList.add('calm');host.append(a)}
  a.querySelector('.clk').style.setProperty('--p',p);const b=a.querySelector('b');if(b)b.textContent=n;
 }
 setInterval(()=>{const t=$('#timer'),s=C.st;if(!t||!s||s.phase!=='play'){hurryUp(false);return}
@@ -1072,11 +1084,12 @@ setInterval(()=>{const t=$('#timer'),s=C.st;if(!t||!s||s.phase!=='play'){hurryUp
   /* sans chrono : l'horloge sort quand un autre joueur humain a fini et qu'il ne manque que toi */
   const last=!me&&!C.sent&&s.players.every((p,i)=>i===s.you||p.done)&&s.players.some((p,i)=>i!==s.you&&!p.b&&!p.gone);
   t.classList.toggle('low',last);if(last){if(!t.firstChild)t.innerHTML=clock(0)}else t.textContent='';hurryUp(last,0);return}
+ const was=C.ago&&C.ago.k===C.key?C.ago.l:0,lft=Math.ceil((C.end-Date.now())/1000);C.ago={k:C.key,l:lft};if(was>SOON&&lft<=SOON&&lft>HURRY&&!me&&!C.sent)soon(lft);
  const ms=Math.max(0,C.end-Date.now()),l=Math.ceil(ms/1000),low=l>0&&l<=HURRY&&!me&&!C.sent,p=Math.min(100,ms/HURRY/10).toFixed(1);t.classList.toggle('low',low);
  if(low){const k=t.querySelector('.clk');if(!k)t.innerHTML=clock(p,l);else{k.style.setProperty('--p',p);k.querySelector('b').textContent=l}if(C.tick!==l){C.tick=l;if(l<HURRY)sfx('tick',l)}}
  else t.textContent=Math.floor(l/60)+':'+String(l%60).padStart(2,'0');
  hurryUp(low,p,l);
- if(!l&&C.auto){const f=C.auto;C.auto=null;f()}},250);
+ if(!l&&C.auto){const f=C.auto;C.auto=null;C.late=C.key;if($('#dlg').open)$('#dlg').close();f()}},250);
 $('meta[name=description]').content='Un mot, un dessin, un mot… 15 modes de jeu de dessin en réseau jusqu’à 12 joueurs, avec un code à partager et des ordinateurs pour compléter.';
 home();
 </script>
