@@ -176,6 +176,7 @@ dialog::backdrop{background:rgba(15,16,45,.6)}
 .pt{margin-left:auto;background:var(--sun);border-radius:20px;padding:2px 11px;animation:rise .4s}.who span:last-of-type{flex:1}
 .film .row{margin:8px 0}.film .view,.body canvas{margin-top:26px}.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.strip figure{margin:0;flex:none;width:84px;font-size:12.5px;text-align:center;overflow:hidden;text-overflow:ellipsis}.strip canvas{width:84px;height:84px;border:2px solid var(--line);border-radius:8px;display:block}
 .body canvas{display:block;width:min(100%,300px);margin-inline:auto;margin-bottom:14px}
+.keep{align-self:center}.garder .seg{margin-bottom:12px}.shots{display:flex;gap:8px;overflow-x:auto;min-height:150px;align-items:center;margin-bottom:8px}.shots img{height:150px;border:2px solid var(--line);border-radius:8px;flex:none;margin:auto}#kmsg{margin-bottom:12px}
 dialog.catalog{max-width:640px;width:calc(100% - 16px);height:min(760px,calc(100dvh - 16px));max-height:none;padding:14px;overflow:hidden}
 dialog.catalog[open]{display:flex;flex-direction:column;gap:10px}
 .catalog .row{margin:0}.catalog h2{flex:1;margin:0}.catalog .row button{flex:none;min-height:42px}
@@ -703,7 +704,7 @@ function render(){
  let key=s.phase+s.gid;
  if(s.phase==='play')key+='r'+s.round+(me.done?'w':'t');
  if(s.phase==='show')key+='b'+s.show.b;
- const fresh=key!==C.key;C.key=key;if(fresh){scrollTo(0,0);if($('#dlg').open)$('#dlg').close()}
+ const fresh=key!==C.key;C.key=key;if(fresh){scrollTo(0,0);if($('#dlg').open&&!($('#dlg').className==='garder'&&(s.phase==='show'||s.phase==='end')))$('#dlg').close()}
  if(s.phase==='lobby'){if(fresh)C.peek=null;lobby()}
  else if(s.phase==='play'){
   if(me.done)waiting(fresh);
@@ -958,12 +959,85 @@ function verdictEl(items,id){
  const a=t[0].v,z=t[t.length-1].v,same=norm(a)===norm(z);
  d.innerHTML=`<h3>${same?'Mot intact !':'Mot croqué !'}</h3><p>${same?'« '+esc(a)+' » a survécu à tout le monde.':'De « '+esc(a)+' » à « '+esc(z)+' ».'}</p>`;return d;
 }
+/* ---------- garder les dessins : enregistrer ou envoyer ---------- */
+const slug=t=>(flatTxt(t).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'joueur').slice(0,30);
+const toFile=(c,name,type,q)=>new Promise((ok,ko)=>c.toBlob(b=>b?ok(new File([b],name,{type})):ko(new Error('image')),type,q));
+const pageCanvas=(id,B,k)=>{const c=mkCanvas();drawAll(c.getContext('2d',{willReadFrequently:true}),[...underlay(id,B,k),...B[k].s]);return c};
+function wrapText(x,t,w){const L=[];let l='';for(let m of t.split(' ')){while(x.measureText(m).width>w){let n=m.length-1;while(n>1&&x.measureText(m.slice(0,n)).width>w)n--;if(l){L.push(l);l=''}L.push(m.slice(0,n));m=m.slice(n)}const a=l?l+' '+m:m;if(l&&x.measureText(a).width>w){L.push(l);l=m}else l=a}if(l)L.push(l);return L}
+/* le carnet entier sur une seule longue image */
+async function bookImage(b){
+ const id=C.st.set.mode,P=C.st.players,B=C.books[b],o=P[b],W=800,hand='"Patrick Hand","Comic Sans MS",cursive',disp='"Bagel Fat One","Arial Rounded MT Bold",sans-serif';
+ const c=document.createElement('canvas'),x=c.getContext('2d'),who=e=>(P[e.by]||{n:'?'}).n;
+ const rows=id==='bonhomme'?[{body:bodyEl(B,P).querySelector('canvas'),h:1200}]:B.map((e,k)=>{if(e.k==='t'){x.font='40px '+hand;const L=wrapText(x,e.v,640);return {e,k,L,h:92+L.length*48}}return {e,k,h:e.x&&!underlay(id,B,k).length?150:790}});
+ c.width=W;c.height=190+rows.reduce((a,r)=>a+r.h+20,0)+50;
+ x.fillStyle=COVERS[o.c];x.fillRect(0,0,W,c.height);x.fillStyle='#fff';x.font='700 24px Figtree,sans-serif';x.fillText('Le carnet de',40,56);x.font='70px '+disp;x.fillText(o.n,38,132,W-76);x.font='700 20px Figtree,sans-serif';x.fillText(MODES[id].n,40,168);
+ let y=190;
+ for(const r of rows){
+  x.fillStyle='#fff';x.beginPath();x.roundRect?x.roundRect(24,y,W-48,r.h,22):x.rect(24,y,W-48,r.h);x.fill();
+  if(r.body){const w=r.h*500/1380-14;x.drawImage(r.body,(W-w)/2,y+10,w,r.h-20)}
+  else{x.fillStyle='#1c1d3d';x.font='800 23px Figtree,sans-serif';x.fillText(who(r.e)+' '+(r.e.x?(r.e.k==='d'?'n’a rien dessiné':'a passé son tour'):verbOf(id,r.k,r.e)),50,y+46,W-100);
+   if(r.L){x.font='40px '+hand;r.L.forEach((l,i)=>x.fillText(l,60,y+98+i*48))}
+   else if(r.h>200){const p=pageCanvas(id,B,r.k);x.drawImage(p,50,y+66,700,700);p.width=1;x.strokeStyle='#dfe3f7';x.lineWidth=3;x.strokeRect(50,y+66,700,700)}
+   else{x.fillStyle='#5b5d80';x.font='500 22px Figtree,sans-serif';x.fillText('Page blanche',50,y+100)}}
+  y+=r.h+20;await new Promise(q=>setTimeout(q));
+ }
+ x.fillStyle='#fff';x.font='26px '+disp;x.fillText('Croque-Mots',40,c.height-24);
+ const f=await toFile(c,'croque-mots-carnet-'+(b+1)+'-'+slug(o.n)+'.jpg','image/jpeg',.9);c.width=1;return f;
+}
+/* GIF animé en boucle, pour les modes qui font un film */
+function gif(frames,W,Q,cs){
+ const out=[],w16=v=>out.push(v&255,v>>8),hist=new Map(),key=(d,i)=>(d[i]>>3)<<10|(d[i+1]>>3)<<5|d[i+2]>>3;
+ frames.forEach(d=>{for(let i=0;i<d.length;i+=4){const k=key(d,i);let h=hist.get(k);if(!h)hist.set(k,h=[0,d[i],d[i+1],d[i+2]]);h[0]++}});
+ const pal=[...hist.values()].sort((a,b)=>b[0]-a[0]).slice(0,256).map(h=>h.slice(1)),near=new Map();
+ const idx=(d,i)=>{const k=key(d,i);let v=near.get(k);if(v===undefined){let m=1e9;v=0;pal.forEach((p,j)=>{const e=(p[0]-d[i])**2+(p[1]-d[i+1])**2+(p[2]-d[i+2])**2;if(e<m){m=e;v=j}});near.set(k,v)}return v};
+ for(const ch of 'GIF89a')out.push(ch.charCodeAt(0));w16(W);w16(Q);out.push(0xf7,0,0);for(let i=0;i<256;i++)out.push(...(pal[i]||[0,0,0]));
+ out.push(0x21,0xff,11);for(const ch of 'NETSCAPE2.0')out.push(ch.charCodeAt(0));out.push(3,1,0,0,0);
+ for(const d of frames){
+  out.push(0x21,0xf9,4,4);w16(cs);out.push(0,0,0x2c);w16(0);w16(0);w16(W);w16(Q);out.push(0,8);
+  const by=[];let bits=0,nb=0,size=9,next=258,T=new Map();const put=v=>{bits|=v<<nb;nb+=size;while(nb>=8){by.push(bits&255);bits>>>=8;nb-=8}};
+  put(256);let cur=idx(d,0);for(let i=4;i<d.length;i+=4){const v=idx(d,i),k=cur<<8|v,t=T.get(k);if(t!==undefined){cur=t;continue}put(cur);if(next<4096){T.set(k,next);if(next===1<<size&&size<12)size++;next++}else{put(256);T=new Map();next=258;size=9}cur=v}
+  put(cur);put(257);if(nb)by.push(bits&255);for(let i=0;i<by.length;i+=255){const n=Math.min(255,by.length-i);out.push(n);for(let j=0;j<n;j++)out.push(by[i+j])}out.push(0);
+ }
+ out.push(0x3b);return new Uint8Array(out);
+}
+async function filmGif(b){
+ const id=C.st.set.mode,B=C.books[b],F=[],m=document.createElement('canvas');m.width=m.height=480;const x=m.getContext('2d',{willReadFrequently:true});
+ for(let k=id==='decor'&&B.length>1?1:0;k<B.length;k++){const p=pageCanvas(id,B,k);x.drawImage(p,0,0,480,480);p.width=1;F.push(x.getImageData(0,0,480,480).data);await new Promise(q=>setTimeout(q))}
+ return new File([gif(F,480,480,38)],'croque-mots-film-'+(b+1)+'-'+slug(C.st.players[b].n)+'.gif',{type:'image/gif'});
+}
+async function pagesOf(b){const id=C.st.set.mode,B=C.books[b],L=[];for(let k=0;k<B.length;k++){if(B[k].k!=='d'||(B[k].x&&!underlay(id,B,k).length))continue;const c=pageCanvas(id,B,k);L.push(await toFile(c,'croque-mots-'+(b+1)+'-'+(k+1)+'-'+slug((C.st.players[B[k].by]||{n:''}).n)+'.png','image/png'));c.width=1}return L}
+const bookFile=b=>MODES[C.st.set.mode].film?filmGif(b):bookImage(b);
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const canSend=L=>{try{return !!(navigator.canShare&&navigator.canShare({files:L}))&&(IOS||matchMedia('(pointer:coarse)').matches)}catch(e){return false}};
+async function download(L){for(const f of L){const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);if(L.length>1)await new Promise(q=>setTimeout(q,350))}}
+/* les images sont préparées d'abord : le partage doit partir directement du clic */
+function keepBox(list){
+ sfx('tap');const d=$('#dlg'),film=MODES[C.st.set.mode].film,texts=!list.some(b=>C.books[b].some(e=>e.k==='d')),all=list.length>1;let sep=false,L=[],run=0,urls=[];
+ d.className='garder';d.addEventListener('close',()=>{d.className='';run++;urls.forEach(u=>URL.revokeObjectURL(u))},{once:true});
+ d.innerHTML=`<h2>${all?'Garder tous les carnets':'Garder ce carnet'}</h2>${texts?'':`<div class="seg" role="group" aria-label="Format"><button data-f="0">${film?'Film animé':all?'Un par carnet':'Carnet entier'}</button><button data-f="1">Dessins séparés</button></div>`}<div class="shots" id="shots"></div><p class="note" id="kmsg" role="status"></p><div class="stack"><button class="go" id="ksave" disabled>Enregistrer</button><button class="alt" id="kmail" disabled>Envoyer par mail</button><button class="alt" id="kx">Fermer</button></div>`;
+ const say=(t,e)=>{const m=$('#kmsg');if(m){m.textContent=t;m.className=e?'err':'note'}};
+ const make=async()=>{const me=++run;L=[];$('#ksave').disabled=$('#kmail').disabled=true;say('Préparation des images…');$('#shots').innerHTML='';$$('[data-f]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.f==='1')===sep));
+  try{await document.fonts.ready;const out=[];for(const b of list){if(sep)out.push(...await pagesOf(b));else out.push(await bookFile(b));if(run!==me)return}
+   L=out;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];L.slice(0,12).forEach(f=>{const i=new Image(),u=URL.createObjectURL(f);urls.push(u);i.src=u;i.alt=f.name;$('#shots').append(i)});
+   if(!L.length){say('Aucun dessin à garder dans ce carnet.');return}
+   say(L.length>1?L.length+' images prêtes.':film&&!sep?'Le film est prêt, en GIF animé.':'L’image est prête.');$('#ksave').disabled=$('#kmail').disabled=false}
+  catch(e){if(run===me)say('Les images n’ont pas pu être créées. Réessaie.',true)}};
+ $$('[data-f]').forEach(b=>b.onclick=()=>{sfx('tap');sep=b.dataset.f==='1';make()});
+ const share=async tip=>{try{await navigator.share({files:L,title:'Croque-Mots'});say(tip)}catch(e){if(e&&e.name!=='AbortError'){await download(L);say('Le partage n’a pas marché : les images sont dans tes téléchargements.')}}};
+ $('#ksave').onclick=()=>{sfx('ok');if(IOS&&canSend(L)){say(L.length>1?'Choisis « Enregistrer les images » dans le menu.':'Choisis « Enregistrer l’image » dans le menu.');share('C’est fait.')}else download(L).then(()=>say(L.length>1?'Images enregistrées dans tes téléchargements.':'Image enregistrée dans tes téléchargements.'))};
+ $('#kmail').onclick=()=>{sfx('ok');if(canSend(L)){say('Choisis Mail dans le menu : les images seront jointes.');share('C’est parti.');return}
+  download(L).then(()=>{say('Ton mail s’ouvre. Les images sont dans tes téléchargements : ajoute-les en pièce jointe.');location.href='mailto:?subject='+encodeURIComponent('Nos dessins Croque-Mots')+'&body='+encodeURIComponent('Voici les dessins de notre partie de Croque-Mots, en pièce jointe.\n\nPour rejouer : '+location.origin+location.pathname)})};
+ $('#kx').onclick=()=>d.close();if(!d.open)d.showModal();make();
+}
+function keepBtn(b){const e=document.createElement('button');e.className='ghost keep';e.textContent='Enregistrer ou envoyer';e.onclick=()=>keepBox([b]);return e}
+
 function showScreen(fresh){
  const s=C.st,{b,n}=s.show,items=C.books[b],P=s.players,o=P[b],id=s.set.mode,M=MODES[id];if(!items||!o){C.key='';return}
  if(fresh){cover(o.c);C.shown=0;$('#app').innerHTML=`<main class="wrap show"><div class="top"><b>Carnet ${b+1}/${P.length}</b>${muteBtn()}<button class="ghost" id="quit">Quitter</button></div><div class="owner"><span>Le carnet de</span><h2>${esc(o.n)}</h2></div><div class="stack" id="items"></div><div class="foot" id="foot"></div></main>`;bindTop();sfx('drum')}
  const box=$('#items'),from=C.shown;
  if(M.whole){if(n>from)box.append(wholeEl(id,items,P))}
  else for(let k=from;k<n&&k<items.length;k++){const el=itemEl(items[k],k,P,k===n-1&&k>=from,items,id);box.append(el);if(k===items.length-1){const v=verdictEl(items,id);if(v)box.append(v)}}
+ if(n>=items.length&&!box.querySelector('.keep'))box.append(keepBtn(b));
  (s.win||[]).forEach(k=>{const w=box.querySelector(`[data-k="${k}"] .who`);if(w&&!w.querySelector('.pt')){w.insertAdjacentHTML('beforeend','<b class="pt">+1</b>');if(k===n-1)setTimeout(()=>sfx('ready'),500)}});
  if(n>from){const e=items[n-1],end=M.word&&n===items.length&&items.filter(q=>q.k==='t').length>1;sfx(M.whole?'intact':e.k==='t'?'word':'page');if(end){const T=items.filter(q=>q.k==='t'),good=norm(T[0].v)===norm(T[T.length-1].v);setTimeout(()=>{if(C.key.endsWith('b'+b)&&C.st.phase==='show')sfx(good?'intact':'croque')},e.k==='d'&&!e.x?4300:750)}C.shown=n;if(n>1||from)setTimeout(()=>{const l=box.querySelectorAll('.sheet');l[l.length-1]&&l[l.length-1].scrollIntoView({behavior:'smooth',block:n===items.length?'start':'center'})},60)}
  const can=N.role==='host'||s.you===b,full=n>=items.length,lastB=b===P.length-1;
@@ -975,14 +1049,14 @@ function endScreen(fresh){
  cover(P[s.you].c);const rank=s.pts?P.map((p,i)=>({p,v:s.pts[i]||0})).sort((a,b)=>b.v-a.v):null;
  $('#app').innerHTML=`<main class="wrap"><div class="top"><b>Fin de la partie</b>${muteBtn()}<button class="ghost" id="quit">Quitter</button></div>
  ${rank?`<section class="sheet"><h2>${rank[0].v?(rank.filter(q=>q.v===rank[0].v).length>1?'Égalité en tête !':'Bravo '+esc(rank[0].p.n)+' !'):'Aucun mot n’a survécu'}</h2><ol class="plist">${rank.map(q=>`<li>${nb(q.p)}<span class="n">${esc(q.p.n)}</span><b>${q.v} point${q.v>1?'s':''}</b></li>`).join('')}</ol></section>`:''}
- <section class="sheet"><h2>Tous les carnets sont ouverts</h2><p class="note" style="margin-bottom:12px">Touche un carnet pour le relire à ton rythme.</p><ul class="plist">${P.map((p,i)=>{const t=(C.books[i]||[]).filter(e=>e.k==='t');return `<li>${nb(p)}<span class="n">${esc(p.n)}${t[0]?`<br><span class="note" style="font-weight:500">${esc(t[0].v)}</span>`:''}</span><button class="alt" data-p="${i}">Relire</button></li>`}).join('')}</ul></section>
+ <section class="sheet"><h2>Tous les carnets sont ouverts</h2><p class="note" style="margin-bottom:12px">Touche un carnet pour le relire à ton rythme.</p><ul class="plist">${P.map((p,i)=>{const t=(C.books[i]||[]).filter(e=>e.k==='t');return `<li>${nb(p)}<span class="n">${esc(p.n)}${t[0]?`<br><span class="note" style="font-weight:500">${esc(t[0].v)}</span>`:''}</span><button class="alt" data-p="${i}">Relire</button></li>`}).join('')}</ul><button class="alt" id="kall" style="width:100%;margin-top:14px">Tout enregistrer ou envoyer</button></section>
  ${host?'<button class="go big" id="again">Rejouer avec le même code</button>':'<p style="color:#fff;text-align:center;font-weight:700">L’hôte peut relancer une partie.</p>'}</main>`;
- bindTop();if(host)$('#again').onclick=hostLobby;$$('[data-p]').forEach(b=>b.onclick=()=>peek(+b.dataset.p));
+ bindTop();$('#kall').onclick=()=>keepBox(P.map((_,i)=>i).filter(i=>C.books[i]));if(host)$('#again').onclick=hostLobby;$$('[data-p]').forEach(b=>b.onclick=()=>peek(+b.dataset.p));
 }
 function peek(b){
  const P=C.st.players,it=C.books[b],o=P[b];if(!it)return;C.peek=b;cover(o.c);scrollTo(0,0);sfx('page');
  $('#app').innerHTML=`<main class="wrap show"><div class="owner"><span>Le carnet de</span><h2>${esc(o.n)}</h2></div><div class="stack" id="items"></div><div class="foot"><button class="go big" id="bk">Retour aux carnets</button></div></main>`;
- const id=C.st.set.mode;if(MODES[id].whole)$('#items').append(wholeEl(id,it,P));else it.forEach((e,k)=>$('#items').append(itemEl(e,k,P,false,it,id)));const v=verdictEl(it,id);if(v)$('#items').append(v);$('#bk').onclick=()=>{C.peek=null;scrollTo(0,0);endScreen(false)};
+ const id=C.st.set.mode;if(MODES[id].whole)$('#items').append(wholeEl(id,it,P));else it.forEach((e,k)=>$('#items').append(itemEl(e,k,P,false,it,id)));const v=verdictEl(it,id);if(v)$('#items').append(v);$('#items').append(keepBtn(b));$('#bk').onclick=()=>{C.peek=null;scrollTo(0,0);endScreen(false)};
 }
 const HURRY=15;
 const clock=(p,n)=>`<span class="clk${n==null?' wait':''}" style="--p:${p}"><i></i>${n==null?'':`<b>${n}</b>`}</span>`;
