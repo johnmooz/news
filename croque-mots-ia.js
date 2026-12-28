@@ -30,14 +30,14 @@ function run(img){if(!NET)load();const w=NET;let x=conv(img,28,1,16,w[0],w[1]);x
 /* on ne garde que le trait (fin, cadré), comme dans les croquis qui ont servi à l'entraînement */
 function raster(ops){
  ops=ops.flatMap(o=>o[0]===20?o[4]:[o]);
- let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const o of ops){if(o[0]===2||o[0]===3)continue;for(const [x,y] of outline(o)){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}}
+ let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const o of ops){if(o[0]===2||o[0]===3||o[0]===21)continue;for(const [x,y] of outline(o)){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}}
  if(c<a)return null;const S=224,cv=document.createElement('canvas');cv.width=cv.height=S;const x=cv.getContext('2d',{willReadFrequently:true}),k=196/Math.max(c-a,d-b,40),ox=(S-(c-a)*k)/2-a*k,oy=(S-(d-b)*k)/2-b*k;
  x.fillStyle='#000';x.fillRect(0,0,S,S);x.lineCap=x.lineJoin='round';
- for(const o of ops){if(o[0]===3)continue;const P=outline(o);x.strokeStyle=o[0]===2?'#000':'#fff';x.lineWidth=o[0]===2?o[2]*k:12;x.beginPath();x.moveTo(P[0][0]*k+ox,P[0][1]*k+oy);P.length<2?x.lineTo(P[0][0]*k+ox+.1,P[0][1]*k+oy):P.slice(1).forEach(p=>x.lineTo(p[0]*k+ox,p[1]*k+oy));x.stroke()}
+ for(const o of ops){if(o[0]===3||o[0]===21)continue;const P=outline(o);x.strokeStyle=o[0]===2?'#000':'#fff';x.lineWidth=o[0]===2?o[2]*k:12;x.beginPath();x.moveTo(P[0][0]*k+ox,P[0][1]*k+oy);P.length<2?x.lineTo(P[0][0]*k+ox+.1,P[0][1]*k+oy):P.slice(1).forEach(p=>x.lineTo(p[0]*k+ox,p[1]*k+oy));x.stroke()}
  const q=x.getImageData(0,0,S,S).data,im=new Float32Array(784);for(let i=0;i<S;i++)for(let j=0;j<S;j++)im[(i>>3)*28+(j>>3)]+=q[(i*S+j)*4]/255/64;return im}
 function outline(o){const p=o[3],t=o[0]%10;if(o[0]<4){const r=[];for(let i=0;i<p.length;i+=2)r.push([p[i],p[i+1]]);return r}
  let [a,b,c,d]=p,w=c-a,h=d-b;if(t===4)return [[a,b],[c,d]];if(t===5||t===7){const m=Math.max(Math.abs(w),Math.abs(h));w=w<0?-m:m;h=h<0?-m:m}
- if(t>6)return [[a,b],[a+w,b],[a+w,b+h],[a,b+h],[a,b]];const r=[];for(let i=0;i<=24;i++){const u=i/24*Math.PI*2;r.push([a+w/2+w/2*Math.cos(u),b+h/2+h/2*Math.sin(u)])}return r}
+ if(t===9)return [[a+w/2,b],[a+w,b+h],[a,b+h],[a+w/2,b]];if(t>6)return [[a,b],[a+w,b],[a+w,b+h],[a,b+h],[a,b]];const r=[];for(let i=0;i<=24;i++){const u=i/24*Math.PI*2;r.push([a+w/2+w/2*Math.cos(u),b+h/2+h/2*Math.sin(u)])}return r}
 function rank(ops){const im=raster(ops);if(!im)return [];return [...run(im)].map((p,i)=>({p,n:LABELS[i]})).sort((a,b)=>b.p-a.p).slice(0,5)}
 function guess(ops,hint){
  if(hint&&hint.length&&Math.random()<.45){const h=hint.length>1&&Math.random()<.25?[hint[Math.floor(Math.random()*hint.length)]]:hint;return h.join(' et ')}
