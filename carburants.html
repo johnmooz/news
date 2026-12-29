@@ -97,7 +97,7 @@ details{margin-top:22px;border-top:1px solid var(--line);padding-top:8px}summary
   <details><summary>À propos des prix</summary>
    <p class="soft">Prix déclarés par les stations, publiés par l'État sur <a href="https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/" target="_blank" rel="noopener">data.economie.gouv.fr</a> et mis à jour environ toutes les 10 minutes. Le prix affiché à la pompe fait foi.</p>
    <p class="soft">Un prix gris n'a pas été mis à jour depuis plus de 30 jours (90 pour l'E85 et le GPL)&nbsp;: il n'entre pas dans le classement. Les couleurs comparent les stations affichées entre elles.</p>
-   <p class="soft">Enseignes&nbsp;: © contributeurs OpenStreetMap. Carte et adresses&nbsp;: IGN Géoplateforme.</p>
+   <p class="soft">Enseignes&nbsp;: liste du projet <a href="https://github.com/Aohzan/hass-prixcarburant" target="_blank" rel="noopener">hass-prixcarburant</a> (Apache 2.0) et © contributeurs OpenStreetMap&nbsp;; certaines peuvent avoir changé. Carte et adresses&nbsp;: IGN Géoplateforme.</p>
   </details>
   <p><a href="index.html">← Portail</a></p>
  </div>
@@ -112,7 +112,8 @@ const FU={gazole:['Gazole','B7','c'],e10:['SP95-E10','E10','o'],sp95:['SP95','E5
 const RADS=[1,2,5,10,15,20,30];
 const mem={get(k,d){try{return JSON.parse(localStorage.getItem('carb-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('carb-'+k,JSON.stringify(v))}catch{}}};
 const S={place:null,all:[],fuel:mem.get('fuel','gazole'),h24:false,shown:40,sel:null,v:[],load:false};
-const NOMS=mem.get('noms',{}); // enseignes déjà trouvées, gardées dans le navigateur
+const NOMS=mem.get('noms',{}); // enseignes trouvées dans OpenStreetMap, gardées dans le navigateur
+const BASE={},base=fetch('carburants-enseignes.json').then(r=>r.json()).then(j=>{for(const[n,l]of Object.entries(j.enseignes))for(const i of l)BASE[i]=n}).catch(()=>{});
 if(!FU[S.fuel])S.fuel='gazole';
 $('rad').value=mem.get('rad',2);$('tank').value=mem.get('tank','50');
 const km=d=>d<1?Math.round(d*100)*10+' m':d.toLocaleString('fr-FR',{maximumFractionDigits:1})+' km';
@@ -157,15 +158,15 @@ async function go(place){
  draw();
  try{
   const w=`within_distance(geom,geom'POINT(${place.lon.toFixed(5)} ${place.lat.toFixed(5)})',${R}km)`;
-  const j=await getJSON(API+'?select='+encodeURIComponent(SEL)+'&where='+encodeURIComponent(w),{signal:sig});
-  S.all=j.filter(r=>r.geom).map(r=>{const o={id:String(r.id),lat:+r.geom.lat,lon:+r.geom.lon,adr:titre(r.adresse),ville:titre(r.ville),cp:r.cp,auto:r.pop==='A',h24:r.horaires_automate_24_24==='Oui',hor:r.horaires_jour||'',serv:liste(r.services_service),p:{},nom:NOMS[r.id]||''};
+  const j=await getJSON(API+'?select='+encodeURIComponent(SEL)+'&where='+encodeURIComponent(w),{signal:sig});await base;
+  S.all=j.filter(r=>r.geom).map(r=>{const o={id:String(r.id),lat:+r.geom.lat,lon:+r.geom.lon,adr:titre(r.adresse),ville:titre(r.ville),cp:r.cp,auto:r.pop==='A',h24:r.horaires_automate_24_24==='Oui',hor:r.horaires_jour||'',serv:liste(r.services_service),p:{},nom:BASE[+r.id]||NOMS[r.id]||''};
    for(const f in FU){const v=r[f+'_prix'],a=age(r[f+'_maj']);if(v!=null)o.p[f]={v:+v,a,old:vieux(f,a)};else if(r[f+'_rupture_type']==='temporaire')o.p[f]={out:true}}
    o.d=hav(place.lat,place.lon,o.lat,o.lon);return o}).filter(o=>Object.values(o.p).some(x=>x.v));
   S.load=false;draw();
   if(S.all.some(s=>!s.nom))enseignes(place,R,sig);
  }catch(e){if(sig.aborted)return;S.load=false;draw();$('sum').textContent='';fail("Le service officiel des prix ne répond pas. Vérifiez la connexion puis réessayez.")}
 }
-// Le fichier officiel ne donne pas l'enseigne : on la prend dans OpenStreetMap
+// Le fichier officiel ne donne pas l'enseigne : carburants-enseignes.json d'abord, OpenStreetMap pour les manquantes
 async function enseignes(p,R,signal){
  const q=`[out:json][timeout:20];nwr["amenity"="fuel"](around:${R*1000+300},${p.lat.toFixed(5)},${p.lon.toFixed(5)});out tags center;`;
  const A='https://overpass-api.de/api/interpreter',B='https://overpass.kumi.systems/api/interpreter';
@@ -174,7 +175,7 @@ async function enseignes(p,R,signal){
   const t=new AbortController(),off=()=>t.abort();signal.addEventListener('abort',off);const h=setTimeout(off,12000);
   const r=await fetch(u+'?data='+encodeURIComponent(q),{signal:t.signal});if(!r.ok)continue;
   const el=(await r.json()).elements.map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,ref:(e.tags['ref:FR:prix-carburants']||'').split(';').map(x=>x.trim().replace(/^0+/,'')),n:e.tags.brand||e.tags.name||e.tags.operator||''})).filter(e=>e.n&&e.lat);
-  for(const s of S.all){let m=el.find(e=>e.ref.includes(s.id.replace(/^0+/,'')));
+  for(const s of S.all){if(s.nom)continue;let m=el.find(e=>e.ref.includes(s.id.replace(/^0+/,'')));
    if(!m){let b=.15;for(const e of el){if(e.ref[0])continue;const d=hav(s.lat,s.lon,e.lat,e.lon);if(d<b){b=d;m=e}}}
    if(m)NOMS[s.id]=s.nom=m.n}
   clearTimeout(h);mem.set('noms',NOMS);
