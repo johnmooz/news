@@ -112,6 +112,7 @@ const FU={gazole:['Gazole','B7','c'],e10:['SP95-E10','E10','o'],sp95:['SP95','E5
 const RADS=[1,2,5,10,15,20,30];
 const mem={get(k,d){try{return JSON.parse(localStorage.getItem('carb-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('carb-'+k,JSON.stringify(v))}catch{}}};
 const S={place:null,all:[],fuel:mem.get('fuel','gazole'),h24:false,shown:40,sel:null,v:[],load:false};
+const NOMS=mem.get('noms',{}); // enseignes déjà trouvées, gardées dans le navigateur
 if(!FU[S.fuel])S.fuel='gazole';
 $('rad').value=mem.get('rad',2);$('tank').value=mem.get('tank','50');
 const km=d=>d<1?Math.round(d*100)*10+' m':d.toLocaleString('fr-FR',{maximumFractionDigits:1})+' km';
@@ -157,22 +158,26 @@ async function go(place){
  try{
   const w=`within_distance(geom,geom'POINT(${place.lon.toFixed(5)} ${place.lat.toFixed(5)})',${R}km)`;
   const j=await getJSON(API+'?select='+encodeURIComponent(SEL)+'&where='+encodeURIComponent(w),{signal:sig});
-  S.all=j.filter(r=>r.geom).map(r=>{const o={id:String(r.id),lat:+r.geom.lat,lon:+r.geom.lon,adr:titre(r.adresse),ville:titre(r.ville),cp:r.cp,auto:r.pop==='A',h24:r.horaires_automate_24_24==='Oui',hor:r.horaires_jour||'',serv:liste(r.services_service),p:{},nom:''};
+  S.all=j.filter(r=>r.geom).map(r=>{const o={id:String(r.id),lat:+r.geom.lat,lon:+r.geom.lon,adr:titre(r.adresse),ville:titre(r.ville),cp:r.cp,auto:r.pop==='A',h24:r.horaires_automate_24_24==='Oui',hor:r.horaires_jour||'',serv:liste(r.services_service),p:{},nom:NOMS[r.id]||''};
    for(const f in FU){const v=r[f+'_prix'],a=age(r[f+'_maj']);if(v!=null)o.p[f]={v:+v,a,old:vieux(f,a)};else if(r[f+'_rupture_type']==='temporaire')o.p[f]={out:true}}
    o.d=hav(place.lat,place.lon,o.lat,o.lon);return o}).filter(o=>Object.values(o.p).some(x=>x.v));
   S.load=false;draw();
-  if(S.all.length)enseignes(place,R,sig);
+  if(S.all.some(s=>!s.nom))enseignes(place,R,sig);
  }catch(e){if(sig.aborted)return;S.load=false;draw();$('sum').textContent='';fail("Le service officiel des prix ne répond pas. Vérifiez la connexion puis réessayez.")}
 }
 // Le fichier officiel ne donne pas l'enseigne : on la prend dans OpenStreetMap
 async function enseignes(p,R,signal){
  const q=`[out:json][timeout:20];nwr["amenity"="fuel"](around:${R*1000+300},${p.lat.toFixed(5)},${p.lon.toFixed(5)});out tags center;`;
- for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'])try{
-  const r=await fetch(u+'?data='+encodeURIComponent(q),{signal});if(!r.ok)continue;
+ const A='https://overpass-api.de/api/interpreter',B='https://overpass.kumi.systems/api/interpreter';
+ for(const [u,w] of [[A,0],[B,0],[A,4],[B,6],[A,12]])try{
+  if(w)await new Promise(z=>setTimeout(z,w*1000));signal.throwIfAborted();
+  const t=new AbortController(),off=()=>t.abort();signal.addEventListener('abort',off);const h=setTimeout(off,12000);
+  const r=await fetch(u+'?data='+encodeURIComponent(q),{signal:t.signal});if(!r.ok)continue;
   const el=(await r.json()).elements.map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,ref:(e.tags['ref:FR:prix-carburants']||'').split(';').map(x=>x.trim().replace(/^0+/,'')),n:e.tags.brand||e.tags.name||e.tags.operator||''})).filter(e=>e.n&&e.lat);
   for(const s of S.all){let m=el.find(e=>e.ref.includes(s.id.replace(/^0+/,'')));
    if(!m){let b=.15;for(const e of el){if(e.ref[0])continue;const d=hav(s.lat,s.lon,e.lat,e.lon);if(d<b){b=d;m=e}}}
-   if(m)s.nom=m.n}
+   if(m)NOMS[s.id]=s.nom=m.n}
+  clearTimeout(h);mem.set('noms',NOMS);
   if(!signal.aborted){draw(true);if(S.sel)open(S.sel)}return;
  }catch(e){if(signal.aborted)return}
 }
