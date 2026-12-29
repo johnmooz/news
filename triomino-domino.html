@@ -106,6 +106,7 @@ td small{display:block;color:#5c7188;font-size:12.5px;font-weight:500}
     <div><div class="lab">Joueurs autour de la table</div><div class="seg" id="nb"><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div></div>
     <div class="seats" id="seats"></div>
     <div id="varW"><div class="lab">Règle</div><div class="seg" id="vari"><button data-v="pioche">Avec pioche</button><button data-v="bloc">Sans pioche</button><button data-v="cinq">Les Cinq</button></div></div>
+    <div id="travW"><div class="lab">Doubles posés en travers de la ligne</div><div class="seg" id="trav"><button data-t="0">Non</button><button data-t="1">Autorisé</button></div></div>
     <div><div class="lab">Fin de partie</div><div class="seg" id="cible"></div></div>
     <div><div class="lab">Niveau de l'ordinateur</div><div class="seg" id="niv"><button data-l="0">Facile</button><button data-l="1">Normal</button><button data-l="2">Difficile</button></div></div>
   </div>
@@ -290,9 +291,9 @@ const recMode=(g,o)=>(g==='tri'?'Triomino':'Domino '+NOMV[o.v])+' · '+(o.but?o.
 const curO=()=>({v:opt.game==='dom'?opt.v:'',but:opt.but[opt.game]});
 const seats=()=>{const r=Object.values(net.rem);let j=0;return Array.from({length:opt.n},(_,i)=>{if(i===0)return{k:'h',name:nom};if(net.role==='host'&&r[j])return{k:'net',name:r[j].name,rid:r[j++].id};return{k:mode==='host'?'ai':opt.kinds[i],name:names[i]}})};
 const press=(s,at,v)=>$$(s+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[at]===String(v)));
-function paint(){press('.jeux','g',opt.game);press('#modes','m',mode);press('#nb','n',opt.n);press('#vari','v',opt.v);press('#niv','l',opt.lvl);press('#amb','a',opt.amb);
+function paint(){press('.jeux','g',opt.game);press('#modes','m',mode);press('#nb','n',opt.n);press('#vari','v',opt.v);press('#niv','l',opt.lvl);press('#trav','t',opt.trav?1:0);press('#amb','a',opt.amb);
   $('#cible').innerHTML=BUTS[opt.game].map(([v,l])=>`<button data-b="${v}" aria-pressed="${v===opt.but[opt.game]}">${l}</button>`).join('');
-  $('#varW').hidden=opt.game!=='dom';$('#pHost').hidden=mode!=='host';$('#pJoin').hidden=mode!=='join';$('#pCfg').hidden=mode==='join';$('#play').hidden=mode==='join';$('#playVR').hidden=mode==='join'||!V3.vrOk;
+  $('#varW').hidden=$('#travW').hidden=opt.game!=='dom';$('#pHost').hidden=mode!=='host';$('#pJoin').hidden=mode!=='join';$('#pCfg').hidden=mode==='join';$('#play').hidden=mode==='join';$('#playVR').hidden=mode==='join'||!V3.vrOk;
   $('#play').disabled=mode==='host'&&!net.t;$('#play').textContent=mode==='host'?'Lancer la partie':'Jouer';
   const act=document.activeElement;if(!(act&&act.closest&&act.closest('#seats')&&act.tagName==='INPUT'))
     $('#seats').innerHTML=seats().map((p,i)=>`<div class="seat"><i style="background:${COL[i]}"></i>${i===0?`<b>${esc(p.name)}</b><span class="st" style="padding-right:8px">toi</span>`:p.k==='net'?`<b>${esc(p.name)}</b><span class="st" style="padding-right:8px">en ligne</span>`:`<input type="text" maxlength="14" value="${esc(p.name)}" data-i="${i}" aria-label="Nom du joueur ${i+1}">${mode==='host'?'<span class="st" style="padding-right:8px">place libre ou ordi</span>':`<select data-i="${i}" aria-label="Type du joueur ${i+1}"><option value="ai"${p.k==='ai'?' selected':''}>Ordinateur</option><option value="h"${p.k==='h'?' selected':''}>Sur cet appareil</option></select>`}`}</div>`).join('')}
@@ -303,7 +304,7 @@ function bindSetup(){$$('.jeux button').forEach(b=>{const c=b.querySelector('can
       else[[6,6,-.25,40],[5,3,.12,88]].forEach(([p,q,r,X])=>{x.save();x.translate(X,31);x.rotate(r);x.shadowColor='#0005';x.shadowBlur=5;drawDom(x,27,p,q);x.restore()})};go();document.fonts&&document.fonts.load("20px 'Bowlby One'").then(go).catch(()=>{});
     b.onclick=()=>{opt.game=g;snd('pick');save();paint();recs();demo()}});
   const seg=(s,f)=>$(s).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;f(b.dataset);snd('pick');save();paint();recs()});
-  seg('#nb',d=>{opt.n=+d.n;if(mode==='host')sync()});seg('#vari',d=>opt.v=d.v);seg('#niv',d=>opt.lvl=+d.l);seg('#cible',d=>opt.but[opt.game]=+d.b);seg('#amb',d=>{opt.amb=d.a;V3.amb()});
+  seg('#nb',d=>{opt.n=+d.n;if(mode==='host')sync()});seg('#vari',d=>opt.v=d.v);seg('#niv',d=>opt.lvl=+d.l);seg('#trav',d=>{opt.trav=+d.t;V3.update()});seg('#cible',d=>opt.but[opt.game]=+d.b);seg('#amb',d=>{opt.amb=d.a;V3.amb()});
   $('#modes').onclick=e=>{const b=e.target.closest('button');if(b){snd('pick');setMode(b.dataset.m)}};
   $('#nom').value=nom;$('#nom').oninput=e=>{nom=e.target.value.trim().slice(0,14)||'Joueur';save();paint();if(net.role==='host')sync();else hello()};
   $('#dnom').onclick=()=>{nom=rnd(HUM.filter(n=>n!==nom));$('#nom').value=nom;snd('pick');save();paint();if(net.role==='host')sync();else hello()};
@@ -379,14 +380,14 @@ function regles(){box(`<h2>Triomino</h2><ul><li>56 triangles numérotés de 0 à
 async function classement(){box('<h2>Classement</h2><p>Chargement…</p>');let L=[];try{L=(await HighScore.tousLesRecords()).filter(r=>r.jeu==='triomino-domino'&&r.scores.length)}catch(e){}
   if($('#ov').hidden)return;const cur=recMode(opt.game,curO());L.sort((a,b)=>(b.mode===cur)-(a.mode===cur)||String(a.mode).localeCompare(b.mode));
   box(`<h2>Meilleurs scores</h2>${L.map(r=>`<div><div class="lab">${esc(r.mode||'')}</div><table>${r.scores.map((s,i)=>`<tr${i?'':' class="w"'}><td>${i+1}. ${esc(s.joueur)}<small>${esc([s.remarque,HighScore.formatDate(s.date)].filter(Boolean).join(' · '))}</small></td><td>${s.score} pts</td></tr>`).join('')}</table></div>`).join('')||'<p>Aucun score pour l\'instant. Finis une partie pour ouvrir le classement.</p>'}<button class="btn go" data-a="close">Fermer</button>`)}
-function menu(){box(`<h2>Menu</h2><button class="btn" data-a="snd">Bruitages : ${SND?'oui':'non'}</button><button class="btn" data-a="mus">Musique : ${MUS?'oui':'non'}</button><button class="btn" data-a="lum">Lumière : ${{jour:'plein jour',soir:'couchant',nuit:'nuit'}[opt.amb]}</button><button class="btn" data-a="rec">Classement</button><button class="btn" data-a="regles">Règles du jeu</button><button class="btn" data-a="quit">Quitter la partie</button><button class="btn go" data-a="close">Reprendre</button>`)}
+function menu(){box(`<h2>Menu</h2><button class="btn" data-a="snd">Bruitages : ${SND?'oui':'non'}</button><button class="btn" data-a="mus">Musique : ${MUS?'oui':'non'}</button><button class="btn" data-a="lum">Lumière : ${{jour:'plein jour',soir:'couchant',nuit:'nuit'}[opt.amb]}</button>${V&&V.game==='dom'?`<button class="btn" data-a="trav">Doubles en travers : ${opt.trav?'oui':'non'}</button>`:''}<button class="btn" data-a="rec">Classement</button><button class="btn" data-a="regles">Règles du jeu</button><button class="btn" data-a="quit">Quitter la partie</button><button class="btn go" data-a="close">Reprendre</button>`)}
 function setVue(v){vue=v;store.set('vue',v);$('#b3d').textContent=v==='3d'?'2D':'3D';V3.recentre()}
 function bindGame(){$('#b3d').onclick=()=>{snd('pick');setVue(vue==='3d'?'2d':'3d')};$('#bctr').onclick=()=>V3.recentre();$('#bmenu').onclick=menu;$('#bvr').onclick=()=>V3.enterVR();setVue(vue);
   $('#acts').onclick=e=>{const b=e.target.closest('[data-a]');if(b)run(b.dataset.a)};
   $('#ov').onclick=e=>{const b=e.target.closest('[data-a]'),k=b?b.dataset.a:e.target.id==='ov'&&!(V&&V.gate)?'close':'';if(!k)return;
     if(k==='close'){closeOv();if(screen==='game'&&V.ph!=='play')$('#acts').innerHTML=V.host?`<button class="btn" data-a="${V.ph==='over'?'encore':'suite'}">${V.ph==='over'?'Rejouer':'Manche suivante'}</button>`:''}
     else if(k==='snd'){SND=!SND;store.set('snd',SND);mix();menu()}else if(k==='mus'){MUS=!MUS;store.set('mus',MUS);ac();mix();menu()}else if(k==='lum'){opt.amb={jour:'soir',soir:'nuit',nuit:'jour'}[opt.amb];save();V3.amb();menu()}
-    else if(k==='rec')classement();else if(k==='regles')regles();else if(k==='menu')menu();else run(k)};
+    else if(k==='trav'){opt.trav=opt.trav?0:1;save();V3.update();menu()}else if(k==='rec')classement();else if(k==='regles')regles();else if(k==='menu')menu();else run(k)};
   addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#ov').hidden){if(!(V&&V.gate))closeOv()}else if(screen==='game')menu();return}
     if(screen!=='game'||!$('#ov').hidden)return;const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(d){e.preventDefault();nav(...d)}else if(e.key===' '||(e.key==='Enter'&&!(document.activeElement&&document.activeElement.tagName==='BUTTON'))){e.preventDefault();valide()}else if(e.key==='p'||e.key==='P')auto()});
   addEventListener('resize',()=>{if(V&&screen==='game')hand();V3.layout()});
@@ -581,7 +582,7 @@ const V3=(()=>{
         if(dz===0&&(px+dx*(dbl?1:2))*dx>lim&&der){const e=der.dbl?1:.5;px-=dx*.5;pz+=sz*e;dz=sz;dx=0;len=0}
         else if(dz!==0&&len>=1){const e=.5;pz-=dz*.5;const nx=px>0?-1:1;px+=nx*e;dx=nx;dz=0}
         const trav=dbl&&dz===0,l=trav?1:2;out.push({x:(px+dx*l/2)*J,z:(pz+dz*l/2)*J,dx:in2*dx,dz:in2*dz,trav});px+=dx*l;pz+=dz*l;len++;der={dbl:trav}}};
-    if(!line.length)return out;const c=line[o],d0=c.a===c.b;const est=d=>[d.a===d.b,1];const D=[];bras(line.slice(o+1).map(est),1,1,d0?.5:1);D.push(...out.splice(0));bras(line.slice(0,o).reverse().map(d=>[d.a===d.b,-1]),-1,-1,d0?-.5:-1);const G2=out.splice(0).reverse();return[...G2,{x:0,z:0,dx:1,dz:0,trav:d0},...D]}
+    if(!line.length)return out;const c=line[o],tv=!!opt.trav,d0=tv&&c.a===c.b;const est=d=>[tv&&d.a===d.b,1];const D=[];bras(line.slice(o+1).map(est),1,1,d0?.5:1);D.push(...out.splice(0));bras(line.slice(0,o).reverse().map(d=>[tv&&d.a===d.b,-1]),-1,-1,d0?-.5:-1);const G2=out.splice(0).reverse();return[...G2,{x:0,z:0,dx:1,dz:0,trav:d0},...D]}
   const Yq=a=>new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),a);
   function posTri(m){const h=R3/2,u=JEU.up(m.x,m.y);return{x:(m.x+1)*E0/2,z:(m.y*h+(u?2*h/3:h/3))*E0,ry:-((u?0:-60)+120*((3-m.r)%3))*Math.PI/180}}
   function posDom(p,c){return{x:p.x*U0,z:p.z*U0,ry:Math.atan2(p.dx,p.dz)+(p.trav?Math.PI/2:0)+(c.a!==JEU.DOM[c.t][0]?Math.PI:0)}}
