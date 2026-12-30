@@ -10,6 +10,8 @@ def R(a,b):
 R('<script src="quitter-vr.js"></script>','<script src="../../quitter-vr.js"></script>')
 R('<script src="scores.js"></script>','<script src="../../scores.js"></script>')
 R('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>','<script src="lib/three.min.js"></script>\n<script src="lib/peerjs.min.js"></script>')
+import re
+s,n=re.subn(r'(<script src="https://cdn\.jsdelivr\.net/npm/three@0\.128\.0/examples/js/[^"]+"></script>)+','<script src="lib/postfx.js"></script>',s);assert n==1,n
 R('<link rel="preconnect" href="https://fonts.googleapis.com">\n','')
 R('<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">',
  '<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1c1640"><link rel="icon" href="img/icone-192.png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="apple-mobile-web-app-capable" content="yes">\n'
