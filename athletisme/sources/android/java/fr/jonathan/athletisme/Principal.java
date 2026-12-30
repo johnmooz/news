@@ -8,7 +8,7 @@ import android.webkit.*;
 import java.io.*;
 import java.util.*;
 
-/** Athlétisme HD sur téléphone et tablette Android : tout le jeu est dans l'application, affiché en plein écran. */
+/** Athlétisme sur téléphone et tablette Android : tout le jeu est dans l'application, affiché en plein écran. */
 public class Principal extends Activity {
     private static final String HOTE = "appassets.androidplatform.net", ADR = "https://" + HOTE + "/index.html?app=android";
     private WebView vue;

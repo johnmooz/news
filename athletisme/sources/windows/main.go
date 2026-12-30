@@ -1,4 +1,4 @@
-// Athlétisme HD, version Windows. Tout le jeu est dans l'exécutable : un petit serveur limité à ce PC
+// Athlétisme, version Windows. Tout le jeu est dans l'exécutable : un petit serveur limité à ce PC
 // le donne à une fenêtre Edge (ou Chrome) sans barre d'adresse, avec la carte graphique la plus puissante.
 package main
 

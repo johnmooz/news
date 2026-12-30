@@ -1,4 +1,4 @@
-# Athlétisme HD
+# Athlétisme
 
 Page de présentation avec tous les liens : https://johnmooz.github.io/news/athletisme/
 

@@ -8,7 +8,7 @@ public class Serveur extends Service{
  @Override public int onStartCommand(Intent i,int f,int n){
   if(i!=null&&"stop".equals(i.getAction())){stopForeground(true);stopSelf();return START_NOT_STICKY;}
   PendingIntent ouvrir=PendingIntent.getActivity(this,0,new Intent(this,Principal.class),0x04000000);
-  startForeground(1,new Notification.Builder(this).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Athlétisme HD").setContentText("Le jeu est ouvert").setContentIntent(ouvrir).build());
+  startForeground(1,new Notification.Builder(this).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Athlétisme").setContentText("Le jeu est ouvert").setContentIntent(ouvrir).build());
   if(prise==null)demarrer();return START_STICKY;}
  private void demarrer(){fils.execute(new Runnable(){public void run(){try{prise=new ServerSocket();prise.setReuseAddress(true);prise.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),PORT),32);pret=true;while(!prise.isClosed()){final Socket s=prise.accept();fils.execute(new Runnable(){public void run(){repondre(s);}});}}catch(IOException e){pret=false;}}});}
  private static String type(String c){if(c.endsWith(".html"))return"text/html; charset=utf-8";if(c.endsWith(".js"))return"text/javascript; charset=utf-8";if(c.endsWith(".webp"))return"image/webp";if(c.endsWith(".png"))return"image/png";if(c.endsWith(".css"))return"text/css; charset=utf-8";if(c.endsWith(".woff2"))return"font/woff2";if(c.endsWith(".webmanifest"))return"application/manifest+json";return"application/octet-stream";}

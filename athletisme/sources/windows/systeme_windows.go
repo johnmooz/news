@@ -10,7 +10,7 @@ import (
 
 func message(t string) {
 	a, _ := syscall.UTF16PtrFromString(t)
-	b, _ := syscall.UTF16PtrFromString("Athlétisme HD")
+	b, _ := syscall.UTF16PtrFromString("Athlétisme")
 	syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), 0x10)
 }
 
