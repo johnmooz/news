@@ -673,7 +673,7 @@ Urgences | Theme from ER | 1994 | T c | | James Newton Howard | james newton how
 Friends | I'll Be There for You | 1994 | T i | | The Rembrandts
 Beverly Hills 90210 | Beverly Hills 90210 | 1990 | T c | | John E. Davis | beverly hills 90210 theme | *90210
 Alerte à Malibu | I'm Always Here | 1991 | T i | | Jimi Jamison
-Le Prince de Bel-Air | The Fresh Prince of Bel-Air | 1990 | T i | | Will Smith | will smith fresh prince of bel-air | fresh prince
+Le Prince de Bel-Air | The Fresh Prince of Bel-Air | 1990 | T i | | DJ Jazzy Jeff & The Fresh Prince | the fresh prince of bel-air theme | fresh prince
 Buffy contre les vampires | Buffy the Vampire Slayer Theme | 1997 | T i | | Nerf Herder | nerf herder buffy the vampire slayer theme | buffy
 Les Soprano | Woke Up This Morning | 1999 | T i | | Alabama 3
 Dawson | I Don't Want to Wait | 1998 | T i | | Paula Cole
@@ -725,7 +725,7 @@ Andor | Andor Main Title Theme | 2022 | T c | | Nicholas Britell | nicholas brit
 Goldorak | Goldorak le grand | 1978 | T i | | Noam | noam goldorak | *goldorak
 Albator | Albator, le corsaire de l'espace | 1978 | T i | | Éric Charden | eric charden albator | *albator
 Candy | Candy | 1978 | T i | | Dominique Poulain | candy generique dessin anime dominique poulain | *candy
-Capitaine Flam | Capitaine Flam | 1981 | T i | | Richard Simon | capitaine flam generique | *capitaine flam
+Capitaine Flam | Capitaine Flam | 1981 | T i | | Richard Simon | richard simon capitaine flam | *capitaine flam
 Ulysse 31 | Ulysse 31 | 1981 | T i | | Lionel Leroy | ulysse 31 lionel leroy | *ulysse
 Les Mystérieuses Cités d'or | Les Mystérieuses Cités d'or | 1983 | T c | | Shuki Levy et Haim Saban | les mysterieuses cites d'or generique | *cites dor
 Cobra | Cobra | 1985 | T x | |  | cobra generique dessin anime | *cobra
@@ -734,7 +734,7 @@ Il était une fois la vie | Hymne à la vie | 1987 | T i | | Sandra Kim | il eta
 Tom Sawyer | Tom Sawyer, c'est l'Amérique | 1982 | T i | | Elfie Astier | tom sawyer elfie astier generique | *tom sawyer
 Barbapapa | Barbapapa | 1974 | T i | | Ricet Barrier | barbapapa generique | *barbapapa
 Olive et Tom | Olive et Tom | 1988 | T x | |  | olive et tom generique | *olive et tom
-Jeanne et Serge | Jeanne et Serge | 1987 | T i | | Valérie Barouille | jeanne et serge generique | *jeanne et serge
+Jeanne et Serge | Jeanne et Serge | 1987 | T i | | Valérie Barouille | bernard minet jeanne et serge | *jeanne et serge
 Nicky Larson | L'amour et le feu (Nicky Larson) | 1987 | T i | | Jean-Paul Césari | nicky larson jean-paul cesari | *nicky larson
 Dragon Ball | Dragon Ball | 1988 | T i | | Ariane | ariane dragon ball generique | *dragon ball
 Dragon Ball Z | Cha-La Head-Cha-La | 1989 | T i | | Hironobu Kageyama | cha-la head-cha-la hironobu kageyama | *cha la head
