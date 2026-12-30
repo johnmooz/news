@@ -554,7 +554,7 @@ Marc-Antoine Charpentier | le Prélude du Te Deum | 1690 | C | | | charpentier t
 Star Wars | Main Title | 1977 | T c | | John Williams | john williams star wars main theme | star wars
 L'Empire contre-attaque | The Imperial March | 1980 | T c | | John Williams | john williams imperial march | imperial march
 Les Dents de la mer | Main Title | 1975 | T c | | John Williams | john williams jaws theme | jaws
-Superman (avec Christopher Reeve) | Superman March | 1978 | T c | | John Williams | john williams superman theme | superman
+Superman (avec Christopher Reeve) | Superman March | 1978 | T c | | John Williams | john williams superman march | *superman march
 Les Aventuriers de l'arche perdue | The Raiders March | 1981 | T c | | John Williams | john williams raiders march | raiders march
 E.T., l'extra-terrestre | Flying Theme | 1982 | T c | | John Williams | john williams e.t. flying theme | flying
 Jurassic Park | Theme from Jurassic Park | 1993 | T c | | John Williams | john williams theme from jurassic park | jurassic park
@@ -571,7 +571,7 @@ Retour vers le futur | Back to the Future | 1985 | T c | | Alan Silvestri | alan
 Forrest Gump | I'm Forrest... Forrest Gump | 1994 | T c | | Alan Silvestri | alan silvestri forrest gump | forrest gump
 Avengers | The Avengers | 2012 | T c | | Alan Silvestri
 Rocky | Gonna Fly Now | 1976 | T c | | Bill Conti
-Le Bon, la Brute et le Truand | The Good, the Bad and the Ugly | 1966 | T c | | Ennio Morricone | ennio morricone the good the bad and the ugly | good the bad
+Le Bon, la Brute et le Truand | The Good, the Bad and the Ugly | 1966 | T c | | Ennio Morricone | ennio morricone the good the bad and the ugly main title | good bad ugly title
 Il était une fois dans l'Ouest | L'Homme à l'harmonica | 1968 | T c | | Ennio Morricone | ennio morricone man with a harmonica | harmonica
 Mission | Gabriel's Oboe | 1986 | T c | | Ennio Morricone
 Le Professionnel | Chi mai | 1981 | T c | | Ennio Morricone
@@ -591,9 +591,9 @@ Le Cinquième Élément | The Diva Dance | 1997 | T c | | Éric Serra | eric ser
 Les Choristes | Vois sur ton chemin | 2004 | T c | | Bruno Coulais | bruno coulais vois sur ton chemin | vois sur ton chemin
 Intouchables | Una mattina | 2011 | T c | | Ludovico Einaudi
 Les Aventures de Rabbi Jacob | Les Aventures de Rabbi Jacob | 1973 | T c | | Vladimir Cosma | vladimir cosma rabbi jacob | rabbi jacob
-Le Grand Blond avec une chaussure noire | Le Grand Blond | 1972 | T c | | Vladimir Cosma | vladimir cosma le grand blond avec une chaussure noire | grand blond
+Le Grand Blond avec une chaussure noire | Sirba | 1972 | T c | | Vladimir Cosma | vladimir cosma sirba | sirba
 Un homme et une femme | Un homme et une femme | 1966 | T c | | Francis Lai
-Requiem for a Dream | Lux Aeterna | 2000 | T c | | Clint Mansell
+Requiem for a Dream | Lux Aeterna | 2000 | T c | | Clint Mansell | clint mansell kronos quartet lux aeterna | lux aeterna
 Twilight | Bella's Lullaby | 2008 | T c | | Carter Burwell
 Oppenheimer | Can You Hear the Music | 2023 | T c | | Ludwig Göransson
 Joker | Bathroom Dance | 2019 | T c | | Hildur Guðnadóttir | hildur gudnadottir bathroom dance | bathroom dance
@@ -660,7 +660,7 @@ Magnum | Magnum P.I. | 1980 | T c | | Mike Post | mike post magnum p.i. theme | 
 Capitaine Furillo | Hill Street Blues | 1981 | T c | | Mike Post | mike post hill street blues theme | hill street
 K 2000 | Knight Rider | 1982 | T c | | Stu Phillips | stu phillips knight rider theme | *knight rider
 Supercopter | Airwolf | 1984 | T c | | Sylvester Levay | airwolf theme | *airwolf
-MacGyver | MacGyver Theme | 1985 | T c | | Randy Edelman | macgyver theme | *macgyver
+MacGyver | MacGyver Theme | 1985 | T c | | Randy Edelman | macgyver tv theme | *macgyver
 Deux flics à Miami | Miami Vice Theme | 1984 | T c | | Jan Hammer | jan hammer miami vice theme | miami vice
 Starsky et Hutch | Starsky et Hutch | 1978 | T i | | Lionel Leroy | starsky et hutch generique | *starsky
 Happy Days | Happy Days | 1974 | T i | | Pratt & McClain | pratt mcclain happy days | *happy days
@@ -694,7 +694,6 @@ The Big Bang Theory | The History of Everything | 2007 | T i | | Barenaked Ladie
 Mad Men | A Beautiful Mine | 2007 | T i | | RJD2
 True Blood | Bad Things | 2008 | T i | | Jace Everett
 How I Met Your Mother | Hey Beautiful | 2005 | T i | | The Solids
-Plus belle la vie | Plus belle la vie | 2004 | T x | |  | plus belle la vie generique | *plus belle la vie
 Breaking Bad | Breaking Bad Main Title Theme | 2008 | T c | | Dave Porter | dave porter breaking bad main title theme | breaking bad
 Doctor Who | Doctor Who Theme | 1963 | T c | | Ron Grainer | doctor who theme | *doctor who
 Game of Thrones | Main Title | 2011 | T c | | Ramin Djawadi | ramin djawadi game of thrones main title | main title
@@ -718,16 +717,15 @@ Squid Game | Way Back Then | 2021 | T c | | Jung Jaeil | squid game way back the
 Mercredi | Goo Goo Muck | 2022 | T i | | The Cramps
 The Last of Us | The Last of Us | 2023 | T c | | Gustavo Santaolalla
 The White Lotus | Aloha! | 2021 | T c | | Cristobal Tapia de Veer | cristobal tapia de veer aloha white lotus | aloha
-Severance | Severance Main Titles | 2022 | T c | | Theodore Shapiro | theodore shapiro severance main titles | severance
+Severance | Main Titles | 2022 | T c | | Theodore Shapiro | theodore shapiro main titles severance | main titles
 Euphoria | All for Us | 2019 | T i | | Labrinth
 Ted Lasso | Ted Lasso Theme | 2020 | T i | | Marcus Mumford | marcus mumford tom howe ted lasso theme | ted lasso
-Only Murders in the Building | Main Title Theme | 2021 | T c | | Siddhartha Khosla | siddhartha khosla only murders in the building main title | only murders
 Andor | Andor Main Title Theme | 2022 | T c | | Nicholas Britell | nicholas britell andor main title theme | andor
 == anime
 Goldorak | Goldorak le grand | 1978 | T i | | Noam | noam goldorak | *goldorak
 Albator | Albator, le corsaire de l'espace | 1978 | T i | | Éric Charden | eric charden albator | *albator
 Candy | Candy | 1978 | T i | | Dominique Poulain | candy generique dessin anime dominique poulain | *candy
-Capitaine Flam | Capitaine Flam | 1981 | T i | | Richard Simon | capitaine flam richard simon | *capitaine flam
+Capitaine Flam | Capitaine Flam | 1981 | T i | | Richard Simon | capitaine flam generique | *capitaine flam
 Ulysse 31 | Ulysse 31 | 1981 | T i | | Lionel Leroy | ulysse 31 lionel leroy | *ulysse
 Les Mystérieuses Cités d'or | Les Mystérieuses Cités d'or | 1983 | T c | | Shuki Levy et Haim Saban | les mysterieuses cites d'or generique | *cites dor
 Cobra | Cobra | 1985 | T x | |  | cobra generique dessin anime | *cobra
@@ -735,7 +733,6 @@ Inspecteur Gadget | Inspecteur Gadget | 1983 | T i | | Jacques Cardona | inspect
 Il était une fois la vie | Hymne à la vie | 1987 | T i | | Sandra Kim | il etait une fois la vie hymne a la vie sandra kim | *la vie
 Tom Sawyer | Tom Sawyer, c'est l'Amérique | 1982 | T i | | Elfie Astier | tom sawyer elfie astier generique | *tom sawyer
 Barbapapa | Barbapapa | 1974 | T i | | Ricet Barrier | barbapapa generique | *barbapapa
-Maya l'abeille | Maya l'abeille | 1978 | T x | |  | maya l'abeille generique | *maya
 Olive et Tom | Olive et Tom | 1988 | T x | |  | olive et tom generique | *olive et tom
 Jeanne et Serge | Jeanne et Serge | 1987 | T i | | Valérie Barouille | jeanne et serge generique | *jeanne et serge
 Nicky Larson | L'amour et le feu (Nicky Larson) | 1987 | T i | | Jean-Paul Césari | nicky larson jean-paul cesari | *nicky larson
@@ -744,7 +741,7 @@ Dragon Ball Z | Cha-La Head-Cha-La | 1989 | T i | | Hironobu Kageyama | cha-la h
 Les Chevaliers du Zodiaque | Les Chevaliers du Zodiaque | 1988 | T i | | Bernard Minet | bernard minet les chevaliers du zodiaque | chevaliers zodiaque
 Sailor Moon | Sailor Moon | 1993 | T i | | Bernard Minet | bernard minet sailor moon | sailor moon
 Ken le Survivant | Ken le Survivant | 1988 | T i | | Bernard Minet | bernard minet ken le survivant | ken
-Les Schtroumpfs | La Chanson des Schtroumpfs | 1983 | T i | | Dorothée | dorothee schtroumpfs | schtroumpfs
+Les Schtroumpfs | La Chanson des Schtroumpfs | 1981 | T x | | | la chanson des schtroumpfs | *chanson schtroumpfs
 Pokémon | Pokémon Theme | 1998 | T i | | Jason Paige | pokemon theme jason paige | *pokemon theme
 One Piece | We Are! | 1999 | T i | | Hiroshi Kitadani | hiroshi kitadani we are one piece | *we are
 Naruto | Haruka Kanata | 2002 | T i | | Asian Kung-Fu Generation | asian kung-fu generation haruka kanata | *haruka kanata
@@ -765,7 +762,7 @@ Bob l'éponge | SpongeBob SquarePants Theme | 1999 | T i | | Patrick Pinney | sp
 Code Lyoko | Un monde sans danger | 2003 | T i | | Julien Lamassonne | code lyoko un monde sans danger | *monde sans danger
 Totally Spies! | Here We Go | 2001 | T i | | Moonbaby | totally spies here we go moonbaby | *here we go
 Phinéas et Ferb | Today Is Gonna Be a Great Day | 2007 | T i | | Bowling for Soup | bowling for soup today is gonna be a great day | great day
-Miraculous | Miraculous | 2015 | T i | | Lou et Lenni-Kim | miraculous lou lenni-kim generique | *miraculous
+Miraculous | Ce mur qui nous sépare | 2015 | T i | | Lou et Lenni-Kim | lou lenni-kim ce mur qui nous separe | mur qui nous
 Arcane | Enemy | 2021 | T i | | Imagine Dragons
 Le Roi lion | Circle of Life (L'Histoire de la vie) | 1994 | T i | | Carmen Twillie et Lebo M. | circle of life carmen twillie lebo m lion king | *circle of life
 La Petite Sirène | Under the Sea (Sous l'océan) | 1989 | T i | | Samuel E. Wright | samuel e wright under the sea | under the sea
@@ -800,7 +797,6 @@ La Grande Aventure Lego | Everything Is Awesome | 2014 | T i | | Tegan and Sara 
 Spider-Man : New Generation | Sunflower | 2018 | T i | | Post Malone et Swae Lee | post malone swae lee sunflower | sunflower
 KPop Demon Hunters | Golden | 2025 | T i | | HUNTR/X | huntr/x golden kpop demon hunters | *golden
 Madagascar | I Like to Move It | 2005 | T i | | Sacha Baron Cohen | sacha baron cohen i like to move it madagascar | *move it
-Kirikou et la Sorcière | Kirikou | 1998 | T c | | Youssou N'Dour | kirikou youssou n'dour | *kirikou
 Dragons | Test Drive | 2010 | T c | | John Powell | john powell test drive how to train your dragon | test drive
 `;
 
