@@ -52,7 +52,11 @@ self.Manette=(()=>{
  const stick=(x,y)=>{const l=Math.hypot(x,y);if(l<.16)return[0,0];const k=Math.min(1,(l-.16)/.8)/l;return[x*k,y*k]};
  const eveil=async()=>{try{if(!veille&&!document.hidden){veille=await navigator.wakeLock.request('screen');veille.addEventListener('release',()=>veille=null)}}catch(e){}};
  document.addEventListener('visibilitychange',()=>{if(salut)eveil()});
- const zero=()=>{m.x=m.y=m.rx=m.ry=m.zoom=0;m.run=court=false};
+ // manette non reconnue par le navigateur (type PlayStation) : croix, rond, carré, triangle remis dans l'ordre Xbox
+ const val=g=>{const v=g.buttons.map(b=>b.pressed?Math.max(b.value,.6):b.value);return g.mapping!=='standard'&&/054c|^wireless controller|dualsense|dualshock/i.test(g.id)?[v[1],v[2],v[0],...v.slice(3)]:v};
+ // après un clic qui redessine le menu, garde le même bouton choisi
+ const clic=(e,boite,foc)=>{const t=e.textContent;e.click();if(!e.isConnected&&boite)marque([...boite.querySelectorAll('button')].find(b=>b.textContent===t)||null,foc)};
+ const zero=()=>{m.b=null;m.sx=m.sy=m.x=m.y=m.rx=m.ry=m.zoom=0;m.run=court=false};
  function marque(e,foc){cur?.classList.remove('mnt');cur=e;if(e){e.classList.add('mnt');if(foc){e.focus({preventScroll:true});e.scrollIntoView({block:'center'})}}}
  // passe au bouton le plus proche dans la direction demandée
  function va(boite,dir,foc){const l=[...boite.querySelectorAll('button,summary,a[href]')].filter(e=>e.offsetParent&&e.getClientRects().length);if(!l.length)return;if(!l.includes(cur))return marque(l[0],foc);const fin=l.find(e=>e.id==='fermer'||e.id==='bilF');if(fin&&cur===fin)return dir==='h'||dir==='g'?marque(l[l.indexOf(fin)-1]||fin,foc):0;
@@ -62,26 +66,27 @@ self.Manette=(()=>{
  // o : dlg (menu), asc (boutons d'étage), point (viseur), dire (message), et les actions a b x y rt lb rb vue
  m.lire=(dt,o)=>{const pads=[...(navigator.getGamepads?.()||[])].filter(g=>g&&g.connected&&g.axes.length>1&&g.mapping!=='xr-standard');
   if(!pads.length){if(qui>=0){zero();marque(null);cadre?.remove();cadre=null;av=[];qui=-1;salut=false;veille?.release();}return m}
-  let g=pads.find(g=>g.index===qui);const actif=pads.find(g=>g.buttons.some(b=>b.pressed));if(!g||actif&&!g.buttons.some(b=>b.pressed)&&actif!==g){g=actif||pads[0];qui=g.index;av=g.buttons.map(b=>b.value)}
+  let g=pads.find(g=>g.index===qui);const actif=pads.find(g=>g.buttons.some(b=>b.pressed));if(!g||actif&&!g.buttons.some(b=>b.pressed)&&actif!==g){g=actif||pads[0];qui=g.index;av=val(g)}
   // manette non reconnue : une gâchette au repos à -1 ne doit pas faire tourner la vue
   if(!repos.has(g.index+g.id))repos.set(g.index+g.id,g.axes.map(v=>vif(v)>.5));const nul=repos.get(g.index+g.id),ax=i=>g.mapping!=='standard'&&nul[i]?0:g.axes[i]||0;
-  b=g.buttons.map(b=>b.pressed?Math.max(b.value,.6):b.value);
-  const[x,y]=stick(ax(0),ax(1)),[rx,ry]=stick(ax(2),ax(3)),dlg=o.dlg;pose(x,y,rx,ry);
-  const dx=(b[15]>.5?1:0)-(b[14]>.5?1:0),dy=(b[13]>.5?1:0)-(b[12]>.5?1:0);
+  b=m.b=val(g);const na=g.axes.length,std=g.mapping==='standard',[ix,iy]=std||na<6?[2,3]:na>9?[2,5]:[2,3,4,5].filter(i=>!nul[i]);
+  const[x,y]=stick(ax(0),ax(1)),[rx,ry]=stick(ax(ix),ax(iy)),dlg=o.dlg;pose(x,y,rx,ry);
+  let dx=(b[15]>.5?1:0)-(b[14]>.5?1:0),dy=(b[13]>.5?1:0)-(b[12]>.5?1:0);
+  if(!std&&na>9){dx=dy=0;if(vif(g.axes[9])<=1.01){const h=(g.axes[9]+1)*Math.PI*.875;dx=Math.round(Math.sin(h));dy=-Math.round(Math.cos(h))}}else if(!std&&na===8){dx=Math.round(g.axes[6]);dy=Math.round(g.axes[7])}
   if(dlg.open!==ouvert){ouvert=dlg.open;marque(null)}
   const boite=ouvert?dlg:o.asc&&!o.asc.hidden?o.asc:null;
   if(!boite&&cur)marque(null);
   if(boite){const sx=dx||(ouvert&&vif(x)>.6&&vif(x)>vif(y)?Math.sign(x):0),sy=dy||(ouvert&&vif(y)>.6&&vif(y)>=vif(x)?Math.sign(y):0),d=sy?(sy>0?'b':'h'):sx?(sx>0?'d':'g'):'';rep-=dt;
    if(d&&(d!==dirAv||rep<0)){rep=d!==dirAv?.42:.15;va(boite,d,ouvert)}dirAv=d}else dirAv='';
-  if(ouvert){dlg.scrollTop+=ry*700*dt;const f=dlg.querySelector('#fermer,#bilF');if(app(0))(cur?.isConnected?cur:f).click();else if(app(1)||app(9))f.click();court=false;Object.assign(m,{x:0,y:0,rx:0,ry:0,zoom:0,run:false})}
+  if(ouvert){dlg.scrollTop+=ry*700*dt;const f=dlg.querySelector('#fermer,#bilF');if(app(0))clic(cur?.isConnected?cur:f,dlg,true);else if(app(1)||app(9))f.click();court=false;Object.assign(m,{x:0,y:0,sx:0,sy:0,rx:0,ry:0,zoom:0,run:false})}
   else{if(!salut&&(b.some(v=>v>.5)||x||y||rx||ry)){salut=true;o.dire?.('Manette connectée');eveil();if(o.point&&!cadre){cadre=document.createElement('div');cadre.id='mntPoint';document.body.append(cadre)}}
    if(!boite){m.x+=dx;m.y+=dy}const l=Math.hypot(m.x,m.y);if(l>1){m.x/=l;m.y/=l}
    if(app(10))court=!court;if(l<.1)court=false;m.run=court||b[6]>.5;m.zoom=(b[7]||0)-(b[6]||0);
-   if(app(9))document.getElementById('menu').click();else if(app(8))o.vue?.();
-   if(app(0)){if(boite&&cur)cur.click();else o.a?.()}
+   if(app(9))o.menu?o.menu():document.getElementById('menu').click();else if(app(8))o.vue?.();
+   if(app(0)){if(boite&&cur)clic(cur,boite);else o.a?.()}
    if(app(1))o.b?.();if(app(2))o.x?.();if(app(3))o.y?.();if(app(4))o.lb?.();if(app(5))o.rb?.();if(app(7))o.rt?.()}
   av=b;return m};
- function pose(x,y,rx,ry){m.x=x;m.y=y;m.rx=rx*vif(rx)**.6;m.ry=ry*vif(ry)**.6}
+ function pose(x,y,rx,ry){m.x=m.sx=x;m.y=m.sy=y;m.rx=rx*vif(rx)**.6;m.ry=ry*vif(ry)**.6}
  return m})();
 </script>
 <script type="module">

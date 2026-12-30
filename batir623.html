@@ -26,6 +26,7 @@ h1{font-size:clamp(34px,6vw,52px);line-height:1.05;margin:0 0 12px;font-weight:7
 .bar button{background:var(--paper);border-radius:4px;padding:0 14px;font-weight:500}
 .bar button[aria-pressed=true],.tabs button[aria-pressed=true]{background:var(--ink);color:#fff}
 #act{position:fixed;z-index:4;left:50%;bottom:max(26px,5vh);transform:translateX(-50%)}
+#mnt{position:fixed;z-index:6;left:50%;top:76px;transform:translateX(-50%);width:max-content;max-width:min(560px,92vw);padding:10px 14px;border-radius:12px;background:rgba(28,27,25,.86);color:#fff;font-size:15px;text-align:center;pointer-events:none}
 #hint{position:fixed;z-index:3;left:12px;bottom:10px;font-size:13px;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}
 #joy{position:fixed;z-index:4;left:20px;bottom:26px;width:124px;height:124px;border-radius:50%;background:rgba(247,246,243,.28);border:2px solid rgba(255,255,255,.65);touch-action:none}
 #joy i{position:absolute;left:37px;top:37px;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.88)}
@@ -54,6 +55,7 @@ h1{font-size:clamp(34px,6vw,52px);line-height:1.05;margin:0 0 12px;font-weight:7
   <div class="bar"><button id="bPlan" aria-pressed="false">Plan</button><button id="bMaq" aria-pressed="false">Maquette</button><button id="bNuit" aria-pressed="false">Nuit</button></div></div>
 <button class="go" id="act" hidden></button>
 <div id="hint" hidden>Souris : glisser pour regarder. ZQSD ou flèches : marcher. Maj : courir.</div>
+<div id="mnt" role="status" hidden></div>
 <div id="joy" hidden><i></i></div>
 <div id="cut" hidden><div class="tabs" id="cuts"></div></div>
 <aside id="plan" hidden>
@@ -63,6 +65,52 @@ h1{font-size:clamp(34px,6vw,52px);line-height:1.05;margin:0 0 12px;font-weight:7
   <p class="note">Touchez une pièce pour y aller. Cotes estimées d'après la vidéo.</p>
   <div id="go"></div>
 </aside>
+<script>
+// ---------- manette Bluetooth (Xbox, PlayStation, Backbone…) : lue à chaque image
+self.Manette=(()=>{
+ const m={x:0,y:0,rx:0,ry:0,zoom:0,run:false},repos=new Map;let av=[],b=[],qui=-1,court=false,cur=null,ouvert=false,cadre=null,rep=0,dirAv='',salut=false,veille=null;
+ const st=document.createElement('style');st.textContent='.mnt{outline:4px solid #ff8a00!important;outline-offset:2px}#mntPoint{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #0009;pointer-events:none}';document.head.append(st);
+ const vif=v=>Math.abs(v||0),app=i=>b[i]>.5&&!(av[i]>.5);
+ const stick=(x,y)=>{const l=Math.hypot(x,y);if(l<.16)return[0,0];const k=Math.min(1,(l-.16)/.8)/l;return[x*k,y*k]};
+ const eveil=async()=>{try{if(!veille&&!document.hidden){veille=await navigator.wakeLock.request('screen');veille.addEventListener('release',()=>veille=null)}}catch(e){}};
+ document.addEventListener('visibilitychange',()=>{if(salut)eveil()});
+ // manette non reconnue par le navigateur (type PlayStation) : croix, rond, carré, triangle remis dans l'ordre Xbox
+ const val=g=>{const v=g.buttons.map(b=>b.pressed?Math.max(b.value,.6):b.value);return g.mapping!=='standard'&&/054c|^wireless controller|dualsense|dualshock/i.test(g.id)?[v[1],v[2],v[0],...v.slice(3)]:v};
+ // après un clic qui redessine le menu, garde le même bouton choisi
+ const clic=(e,boite,foc)=>{const t=e.textContent;e.click();if(!e.isConnected&&boite)marque([...boite.querySelectorAll('button')].find(b=>b.textContent===t)||null,foc)};
+ const zero=()=>{m.b=null;m.sx=m.sy=m.x=m.y=m.rx=m.ry=m.zoom=0;m.run=court=false};
+ function marque(e,foc){cur?.classList.remove('mnt');cur=e;if(e){e.classList.add('mnt');if(foc){e.focus({preventScroll:true});e.scrollIntoView({block:'center'})}}}
+ // passe au bouton le plus proche dans la direction demandée
+ function va(boite,dir,foc){const l=[...boite.querySelectorAll('button,summary,a[href]')].filter(e=>e.offsetParent&&e.getClientRects().length);if(!l.length)return;if(!l.includes(cur))return marque(l[0],foc);const fin=l.find(e=>e.id==='fermer');if(fin&&cur===fin)return dir==='h'||dir==='g'?marque(l[l.indexOf(fin)-1]||fin,foc):0;
+  const p=e=>{const r=e.getBoundingClientRect();return[(r.left+r.right)/2,(r.top+r.bottom)/2]},[cx,cy]=p(cur);let best=null,bd=1e9;
+  for(const e of l){if(e===cur||e===fin)continue;const[x,y]=p(e),dx=x-cx,dy=y-cy,h=dir==='g'||dir==='d',a=h?(dir==='d'?dx:-dx):(dir==='b'?dy:-dy),t=vif(h?dy:dx);if(a<4||h&&t>a)continue;const s=a+t*(h?3:.35);if(s<bd){bd=s;best=e}}
+  if(!best){const i=l.indexOf(cur)+(dir==='b'||dir==='d'?1:-1);best=l[i]}if(best)marque(best,foc)}
+ // o : dlg (menu), asc (boutons d'étage), point (viseur), dire (message), et les actions a b x y rt lb rb vue
+ m.lire=(dt,o)=>{const pads=[...(navigator.getGamepads?.()||[])].filter(g=>g&&g.connected&&g.axes.length>1&&g.mapping!=='xr-standard');
+  if(!pads.length){if(qui>=0){zero();marque(null);cadre?.remove();cadre=null;av=[];qui=-1;salut=false;veille?.release();}return m}
+  let g=pads.find(g=>g.index===qui);const actif=pads.find(g=>g.buttons.some(b=>b.pressed));if(!g||actif&&!g.buttons.some(b=>b.pressed)&&actif!==g){g=actif||pads[0];qui=g.index;av=val(g)}
+  // manette non reconnue : une gâchette au repos à -1 ne doit pas faire tourner la vue
+  if(!repos.has(g.index+g.id))repos.set(g.index+g.id,g.axes.map(v=>vif(v)>.5));const nul=repos.get(g.index+g.id),ax=i=>g.mapping!=='standard'&&nul[i]?0:g.axes[i]||0;
+  b=m.b=val(g);const na=g.axes.length,std=g.mapping==='standard',[ix,iy]=std||na<6?[2,3]:na>9?[2,5]:[2,3,4,5].filter(i=>!nul[i]);
+  const[x,y]=stick(ax(0),ax(1)),[rx,ry]=stick(ax(ix),ax(iy)),dlg=o.dlg;pose(x,y,rx,ry);
+  let dx=(b[15]>.5?1:0)-(b[14]>.5?1:0),dy=(b[13]>.5?1:0)-(b[12]>.5?1:0);
+  if(!std&&na>9){dx=dy=0;if(vif(g.axes[9])<=1.01){const h=(g.axes[9]+1)*Math.PI*.875;dx=Math.round(Math.sin(h));dy=-Math.round(Math.cos(h))}}else if(!std&&na===8){dx=Math.round(g.axes[6]);dy=Math.round(g.axes[7])}
+  if(dlg.open!==ouvert){ouvert=dlg.open;marque(null)}
+  const boite=ouvert?dlg:o.asc&&!o.asc.hidden?o.asc:null;
+  if(!boite&&cur)marque(null);
+  if(boite){const sx=dx||(ouvert&&vif(x)>.6&&vif(x)>vif(y)?Math.sign(x):0),sy=dy||(ouvert&&vif(y)>.6&&vif(y)>=vif(x)?Math.sign(y):0),d=sy?(sy>0?'b':'h'):sx?(sx>0?'d':'g'):'';rep-=dt;
+   if(d&&(d!==dirAv||rep<0)){rep=d!==dirAv?.42:.15;va(boite,d,ouvert)}dirAv=d}else dirAv='';
+  if(ouvert){dlg.scrollTop+=ry*700*dt;const f=dlg.querySelector('#fermer');if(app(0))clic(cur?.isConnected?cur:f,dlg,true);else if(app(1)||app(9))f.click();court=false;Object.assign(m,{x:0,y:0,sx:0,sy:0,rx:0,ry:0,zoom:0,run:false})}
+  else{if(!salut&&(b.some(v=>v>.5)||x||y||rx||ry)){salut=true;o.dire?.('Manette connectée');eveil();if(o.point&&!cadre){cadre=document.createElement('div');cadre.id='mntPoint';document.body.append(cadre)}}
+   if(!boite){m.x+=dx;m.y+=dy}const l=Math.hypot(m.x,m.y);if(l>1){m.x/=l;m.y/=l}
+   if(app(10))court=!court;if(l<.1)court=false;m.run=court||b[6]>.5;m.zoom=(b[7]||0)-(b[6]||0);
+   if(app(9))o.menu?o.menu():document.getElementById('menu').click();else if(app(8))o.vue?.();
+   if(app(0)){if(boite&&cur)clic(cur,boite);else o.a?.()}
+   if(app(1))o.b?.();if(app(2))o.x?.();if(app(3))o.y?.();if(app(4))o.lb?.();if(app(5))o.rb?.();if(app(7))o.rt?.()}
+  av=b;return m};
+ function pose(x,y,rx,ry){m.x=m.sx=x;m.y=m.sy=y;m.rx=rx*vif(rx)**.6;m.ry=ry*vif(ry)**.6}
+ return m})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 // Matières dessinées par le code (aucune photo)
@@ -884,6 +932,18 @@ $('play').onclick = () => { $('start').hidden = true; $('top').hidden = false; s
 const ladder = new THREE.Group(); ladder.visible = false; { const m = MAT.wood; for (const x of [-.24, .24]) { const b = new THREE.Mesh(_c.bx, m); b.scale.set(.05, 3.05, .09); b.position.set(x, 1.38, 0); ladder.add(b); } for (let i = 1; i < 11; i++) { const b = new THREE.Mesh(_c.bx, m); b.scale.set(.46, .03, .12); b.position.set(0, i * .27 - .05, 0); ladder.add(b); } ladder.rotation.x = -.28; scene.add(ladder); }
 $('act').onclick = () => { if (climb) return; const up = me.y < 5, h = houseAt(me.x, me.z); if (!h) return; const X = h.T.ox + h.T.sx * 2.35; climb = { t: 0, up, x: X, from: [me.x, me.y, me.z], to: up ? [X, 5.4, 2.05 + 1.9] : [X, 2.7, 3.2] }; ladder.position.set(X, 2.7, 3.35); ladder.visible = true; $('act').hidden = true; };
 
+// ---------- manette Bluetooth ----------
+let mntT = 0; const AIDE_M = 'stick gauche marcher, stick droit regarder, LT courir, A monter aux combles, Y nuit, Select maquette, Start plan.';
+const cmdM = {
+  dlg: { get open() { return mode === 'start' || !$('plan').hidden; }, querySelector: () => mode === 'start' ? $('play') : $('xPlan'), querySelectorAll: q => (mode === 'start' ? $('start') : $('plan')).querySelectorAll(q), get scrollTop() { return $('plan').scrollTop; }, set scrollTop(v) { $('plan').scrollTop = v; } },
+  asc: $('cut'), point: false, dire: t => { $('mnt').textContent = t + ' : ' + AIDE_M; $('mnt').hidden = false; clearTimeout(mntT); mntT = setTimeout(() => $('mnt').hidden = true, 7000); },
+  menu: () => togglePlan(true), vue: () => $('bMaq').click(), y: () => $('bNuit').click(), a: () => $('act').hidden || $('act').click(), x: () => $('act').hidden || $('act').click() };
+function manette(dt) {
+  const m = Manette.lire(dt, cmdM);
+  if (mode === 'walk') { me.yaw -= m.rx * 2.7 * dt; me.pit = Math.min(1.3, Math.max(-1.3, me.pit - m.ry * 1.8 * dt)); }
+  else if (mode === 'orbit') { orb.a -= (m.rx + m.x) * 1.8 * dt; orb.p = Math.min(1.5, Math.max(.12, orb.p - m.ry * 1.2 * dt)); orb.r = Math.min(70, Math.max(7, orb.r * (1 + (m.y - m.zoom) * dt))); }
+}
+
 // ---------- boucle ----------
 let shadowPos = null, lightNow = 0, uiT = 0, last = 0; const F = new THREE.Vector3();
 const SUN = new THREE.Vector3(.42, .78, .5).normalize();
@@ -899,13 +959,13 @@ function visible(px, pz, py) {
     g.visible = v; }
 }
 function tick(t) {
-  requestAnimationFrame(tick); const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; frame(dt, t);
+  requestAnimationFrame(tick); const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; manette(dt); frame(dt, t);
 }
 function frame(dt, t) {
   if (mode === 'walk') {
     if (climb) { climb.t = Math.min(1, climb.t + dt / 1.5); const k = climb.t, s = k * k * (3 - 2 * k), e = Math.min(1, k * 3), m = [climb.x, 0, 3.3]; me.x = climb.from[0] + (m[0] - climb.from[0]) * e; me.z = k < .8 ? climb.from[2] + (m[2] - climb.from[2]) * e : m[2] + (climb.to[2] - m[2]) * (k - .8) / .2; me.y = climb.from[1] + (climb.to[1] - climb.from[1]) * s; me.vy = me.y; if (k === 1) { [me.x, me.y, me.z] = climb.to; climb = null; ladder.visible = false; } }
-    else { let f = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - jv[1], s = (key.KeyD ? 1 : 0) - (key.KeyA ? 1 : 0) + jv[0]; me.yaw += ((key.ArrowLeft ? 1 : 0) - (key.ArrowRight ? 1 : 0)) * dt * 2;
-      const l = Math.hypot(f, s); if (l > .05) { const v = (key.ShiftLeft || key.ShiftRight ? 5 : 2.7) * (me.z < -1 || me.z > 19 ? 1.35 : 1) * dt / Math.max(1, l), S = Math.sin(me.yaw), C = Math.cos(me.yaw); step((-S * f + C * s) * v, (-C * f - S * s) * v); } }
+    else { let f = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - jv[1] - Manette.y, s = (key.KeyD ? 1 : 0) - (key.KeyA ? 1 : 0) + jv[0] + Manette.x; me.yaw += ((key.ArrowLeft ? 1 : 0) - (key.ArrowRight ? 1 : 0)) * dt * 2;
+      const l = Math.hypot(f, s); if (l > .05) { const v = (key.ShiftLeft || key.ShiftRight || Manette.run ? 5 : 2.7) * (me.z < -1 || me.z > 19 ? 1.35 : 1) * dt / Math.max(1, l), S = Math.sin(me.yaw), C = Math.cos(me.yaw); step((-S * f + C * s) * v, (-C * f - S * s) * v); } }
     me.vy = me.vy ?? me.y; me.vy += (me.y - me.vy) * Math.min(1, dt * 12); let eye = 1.62; const h = houseAt(me.x, me.z); if (me.y > 5 && !climb) eye = Math.min(1.62, Math.max(.45, roofY(me.z) - .3 - me.y)); me.eye += (eye - me.eye) * Math.min(1, dt * 14);
     cam.position.set(me.x, me.vy + me.eye, me.z); cam.rotation.set(me.pit, me.yaw, 0);
     if (!climb) { const a = h && local(h, me.x, me.z), b = $('act'); let w = ''; if (a && Math.abs(a[0] - 2.35) < 1 && Math.abs(a[1] - 3) < 1.3) { if (Math.abs(me.y - 2.7) < .1 && a[0] > 1.85 && a[0] < 2.85 && a[1] > 2.1 && a[1] < 3.9) w = 'Monter aux combles'; else if (me.y > 5.3) w = 'Descendre au 1er étage'; } if (b.hidden !== !w) b.hidden = !w; const T1 = MOB ? w : w + ' (E)'; if (w && b.textContent !== T1) b.textContent = T1; }
@@ -926,6 +986,7 @@ function ui() { const [a, b] = where(), w = $('where'); if (w.firstElementChild.
 
 // ---------- construction par étapes ----------
 if (MOB) $('how').textContent += ' Pouce gauche pour marcher, pouce droit pour regarder.';
+$('how').textContent += ' Manette Bluetooth : ' + AIDE_M;
 let bi = 0; hemi.intensity = .9; setNight(false);
 (function next() { if (bi < BUILD.length) { BUILD[bi++](); $('play').textContent = `Construction des maisons… ${Math.round(bi / BUILD.length * 100)} %`; setTimeout(next, 0); return; }
   const cell = null; visible(3, -11, 0); $('play').disabled = false; $('play').textContent = 'Commencer la visite'; self.VISIT = { me, step, goTo, ground, hit, where, frame, setNight, setMode, ROOMS, visit, dest, orb, set cut(v) { cut = v; drawCut(); shadowPos = null; }, ren, togglePlan, get mode() { return mode; } }; requestAnimationFrame(tick); })();

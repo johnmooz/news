@@ -24,6 +24,8 @@ h1{font-size:18px;margin:0;font-weight:700}
 #mini{position:fixed;right:12px;z-index:4;width:132px;border-radius:10px;background:rgba(246,244,240,.92)}
 #joy{position:fixed;left:18px;bottom:92px;width:112px;height:112px;border-radius:50%;background:rgba(255,255,255,.38);border:2px solid rgba(43,41,38,.35);touch-action:none;z-index:4}
 #joy i{position:absolute;left:32px;top:32px;width:44px;height:44px;border-radius:50%;background:var(--ink);opacity:.8}
+#mnt{position:fixed;z-index:6;left:50%;top:76px;transform:translateX(-50%);width:max-content;max-width:min(560px,92vw);padding:10px 14px;border-radius:12px;background:rgba(43,41,38,.88);color:#fff;font-size:15px;text-align:center;pointer-events:none}
+#mnt[hidden]{display:none}
 #tip{position:fixed;right:12px;bottom:88px;z-index:4;max-width:min(230px,48vw);font-size:14px;background:rgba(246,244,240,.92);border-radius:10px;padding:8px 11px}
 #opt{position:fixed;left:12px;z-index:4;display:flex;gap:8px;flex-wrap:wrap}
 #opt button{background:var(--paper);border-radius:10px;padding:0 14px}
@@ -79,8 +81,9 @@ h1{font-size:18px;margin:0;font-weight:700}
 <header><h1>AppartJC623</h1><div class="tabs">
 <button data-m="visite" aria-pressed="true">Visite</button><button data-m="maquette" aria-pressed="false">Maquette</button><button data-m="plan" aria-pressed="false">Plan coté</button></div></header>
 <div id="info"></div><canvas id="mini" width="396" height="291"></canvas>
+<div id="mnt" role="status" hidden></div>
 <div id="joy" aria-hidden="true"><i></i></div>
-<div id="tip">Glisse pour regarder, touche le sol pour avancer, touche une porte pour l'ouvrir.</div>
+<div id="tip">Glisse pour regarder, touche le sol pour avancer, touche une porte pour l'ouvrir. Manette Bluetooth acceptée.</div>
 <div id="opt" hidden><button id="bDim" aria-pressed="true">Mesures</button><button id="bTop" aria-pressed="false">Vue de dessus</button></div>
 <div id="plan" hidden></div><div id="zoom" hidden><button id="zm" aria-label="Dézoomer">−</button><button id="zp" aria-label="Zoomer">+</button></div>
 <nav id="rooms" aria-label="Pièces"></nav>
@@ -93,6 +96,52 @@ addEventListener('error',e=>{const l=document.getElementById('load'),t=document.
  if(e.target&&e.target.src){t.textContent='La bibliothèque 3D ne se charge pas. Vérifie ta connexion puis recharge la page.';return}
  let gl=false;try{const c=document.createElement('canvas');gl=!!(c.getContext('webgl2')||c.getContext('webgl'))}catch(x){}
  t.textContent=!window.THREE?'La bibliothèque 3D ne se charge pas. Vérifie ta connexion puis recharge la page.':gl?'La page n’a pas pu démarrer. Recharge-la.':'Ce navigateur n’affiche pas la 3D (WebGL désactivé). Essaie avec Safari, Chrome ou Edge à jour.'},true);
+</script>
+<script>
+// ---------- manette Bluetooth (Xbox, PlayStation, Backbone…) : lue à chaque image
+self.Manette=(()=>{
+ const m={x:0,y:0,rx:0,ry:0,zoom:0,run:false},repos=new Map;let av=[],b=[],qui=-1,court=false,cur=null,ouvert=false,cadre=null,rep=0,dirAv='',salut=false,veille=null;
+ const st=document.createElement('style');st.textContent='.mnt{outline:4px solid #ff8a00!important;outline-offset:2px}#mntPoint{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #0009;pointer-events:none}';document.head.append(st);
+ const vif=v=>Math.abs(v||0),app=i=>b[i]>.5&&!(av[i]>.5);
+ const stick=(x,y)=>{const l=Math.hypot(x,y);if(l<.16)return[0,0];const k=Math.min(1,(l-.16)/.8)/l;return[x*k,y*k]};
+ const eveil=async()=>{try{if(!veille&&!document.hidden){veille=await navigator.wakeLock.request('screen');veille.addEventListener('release',()=>veille=null)}}catch(e){}};
+ document.addEventListener('visibilitychange',()=>{if(salut)eveil()});
+ // manette non reconnue par le navigateur (type PlayStation) : croix, rond, carré, triangle remis dans l'ordre Xbox
+ const val=g=>{const v=g.buttons.map(b=>b.pressed?Math.max(b.value,.6):b.value);return g.mapping!=='standard'&&/054c|^wireless controller|dualsense|dualshock/i.test(g.id)?[v[1],v[2],v[0],...v.slice(3)]:v};
+ // après un clic qui redessine le menu, garde le même bouton choisi
+ const clic=(e,boite,foc)=>{const t=e.textContent;e.click();if(!e.isConnected&&boite)marque([...boite.querySelectorAll('button')].find(b=>b.textContent===t)||null,foc)};
+ const zero=()=>{m.b=null;m.sx=m.sy=m.x=m.y=m.rx=m.ry=m.zoom=0;m.run=court=false};
+ function marque(e,foc){cur?.classList.remove('mnt');cur=e;if(e){e.classList.add('mnt');if(foc){e.focus({preventScroll:true});e.scrollIntoView({block:'center'})}}}
+ // passe au bouton le plus proche dans la direction demandée
+ function va(boite,dir,foc){const l=[...boite.querySelectorAll('button,summary,a[href]')].filter(e=>e.offsetParent&&e.getClientRects().length);if(!l.length)return;if(!l.includes(cur))return marque(l[0],foc);const fin=l.find(e=>e.id==='fermer');if(fin&&cur===fin)return dir==='h'||dir==='g'?marque(l[l.indexOf(fin)-1]||fin,foc):0;
+  const p=e=>{const r=e.getBoundingClientRect();return[(r.left+r.right)/2,(r.top+r.bottom)/2]},[cx,cy]=p(cur);let best=null,bd=1e9;
+  for(const e of l){if(e===cur||e===fin)continue;const[x,y]=p(e),dx=x-cx,dy=y-cy,h=dir==='g'||dir==='d',a=h?(dir==='d'?dx:-dx):(dir==='b'?dy:-dy),t=vif(h?dy:dx);if(a<4||h&&t>a)continue;const s=a+t*(h?3:.35);if(s<bd){bd=s;best=e}}
+  if(!best){const i=l.indexOf(cur)+(dir==='b'||dir==='d'?1:-1);best=l[i]}if(best)marque(best,foc)}
+ // o : dlg (menu), asc (boutons d'étage), point (viseur), dire (message), et les actions a b x y rt lb rb vue
+ m.lire=(dt,o)=>{const pads=[...(navigator.getGamepads?.()||[])].filter(g=>g&&g.connected&&g.axes.length>1&&g.mapping!=='xr-standard');
+  if(!pads.length){if(qui>=0){zero();marque(null);cadre?.remove();cadre=null;av=[];qui=-1;salut=false;veille?.release();}return m}
+  let g=pads.find(g=>g.index===qui);const actif=pads.find(g=>g.buttons.some(b=>b.pressed));if(!g||actif&&!g.buttons.some(b=>b.pressed)&&actif!==g){g=actif||pads[0];qui=g.index;av=val(g)}
+  // manette non reconnue : une gâchette au repos à -1 ne doit pas faire tourner la vue
+  if(!repos.has(g.index+g.id))repos.set(g.index+g.id,g.axes.map(v=>vif(v)>.5));const nul=repos.get(g.index+g.id),ax=i=>g.mapping!=='standard'&&nul[i]?0:g.axes[i]||0;
+  b=m.b=val(g);const na=g.axes.length,std=g.mapping==='standard',[ix,iy]=std||na<6?[2,3]:na>9?[2,5]:[2,3,4,5].filter(i=>!nul[i]);
+  const[x,y]=stick(ax(0),ax(1)),[rx,ry]=stick(ax(ix),ax(iy)),dlg=o.dlg;pose(x,y,rx,ry);
+  let dx=(b[15]>.5?1:0)-(b[14]>.5?1:0),dy=(b[13]>.5?1:0)-(b[12]>.5?1:0);
+  if(!std&&na>9){dx=dy=0;if(vif(g.axes[9])<=1.01){const h=(g.axes[9]+1)*Math.PI*.875;dx=Math.round(Math.sin(h));dy=-Math.round(Math.cos(h))}}else if(!std&&na===8){dx=Math.round(g.axes[6]);dy=Math.round(g.axes[7])}
+  if(dlg.open!==ouvert){ouvert=dlg.open;marque(null)}
+  const boite=ouvert?dlg:o.asc&&!o.asc.hidden?o.asc:null;
+  if(!boite&&cur)marque(null);
+  if(boite){const sx=dx||(ouvert&&vif(x)>.6&&vif(x)>vif(y)?Math.sign(x):0),sy=dy||(ouvert&&vif(y)>.6&&vif(y)>=vif(x)?Math.sign(y):0),d=sy?(sy>0?'b':'h'):sx?(sx>0?'d':'g'):'';rep-=dt;
+   if(d&&(d!==dirAv||rep<0)){rep=d!==dirAv?.42:.15;va(boite,d,ouvert)}dirAv=d}else dirAv='';
+  if(ouvert){dlg.scrollTop+=ry*700*dt;const f=dlg.querySelector('#fermer');if(app(0))clic(cur?.isConnected?cur:f,dlg,true);else if(app(1)||app(9))f.click();court=false;Object.assign(m,{x:0,y:0,sx:0,sy:0,rx:0,ry:0,zoom:0,run:false})}
+  else{if(!salut&&(b.some(v=>v>.5)||x||y||rx||ry)){salut=true;o.dire?.('Manette connectée');eveil();if(o.point&&!cadre){cadre=document.createElement('div');cadre.id='mntPoint';document.body.append(cadre)}}
+   if(!boite){m.x+=dx;m.y+=dy}const l=Math.hypot(m.x,m.y);if(l>1){m.x/=l;m.y/=l}
+   if(app(10))court=!court;if(l<.1)court=false;m.run=court||b[6]>.5;m.zoom=(b[7]||0)-(b[6]||0);
+   if(app(9))o.menu?o.menu():document.getElementById('menu').click();else if(app(8))o.vue?.();
+   if(app(0)){if(boite&&cur)clic(cur,boite);else o.a?.()}
+   if(app(1))o.b?.();if(app(2))o.x?.();if(app(3))o.y?.();if(app(4))o.lb?.();if(app(5))o.rb?.();if(app(7))o.rt?.()}
+  av=b;return m};
+ function pose(x,y,rx,ry){m.x=m.sx=x;m.y=m.sy=y;m.rx=rx*vif(rx)**.6;m.ry=ry*vif(ry)**.6}
+ return m})();
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -485,12 +534,23 @@ addEventListener('keydown',e=>{if(KM[e.code]&&mode==='visite'){keys[KM[e.code]]=
 /* mini-plan */
 const mx=$('mini').getContext('2d'),mm=document.createElement('canvas');mm.width=396;mm.height=291;{const x=mm.getContext('2d');x.setTransform(30,0,0,30,68,14);const F={tom:'#dcbf92',gris:'#cfd2d6',vinyl:'#d3d2ce',chape:'#dfd2c2',carr:'#cdd1d6',cage:'#e8dcc4'};ROOMS.forEach(r=>{x.fillStyle=F[r.f]||'#e9e7e0';x.fillRect(r.r[0],r.r[1],r.r[2]-r.r[0],r.r[3]-r.r[1])});x.fillStyle='#2b2926';COL.slice(0,0);WALLS.forEach(w=>{let s=w.r[0];const p=(a,b)=>w.d==='h'?x.fillRect(a,w.c[0],b-a,w.c[1]-w.c[0]):x.fillRect(w.c[0],a,w.c[1]-w.c[0],b-a);[...w.o].sort((a,b)=>a[0]-b[0]).forEach(q=>{p(s,q[0]);s=q[1]});p(s,w.r[1])})}
 const mini=()=>{mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,396,291);mx.drawImage(mm,0,0);mx.setTransform(30,0,0,30,68,14);mx.translate(pu,pv);mx.rotate(Math.PI/2-yaw);mx.fillStyle='rgba(194,45,27,.3)';mx.beginPath();mx.moveTo(0,0);mx.arc(0,0,1.5,-.55,.55);mx.fill();mx.fillStyle='#c22d1b';mx.beginPath();mx.arc(0,0,.27,0,7);mx.fill()};
+/* manette Bluetooth */
+let mntT=0;const VUES=['visite','maquette','plan'],piece=d=>{const l=[...$('rooms').children];if(!l.length||mode==='plan')return;l[(l.findIndex(b=>b.getAttribute('aria-pressed')==='true')+d+l.length)%l.length].click()};
+const porteM=()=>{if(mode!=='visite')return;rc.setFromCamera(new T.Vector2(0,0),cam);const h=rc.intersectObjects([gFur,gApp,gBal],true).find(i=>i.distance<4&&i.object.userData.door);if(h){const d=h.object.userData.door;d.open=!d.open}};
+const cmdM={dlg:{get open(){return open},querySelector:()=>$('ax'),querySelectorAll:q=>$('am').querySelectorAll(q),get scrollTop(){return $('ab').scrollTop},set scrollTop(v){$('ab').scrollTop=v}},
+ point:true,dire:t=>{$('mnt').textContent=t+' : stick gauche marcher, stick droit regarder, LT courir, A ouvrir une porte, LB et RB changer de pièce, Select changer de vue, Start aménager.';$('mnt').hidden=false;clearTimeout(mntT);mntT=setTimeout(()=>$('mnt').hidden=true,7000)},
+ menu:()=>{if(mode==='plan')setMode('visite');$('bAm').click()},vue:()=>setMode(VUES[(VUES.indexOf(mode)+1)%3]),a:porteM,x:porteM,lb:()=>piece(-1),rb:()=>piece(1)};
+const manette=dt=>{const m=Manette.lire(dt,cmdM);
+ const vp=$('mntPoint');if(vp){const r=C.getBoundingClientRect();vp.hidden=mode!=='visite';vp.style.left=r.left+r.width/2+'px';vp.style.top=r.top+r.height/2+'px'}
+ if(mode==='visite'){if(m.x||m.y){go=null;$('tip').hidden=true}yaw-=m.rx*2.7*dt;pitch=Math.max(-1.35,Math.min(1.35,pitch-m.ry*1.8*dt))}
+ else if(mode==='maquette'){orb.a-=(m.rx+m.x)*1.8*dt;orb.e=Math.max(.15,Math.min(1.565,orb.e+m.ry*1.2*dt));orb.d=Math.max(4,Math.min(34,orb.d*(1+(m.y-m.zoom)*dt)))}
+ else{$('plan').scrollLeft+=(m.x+m.rx)*700*dt;$('plan').scrollTop+=(m.y+m.ry)*700*dt}};
 /* yaw : 0 = +v (balcon), 90° = +u */
 let last=0,stuck=0;
-const tick=t=>{requestAnimationFrame(tick);const dt=Math.min(.05,(t-last)/1000);last=t;if(mode==='plan')return;
+const tick=t=>{requestAnimationFrame(tick);const dt=Math.min(.05,(t-last)/1000);last=t;manette(dt);if(mode==='plan')return;
  doorObjs.forEach(o=>{const g=o.open?o.d.b:o.d.a;if(Math.abs(o.a-g)>.3){o.a+=(g-o.a)*Math.min(1,dt*6);o.g.rotation.y=-rad(o.a)}});
- if(mode==='visite'){let f=(keys.f?1:0)-(keys.b?1:0)-joy[1],s=(keys.r?1:0)-(keys.l?1:0)+joy[0];yaw+=((keys.tl?1:0)-(keys.tr?1:0))*dt*1.9;
-  const l=Math.hypot(f,s);if(l>1){f/=l;s/=l}const v=2*dt,fu=Math.sin(yaw),fv=Math.cos(yaw);
+ if(mode==='visite'){let f=(keys.f?1:0)-(keys.b?1:0)-joy[1]-Manette.y,s=(keys.r?1:0)-(keys.l?1:0)+joy[0]+Manette.x;yaw+=((keys.tl?1:0)-(keys.tr?1:0))*dt*1.9;
+  const l=Math.hypot(f,s);if(l>1){f/=l;s/=l}const v=(Manette.run?3.6:2)*dt,fu=Math.sin(yaw),fv=Math.cos(yaw);
   if(l>.05)move((fu*f-fv*s)*v,(fv*f+fu*s)*v);
   else if(go){const du=go[0]-pu,dv=go[1]-pv,d=Math.hypot(du,dv);if(d<.06)go=null;else{const k=Math.min(d,2.3*dt)/d,a=pu,b=pv;move(du*k,dv*k);stuck=Math.hypot(pu-a,pv-b)<.2*dt?stuck+1:0;if(stuck>8){go=null;stuck=0}}}
   py+=(gy(pu,pv)-py)*Math.min(1,dt*14);
