@@ -237,7 +237,8 @@ const lect=q=>q.ec?ATTAQUE:LECTURE;
 const EXTRAIT={1:30,2:15,3:8};
 const DEC={'70':'60-70','80':'80','90':'90','2000':'2000','2010':'2010','2020':'2020'},NIV={1:'Facile',2:'Moyen',3:'Difficile',0:'Mixte'},
  GENRE={ecoute:'Écoute',questions:'Questions',mixte:'Mixte'},
- STY={pop:'Pop',rock:'Rock',metal:'Métal, hard rock',electro:'Électro',hardcore:'Hardcore',rap:'Rap, hip-hop',soul:'Soul, funk, R’n’B',variete:'Chanson française',monde:'Reggae, latino, monde',classique:'Classique'};
+ STY={pop:'Pop',rock:'Rock',metal:'Métal, hard rock',electro:'Électro',hardcore:'Hardcore',rap:'Rap, hip-hop',soul:'Soul, funk, R’n’B',variete:'Chanson française',monde:'Reggae, latino, monde',classique:'Classique',film:'Musiques de film',serie:'Génériques de série',anime:'Dessins animés'},
+ TH={film:['De quel film vient','le film','du film','Lequel de ces films est le plus ancien ?'],serie:['De quelle série vient','la série','de la série','Laquelle de ces séries est la plus ancienne ?'],anime:['De quel dessin animé vient','le dessin animé','du dessin animé','Lequel de ces dessins animés est le plus ancien ?']};
 const $=(s,r=document)=>r.querySelector(s),app=$('#app');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const typo=t=>esc(t).replace(/ ([?!:;»])/g,'\u00a0$1').replace(/« /g,'«\u00a0');
@@ -270,24 +271,33 @@ const MINI=20,couleur=c=>c.dec.length===1?c.dec[0]:'tout';
 function pool(c,mini=MINI){const l=CH.filter(s=>s.g.some(g=>c.sty.includes(g))),ok=s=>s.d==='0'||c.dec.includes(s.d),a=l.filter(ok),n=a.length;
  if(n<mini){const loin=s=>Math.min(...c.dec.map(d=>Math.abs(rangDec.indexOf(d)-rangDec.indexOf(s.d))));a.push(...melange(l.filter(s=>!ok(s))).sort((x,y)=>loin(x)-loin(y)).slice(0,mini-n))}
  return{l:a,n}}
+/* on ne mélange jamais les familles : chansons, classique, films, séries, dessins animés */
+const fam=s=>s.v==='C'?'C':s.v==='T'?s.g[0]:'';
 const parle=(a,b)=>{a=' '+NF(a)+' ';b=' '+NF(b)+' ';return a.includes(b)||b.includes(a)};
 /* 4 mauvaises réponses qui ressemblent à la bonne : même voix, même langue, même style, même époque (plus serré en difficile) */
-function leurres(s,champ,n){const bruit=[0,9,6,3][n],vus=new Set([NF(s[champ])]),cl=s.v==='C';
- return CH.filter(o=>(o.v==='C')===cl&&!parle(o.a,s.a)&&!(s.avec&&NF(s.avec).includes(NF(o.a)))&&!(o.avec&&NF(o.avec).includes(NF(s.a)))&&NF(o.t)!==NF(s.t))
-  .map(o=>[o,(cl?0:(o.v===s.v?4:0)+(o.l===s.l?3:0)+(o.g[0]===s.g[0]?3:o.g.some(g=>s.g.includes(g))?1.5:0)-Math.abs(o.y-s.y)/8)+Math.random()*bruit])
+function leurres(s,champ,n){const bruit=[0,9,6,3][n],vus=new Set([NF(s[champ])]),cl=!!fam(s),qui=champ==='avec';
+ return CH.filter(o=>fam(o)===fam(s)&&(!qui||o.avec&&o.l===s.l&&!parle(o.avec,s.avec))&&!parle(o.a,s.a)&&!(s.avec&&NF(s.avec).includes(NF(o.a)))&&!(o.avec&&NF(o.avec).includes(NF(s.a)))&&NF(o.t)!==NF(s.t))
+  .map(o=>[o,(cl?-Math.abs(s.v==='T'?o.y-s.y:0)/5:(o.v===s.v?4:0)+(o.l===s.l?3:0)+(o.g[0]===s.g[0]?3:o.g.some(g=>s.g.includes(g))?1.5:0)-Math.abs(o.y-s.y)/8)+Math.random()*bruit])
   .sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(o=>{const k=NF(o[champ]);if(vus.has(k))return false;vus.add(k);return true}).slice(0,4).map(o=>o[champ])}
 const q0=(texte,bon,faux,x)=>{const c=melange([bon,...faux]);return{t:texte,im:[],c,b:c.indexOf(bon),ri:false,note:'',s:-1,ec:false,...x}};
-const fiche=s=>s.v==='C'?`${s.a}, ${s.t} (${s.d==='0'&&s.y<1750?'vers ':''}${s.y}).`:`${s.a}${s.avec?' avec '+s.avec:''}, « ${s.t} » (${s.y}).`;
-const quiArtiste=s=>s.v==='C'?`Qui a composé « ${maj1(s.t)} » ?`:s.v==='I'||s.l==='i'?`De qui est le morceau « ${s.t} » ?`:`Qui chante « ${s.t} » ?`;
+const de=n=>/^[aeiouyéèê]/i.test(n)?'d’'+n:'de '+n;
+const fiche=s=>s.v==='T'?`${s.a} (${s.y})${pareil(s)?'':' : « '+s.t+' »'}${s.avec?(s.l==='c'?', musique '+de(s.avec):', par '+s.avec):''}.`:s.v==='C'?`${s.a}, ${s.t} (${s.d==='0'&&s.y<1750?'vers ':''}${s.y}).`:`${s.a}${s.avec?' avec '+s.avec:''}, « ${s.t} » (${s.y}).`;
+const quiArtiste=s=>s.v==='T'?pareil(s)?`${TH[s.g[0]][0]} cette musique${s.avec?' '+de(s.avec):''} ?`:`${TH[s.g[0]][0]} « ${s.t} » ?`:s.v==='C'?`Qui a composé « ${maj1(s.t)} » ?`:s.v==='I'||s.l==='i'?`De qui est le morceau « ${s.t} » ?`:`Qui chante « ${s.t} » ?`;
 const quelTitre=s=>s.v==='C'?`Quelle œuvre est de ${s.a} ?`:`Quelle chanson est de ${s.a} ?`;
 const maj1=t=>t[0].toUpperCase()+t.slice(1);
 const pareil=s=>parle(s.a,s.t);
 function qEcoute(s,n,artiste){const cl=s.v==='C';
- return artiste?q0(cl?'Qui a composé cette musique ?':s.v==='I'||s.l==='i'?'De qui est ce morceau ?':'Qui chante cette chanson ?',s.a,leurres(s,'a',n),{n,s:s.k,ec:true,cat:'Écoute',note:fiche(s),alt:quiArtiste(s)})
+ return artiste||s.v==='T'?q0(cl?'Qui a composé cette musique ?':s.v==='T'?TH[s.g[0]][0]+' cette musique ?':s.v==='I'||s.l==='i'?'De qui est ce morceau ?':'Qui chante cette chanson ?',s.a,leurres(s,'a',n),{n,s:s.k,ec:true,cat:'Écoute',note:fiche(s),alt:quiArtiste(s)})
   :q0(cl?'Quelle est cette musique ?':'Quel est le titre de cette chanson ?',s.t,leurres(s,'t',n),{n,s:s.k,ec:true,cat:'Écoute',note:fiche(s),alt:quelTitre(s)})}
 function qTexte(s,n,forme,c){const x={n,s:s.k,cat:STY[s.g[0]],note:fiche(s)};
+ if(s.v==='T'){const h=TH[s.g[0]];
+  if(forme===0)return pareil(s)?null:q0(quiArtiste(s),s.a,leurres(s,'a',n),x);
+  if(forme===1){if(!s.avec)return null;const f=leurres(s,'avec',n);return f.length<4?null:q0(s.l==='c'?`Qui a composé la musique ${h[2]} « ${s.a} » ?`:pareil(s)?`Qui interprète la chanson ${h[2]} « ${s.a} » ?`:`Qui interprète « ${s.t} », dans ${h[1]} « ${s.a} » ?`,s.avec,f,x)}
+  if(forme===2)return c.dec.length>2?q0(`De quelle époque date ${h[1]} « ${s.a} » ?`,nomDec(s.d),melange(rangDec.filter(d=>d!==s.d)).slice(0,4).map(nomDec),x):null;
+  const f=[...new Set(melange(CH.filter(o=>fam(o)===fam(s)&&o.y>=s.y+3&&o.y<=s.y+[0,40,25,14][n]&&!parle(o.a,s.a))).map(o=>o.a))].slice(0,4);
+  return f.length<4?null:q0(h[3],s.a,f,{...x,cat:'Chronologie'})}
  if(forme===2&&c.dec.length>2&&s.v!=='C')return q0(`De quelle époque date « ${s.t} », de ${s.a} ?`,nomDec(s.d),melange(rangDec.filter(d=>d!==s.d)).sort((a,b)=>c.dec.includes(b)-c.dec.includes(a)).slice(0,4).map(nomDec),x);
- if(forme===3&&s.v!=='C'){const o=melange(CH.filter(o=>o.v!=='C'&&o.y>=s.y+3&&o.y<=s.y+[0,40,20,10][n]&&o.a!==s.a)),f=o.slice(0,4),e=z=>`${z.t}, ${z.a}`;
+ if(forme===3&&s.v!=='C'){const o=melange(CH.filter(o=>!fam(o)&&o.y>=s.y+3&&o.y<=s.y+[0,40,20,10][n]&&o.a!==s.a)),f=o.slice(0,4),e=z=>`${z.t}, ${z.a}`;
   if(f.length===4&&new Set(f.map(e)).size===4)return q0('Laquelle de ces chansons est la plus ancienne ?',e(s),f.map(e),{...x,cat:'Chronologie'})}
  return forme===1?q0(quelTitre(s),s.t,leurres(s,'t',n),x):q0(quiArtiste(s),s.a,leurres(s,'a',n),x)}
 const qFait=(f,n)=>{const c=melange(f.rep);return{t:f.texte,im:f.im,c,b:c.indexOf(f.rep[0]),ri:f.ri,note:f.note,s:-1,ec:false,n,cat:STY[f.g.find(g=>g in STY)]}};
@@ -303,9 +313,9 @@ function tirage(c,J=1,nb=NB){
  const deja=new Set(),out=[];let forme=Math.random()*4|0;
  ordre.forEach((g,i)=>{const n=c.niv||1+((i/J|0)*3/(nb/J)|0);let q;
   if(g==='f'){const f=faits.shift();vu(cf(f));q=qFait(f,n)}
-  else for(let e=0;e<8;e++){const s=chanson();
+  else for(let e=0;e<40;e++){const s=chanson();
    if(g==='e'){q=qEcoute(s,n,Math.random()<.55);break}
-   const fo=forme++%4;if(pareil(s)&&fo<2)continue;q=qTexte(s,n,fo,c);const k=q.t+q.c[q.b];if(!deja.has(k)){deja.add(k);break}}
+   const fo=forme++%4;if(s.v!=='T'&&pareil(s)&&fo<2)continue;const z=qTexte(s,n,fo,c);if(!z)continue;q=z;const k=q.t+q.c[q.b];if(!deja.has(k)){deja.add(k);break}}
   out.push(q)});
  ecrit('vues',vues);return out}
 
@@ -315,7 +325,11 @@ function jsonp(url){return new Promise((ok,ko)=>{const cb='cb'+Math.random().toS
   window[cb]=d=>{net();ok(d)};e.onerror=()=>{net();ko(Error('jsonp'))};e.src=url+(url.includes('?')?'&':'?')+'callback='+cb;document.head.append(e)})}
 async function dz(ch){for(let k=0;k<3;k++){const d=await jsonp('https://api.deezer.com/'+ch+(ch.includes('?')?'&':'?')+'output=jsonp');if(!d.error)return d;if(d.error.code!==4)break;await new Promise(r=>setTimeout(r,1500))}return{}}
 const MAUVAIS=/karaoke|tribute|cover|made famous|in the style|originally|instrumental|sped up|slowed|8.?bit|lullaby|ringtone|reprise|medley|parod|re-?recorded|pop radio|\w \/ \w/i,MOYEN=/live|remix|rmx|acoustic|demo|version|edit|mix\b|rework|session|unplugged|extended|reloaded|part 3|rerecorded|2019/i,CONCERT=/\blive\b|alive 20|unplugged|concert|en public|bercy|olympia|stade|tour\b|remix/i;
-function choisir(s,l){const sans=t=>NF(String(t).replace(/\(.*?\)|\[.*?\]/g,'')),T=[NF(s.t),sans(s.t)].filter(Boolean),A=NF(s.a);
+/* musiques de film, de série, de dessin animé : le titre doit contenir les mots clés ; l'interprète connu passe devant */
+function choisirTheme(s,l){const mots=NF(s.cle.replace('*','')||s.t.replace(/\(.*?\)/g,'')||s.t).split(' '),A=NF(s.avec.split(/ et | & /)[0]),deLui=r=>!!A&&(NF(r.a).includes(A)||A.includes(NF(r.a))||NF(r.t+' '+r.al).includes(A)),HORS=/karaoke|8.?bit|lullaby|ringtone|slowed|sped up|parod|trap|dubstep|lofi|lo-fi|hardstyle|techno|jazz|bossa|reggae|metal version|music box|for kids|sleep|workout|\w \/ \w/i,FADE=/tribute|cover|made famous|in the style|originally|instrumental|piano|guitar|version|live|remix|rmx|mix\b|edit|acoustic|demo|medley|reprise/i;
+ const ok=l.filter(r=>r.u&&!HORS.test(r.t+' | '+r.al)&&mots.every(m=>(' '+NF(r.t)+' ').includes(' '+m+' '))),note=r=>(deLui(r)?4:0)-(FADE.test(r.t)?2:0)-(FADE.test(r.al+r.a)?1:0),m=ok.map((r,i)=>[r,note(r)-i/100]).sort((a,b)=>b[1]-a[1])[0];
+ if(!m)return;m[0].net=m[1]>(s.cle[0]==='*'?-1:2.5);return m[0]}
+function choisir(s,l){if(s.v==='T')return choisirTheme(s,l);const sans=t=>NF(String(t).replace(/\(.*?\)|\[.*?\]/g,'')),T=[NF(s.t),sans(s.t)].filter(Boolean),A=NF(s.a);
  const ok=l.filter(r=>r.u&&!(MAUVAIS.test(r.t+(s.v==='C'?'':' | '+r.al))&&!MAUVAIS.test(s.t))).filter(r=>{const a=NF(r.a);
   if(s.v==='C'){const x=' '+NF(r.t)+' ';return s.cle.split(' ').every(k=>x.includes(k.replace('_',' ')))&&!/jazz|dance mix|rock|beat|trap|techno|samba|christmas|great kat|metal|jukebox|baby|salsa|ii fugue|reggae/.test(NF(r.t+' '+r.a+' '+r.al))}
   return(a.includes(A)||A.includes(a))&&T.some(t=>NF(r.t).startsWith(t)||sans(r.t)===t||t.length>8&&NF(r.t).includes(t))});
@@ -325,9 +339,10 @@ function choisir(s,l){const sans=t=>NF(String(t).replace(/\(.*?\)|\[.*?\]/g,''))
  return ok.find(propre)||ok.find(r=>!CONCERT.test(r.al+r.t))||ok[0]}
 const versDz=r=>({id:r.id,t:r.title,a:r.artist.name,al:r.album?r.album.title:'',u:r.preview,p:r.album&&r.album.cover_medium});
 async function chercher(s){let bof=null;/* une version concert ou remixée ne sert qu'à défaut d'original */
- const qs=s.q?[s.q]:[`artist:"${s.a.replace(/"/g,'')}" track:"${s.t.replace(/\(.*?\)|"/g,'').trim()||s.t}"`,s.a+' '+s.t.replace(/[()]/g,'')];
+ const S=s.v==='T'?s.avec.split(' et ')[0]:s.a;
+ const qs=s.q?[s.q]:[`artist:"${S.replace(/"/g,'')}" track:"${s.t.replace(/\(.*?\)|"/g,'').trim()||s.t}"`,S+' '+s.t.replace(/[()]/g,'')];
  for(const q of qs)try{const r=choisir(s,((await dz('search?limit=40&q='+encodeURIComponent(q))).data||[]).map(versDz));if(r&&r.net)return r;bof=bof||r}catch(e){}
- try{const d=await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=25&country=FR&term='+encodeURIComponent(s.q||s.a+' '+s.t));
+ try{const d=await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=25&country=FR&term='+encodeURIComponent(s.q||S+' '+s.t));
   const r=choisir(s,(d.results||[]).map(r=>({t:r.trackName,a:r.artistName,al:r.collectionName||'',u:r.previewUrl,p:(r.artworkUrl100||'').replace('100x100','250x250')})));if(r&&r.net)return r;bof=bof||r}catch(e){}
  return bof||null}
 const PISTES=new Map();
@@ -400,7 +415,7 @@ function brancheChoix(suite){const f=$('form'),G={dec:DEC,sty:STY},plein=n=>C[n]
  f.querySelectorAll('input[type=radio],input[type=checkbox]').forEach(x=>x.onchange=maj);
  for(const n in G)$('#tous-'+n).onclick=()=>{const t=!plein(n);f.querySelectorAll(`input[name=${n}]`).forEach(x=>x.checked=t);maj()};
  tous();combien()}
-function combien(){const p=$('#cb');if(!p)return;if(!C.sty.length||!C.dec.length){p.innerHTML='';return}const{n}=pool(C);p.innerHTML=n>=MINI?`<b>${n} chansons</b> correspondent à ton choix.`:`<b>${n?n+' chanson'+(n>1?'s':''):'Aucune chanson'}</b> pour ce choix : le jeu complète avec d’autres décennies du même style.`}
+function combien(){const p=$('#cb');if(!p)return;if(!C.sty.length||!C.dec.length){p.innerHTML='';return}const{n}=pool(C);p.innerHTML=n>=MINI?`<b>${n} titres</b> correspondent à ton choix.`:`<b>${n?n+' titre'+(n>1?'s':''):'Aucun titre'}</b> pour ce choix : le jeu complète avec d’autres décennies du même style.`}
 const auMoinsUn=()=>{let bon=true;for(const n of['sty','dec']){const ok=C[n].length>0;$('#err-'+n).hidden=ok;if(!ok){bon=false;$('#err-'+n).scrollIntoView({block:'center'})}}return bon};
 /* plusieurs joueurs sur le même écran : au moins 5 questions chacun */
 const parJoueur=n=>Math.max(5,Math.round(NB/n));
@@ -421,7 +436,7 @@ function accueil(){
    <div class="rejoindre"><input type="text" class="code" id="code" maxlength="4" placeholder="Code reçu" aria-label="Code de la partie" autocapitalize="characters" spellcheck="false"><button type="button" id="rejoindre">Rejoindre</button></div></div><p class="err" id="errn" role="alert" hidden></p></fieldset>
  </form>
  <section class="case top"><h2 id="tt"></h2><div id="tb"></div>${lienRecords}</section>
- <footer class="pied"><a href="index.html">Retour au portail</a><span>${CH.length} chansons, extraits Deezer et Apple Music</span><button class="petit" id="son"></button></footer></div>`;
+ <footer class="pied"><a href="index.html">Retour au portail</a><span>${CH.length} chansons et musiques, extraits Deezer et Apple Music</span><button class="petit" id="son"></button></footer></div>`;
  boutonSon($('#son'));
  const maj=async()=>{document.documentElement.dataset.u=couleur(C);const d=C.niv?mmss(DUREE[C.niv]):'1:15, 1:00 ou 0:45 selon le niveau';
   $('#regle').textContent=(C.type==='questions'?'':`Extraits de ${C.niv?EXTRAIT[C.niv]:'30, 15 puis 8'} s, à réécouter autant que tu veux. `)+`Puis ${d} pour répondre. Bonne réponse : +1 point par seconde restante.`;$('#tt').textContent='Records : '+resume(C).toLowerCase();
@@ -678,7 +693,7 @@ async function demarrer(){accueil();const h=memo.lire('hote'),g=memo.lire('invit
 /* contrôle des extraits : qcm-chansons.html?verif (ou ?verif=0-100, ou ?verif=3,18) */
 async function verif(z){const lot=z.includes(',')?z.split(',').map(k=>CH[k]):CH.slice(...(z||'0-9999').split('-').map(Number)),pre=document.createElement('pre');pre.style='font-size:11px;background:#fff';document.body.prepend(pre);
  for(const s of lot){let r=null,o='';if(s.id)try{const d=await dz('track/'+s.id);if(d.preview){r=versDz(d);o='='}}catch(e){}if(!r)r=await chercher(s);
-  const pareil=r&&s.v!=='C'&&NF(r.a)===NF(s.a)&&NF(r.t)===NF(s.t);if(!pareil&&!(r&&s.v!=='C'&&NF(r.a)===NF(s.a)&&/^[^(]*\((feat|.*remaster)[^(]*$/i.test(r.t))||CONCERT.test(r.al))pre.textContent+=s.k+' '+(r?o+(r.id||'apple')+(pareil?'':' '+r.a+' / '+r.t+' / '+r.al+'  <- '+s.a+' / '+s.t):'RIEN <- '+s.a+' / '+s.t)+'\n';await new Promise(x=>setTimeout(x,120))}
+  const pareil=r&&!fam(s)&&NF(r.a)===NF(s.a)&&NF(r.t)===NF(s.t);if(!pareil&&!(r&&s.v!=='C'&&NF(r.a)===NF(s.a)&&/^[^(]*\((feat|.*remaster)[^(]*$/i.test(r.t))||CONCERT.test(r.al))pre.textContent+=s.k+' '+(r?o+(r.id||'apple')+(pareil?'':' '+r.a+' / '+r.t+' / '+r.al+'  <- '+s.a+' / '+s.t):'RIEN <- '+s.a+' / '+s.t)+'\n';await new Promise(x=>setTimeout(x,120))}
  pre.textContent+='FINI'}
 const vz=new URLSearchParams(location.search).get('verif');if(vz!==null)verif(vz);else demarrer();
 </script>

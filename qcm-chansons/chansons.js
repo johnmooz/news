@@ -1,9 +1,10 @@
 /* Quiz Chansons : la banque de chansons et de questions (facile à compléter).
 
-   CHANSONS : une ligne = une chanson, sous le titre de son style principal (== pop, rock, metal, electro, hardcore, rap, soul, variete, monde, classique).
+   CHANSONS : une ligne = une chanson, sous le titre de son style principal (== pop, rock, metal, electro, hardcore, rap, soul, variete, monde, classique, film, serie, anime).
    Artiste | Titre | année | voix et langue | autres styles | artistes invités
    Voix : H chanteur, F chanteuse, G groupe, I morceau de DJ ou sans chant, C musique classique. Langue : f français, e anglais, x autre.
    Pour le classique, on ajoute les mots à chercher et ceux que le titre trouvé doit contenir.
+   Pour film, serie et anime (dessins animés) : Œuvre | Morceau | année de l'œuvre | T c (compositeur), T i (interprète) ou T x (inconnu) | | son nom | mots à chercher | mots que le titre doit contenir (* : n'importe quel interprète).
    L'extrait de 30 secondes est trouvé tout seul sur Deezer, ou sur Apple Music en secours. */
 window.CHANSONS = `
 == pop
@@ -549,6 +550,258 @@ Sergueï Prokofiev | la Danse des chevaliers (Roméo et Juliette) | 1935 | C | |
 Richard Strauss | Ainsi parlait Zarathoustra | 1896 | C | | | strauss also sprach zarathustra | zarathustra
 Franz Schubert | l'Ave Maria | 1825 | C | | | schubert ave maria | ave
 Marc-Antoine Charpentier | le Prélude du Te Deum | 1690 | C | | | charpentier te deum prelude | te deum
+== film
+Star Wars | Main Title | 1977 | T c | | John Williams | john williams star wars main theme | star wars
+L'Empire contre-attaque | The Imperial March | 1980 | T c | | John Williams | john williams imperial march | imperial march
+Les Dents de la mer | Main Title | 1975 | T c | | John Williams | john williams jaws theme | jaws
+Superman (avec Christopher Reeve) | Superman March | 1978 | T c | | John Williams | john williams superman theme | superman
+Les Aventuriers de l'arche perdue | The Raiders March | 1981 | T c | | John Williams | john williams raiders march | raiders march
+E.T., l'extra-terrestre | Flying Theme | 1982 | T c | | John Williams | john williams e.t. flying theme | flying
+Jurassic Park | Theme from Jurassic Park | 1993 | T c | | John Williams | john williams theme from jurassic park | jurassic park
+La Liste de Schindler | Theme from Schindler's List | 1993 | T c | | John Williams | john williams theme from schindler's list | schindlers list
+Harry Potter à l'école des sorciers | Hedwig's Theme | 2001 | T c | | John Williams | john williams hedwig's theme | hedwigs theme
+Pirates des Caraïbes | He's a Pirate | 2003 | T c | | Klaus Badelt
+Gladiator | Now We Are Free | 2000 | T c | | Hans Zimmer | gladiator now we are free hans zimmer | now we are free
+Inception | Time | 2010 | T c | | Hans Zimmer
+Interstellar | Cornfield Chase | 2014 | T c | | Hans Zimmer
+The Dark Knight | Why So Serious? | 2008 | T c | | Hans Zimmer
+Da Vinci Code | Chevaliers de Sangreal | 2006 | T c | | Hans Zimmer
+Le Seigneur des anneaux | Concerning Hobbits | 2001 | T c | | Howard Shore
+Retour vers le futur | Back to the Future | 1985 | T c | | Alan Silvestri | alan silvestri back to the future | back to the future
+Forrest Gump | I'm Forrest... Forrest Gump | 1994 | T c | | Alan Silvestri | alan silvestri forrest gump | forrest gump
+Avengers | The Avengers | 2012 | T c | | Alan Silvestri
+Rocky | Gonna Fly Now | 1976 | T c | | Bill Conti
+Le Bon, la Brute et le Truand | The Good, the Bad and the Ugly | 1966 | T c | | Ennio Morricone | ennio morricone the good the bad and the ugly | good the bad
+Il était une fois dans l'Ouest | L'Homme à l'harmonica | 1968 | T c | | Ennio Morricone | ennio morricone man with a harmonica | harmonica
+Mission | Gabriel's Oboe | 1986 | T c | | Ennio Morricone
+Le Professionnel | Chi mai | 1981 | T c | | Ennio Morricone
+Le Parrain | Love Theme from The Godfather | 1972 | T c | | Nino Rota | nino rota godfather love theme | godfather
+La Panthère rose | The Pink Panther Theme | 1963 | T c | | Henry Mancini | henry mancini pink panther theme | pink panther
+James Bond contre Dr No | James Bond Theme | 1962 | T c | | John Barry | john barry james bond theme | james bond
+Les Chariots de feu | Chariots of Fire | 1981 | T c | | Vangelis
+Blade Runner | Blade Runner (End Titles) | 1982 | T c | | Vangelis | vangelis blade runner end titles | blade runner
+1492 : Christophe Colomb | Conquest of Paradise | 1992 | T c | | Vangelis
+Halloween | Halloween Theme | 1978 | T c | | John Carpenter | john carpenter halloween theme | halloween
+L'Exorciste | Tubular Bells | 1973 | T c | | Mike Oldfield | mike oldfield tubular bells | tubular bells
+Terminator | The Terminator Theme | 1984 | T c | | Brad Fiedel | brad fiedel terminator theme | terminator
+Le Flic de Beverly Hills | Axel F | 1984 | T c | | Harold Faltermeyer
+Le Fabuleux Destin d'Amélie Poulain | Comptine d'un autre été, l'après-midi | 2001 | T c | | Yann Tiersen | yann tiersen comptine d'un autre ete | comptine
+Le Grand Bleu | The Big Blue Overture | 1988 | T c | | Éric Serra | eric serra the big blue overture | big blue
+Le Cinquième Élément | The Diva Dance | 1997 | T c | | Éric Serra | eric serra diva dance | diva dance
+Les Choristes | Vois sur ton chemin | 2004 | T c | | Bruno Coulais | bruno coulais vois sur ton chemin | vois sur ton chemin
+Intouchables | Una mattina | 2011 | T c | | Ludovico Einaudi
+Les Aventures de Rabbi Jacob | Les Aventures de Rabbi Jacob | 1973 | T c | | Vladimir Cosma | vladimir cosma rabbi jacob | rabbi jacob
+Le Grand Blond avec une chaussure noire | Le Grand Blond | 1972 | T c | | Vladimir Cosma | vladimir cosma le grand blond avec une chaussure noire | grand blond
+Un homme et une femme | Un homme et une femme | 1966 | T c | | Francis Lai
+Requiem for a Dream | Lux Aeterna | 2000 | T c | | Clint Mansell
+Twilight | Bella's Lullaby | 2008 | T c | | Carter Burwell
+Oppenheimer | Can You Hear the Music | 2023 | T c | | Ludwig Göransson
+Joker | Bathroom Dance | 2019 | T c | | Hildur Guðnadóttir | hildur gudnadottir bathroom dance | bathroom dance
+Matrix | Clubbed to Death | 1999 | T c | | Rob Dougan
+Titanic | My Heart Will Go On | 1997 | T i | | Céline Dion
+Bodyguard | I Will Always Love You | 1992 | T i | | Whitney Houston
+SOS Fantômes | Ghostbusters | 1984 | T i | | Ray Parker Jr. | ray parker jr ghostbusters | ghostbusters
+Top Gun | Danger Zone | 1986 | T i | | Kenny Loggins
+Top Gun : Maverick | Hold My Hand | 2022 | T i | | Lady Gaga
+Footloose | Footloose | 1984 | T i | | Kenny Loggins
+Dirty Dancing | (I've Had) The Time of My Life | 1987 | T i | | Bill Medley et Jennifer Warnes | bill medley jennifer warnes time of my life | time of my life
+Flashdance | What a Feeling | 1983 | T i | | Irene Cara | irene cara flashdance what a feeling | feeling
+Rocky III | Eye of the Tiger | 1982 | T i | | Survivor
+Grease | You're the One That I Want | 1978 | T i | | John Travolta et Olivia Newton-John | john travolta olivia newton-john you're the one that i want | youre the one
+La Fièvre du samedi soir | Stayin' Alive | 1977 | T i | | Bee Gees
+Pretty Woman | Oh, Pretty Woman | 1990 | T i | | Roy Orbison
+Ghost | Unchained Melody | 1990 | T i | | The Righteous Brothers
+Pulp Fiction | Misirlou | 1994 | T i | | Dick Dale | dick dale misirlou | misirlou
+Kill Bill | Bang Bang (My Baby Shot Me Down) | 2003 | T i | | Nancy Sinatra
+8 Mile | Lose Yourself | 2002 | T i | | Eminem
+Goldfinger | Goldfinger | 1964 | T i | | Shirley Bassey
+Skyfall | Skyfall | 2012 | T i | | Adele
+La Boum | Reality | 1980 | T i | | Richard Sanderson
+Les Bronzés font du ski | Just Because of You | 1979 | T i | | Pierre Bachelet | pierre bachelet just because of you | just because
+Bagdad Café | Calling You | 1987 | T i | | Jevetta Steele
+Fight Club | Where Is My Mind? | 1999 | T i | | Pixies
+Hunger Games : La Révolte | The Hanging Tree | 2014 | T i | | Jennifer Lawrence | james newton howard hanging tree jennifer lawrence | hanging tree
+La La Land | City of Stars | 2016 | T i | | Ryan Gosling et Emma Stone | la la land city of stars ryan gosling | city of stars
+The Greatest Showman | This Is Me | 2017 | T i | | Keala Settle
+A Star Is Born | Shallow | 2018 | T i | | Lady Gaga et Bradley Cooper | lady gaga bradley cooper shallow | shallow
+Black Panther | All the Stars | 2018 | T i | | Kendrick Lamar
+Les Gardiens de la Galaxie | Hooked on a Feeling | 2014 | T i | | Blue Swede
+Fast and Furious 7 | See You Again | 2015 | T i | | Wiz Khalifa
+Barbie | Dance the Night | 2023 | T i | | Dua Lipa
+Wicked | Defying Gravity | 2024 | T i | | Cynthia Erivo
+Saltburn | Murder on the Dancefloor | 2023 | T i | | Sophie Ellis-Bextor
+Léon | Shape of My Heart | 1994 | T i | | Sting
+Philadelphia | Streets of Philadelphia | 1993 | T i | | Bruce Springsteen
+Robin des Bois, prince des voleurs | (Everything I Do) I Do It for You | 1991 | T i | | Bryan Adams
+Armageddon | I Don't Want to Miss a Thing | 1998 | T i | | Aerosmith
+Men in Black | Men in Black | 1997 | T i | | Will Smith
+Esprits rebelles | Gangsta's Paradise | 1995 | T i | | Coolio
+Trainspotting | Born Slippy | 1996 | T i | | Underworld | underworld born slippy nuxx | born slippy
+Slumdog Millionaire | Jai Ho | 2008 | T i | | A.R. Rahman | a r rahman jai ho | jai ho
+O'Brother | I Am a Man of Constant Sorrow | 2000 | T i | | The Soggy Bottom Boys | soggy bottom boys man of constant sorrow | constant sorrow
+Drive | Nightcall | 2011 | T i | | Kavinsky
+Mary Poppins | Supercalifragilisticexpialidocious | 1964 | T i | | Julie Andrews
+Shaft | Theme from Shaft | 1971 | T i | | Isaac Hayes
+Sinners | I Lied to You | 2025 | T i | | Miles Caton
+F1 | Lose My Mind | 2025 | T i | | Don Toliver
+Dune : première partie | Paul's Dream | 2021 | T c | | Hans Zimmer
+Mourir peut attendre | No Time to Die | 2021 | T i | | Billie Eilish
+== serie
+Mission : Impossible | Mission: Impossible Theme | 1966 | T c | | Lalo Schifrin | lalo schifrin mission impossible | mission impossible
+Amicalement vôtre | The Persuaders! | 1971 | T c | | John Barry | john barry the persuaders | persuaders
+Chapeau melon et bottes de cuir | The Avengers | 1961 | T c | | Laurie Johnson | laurie johnson the avengers theme | avengers
+Les Mystères de l'Ouest | The Wild Wild West | 1965 | T c | | Richard Markowitz | wild wild west tv theme | *wild wild west
+La Quatrième Dimension | The Twilight Zone | 1959 | T c | | Marius Constant | marius constant twilight zone | *twilight zone
+Star Trek | Theme from Star Trek | 1966 | T c | | Alexander Courage | alexander courage star trek theme | star trek
+Batman | Batman Theme | 1966 | T c | | Neal Hefti | neal hefti batman theme | batman
+Dallas | Dallas | 1978 | T c | | Jerrold Immel | dallas tv theme jerrold immel | *dallas
+L'Agence tous risques | The A-Team | 1983 | T c | | Mike Post | the a-team theme mike post | a team
+Magnum | Magnum P.I. | 1980 | T c | | Mike Post | mike post magnum p.i. theme | magnum
+Capitaine Furillo | Hill Street Blues | 1981 | T c | | Mike Post | mike post hill street blues theme | hill street
+K 2000 | Knight Rider | 1982 | T c | | Stu Phillips | stu phillips knight rider theme | *knight rider
+Supercopter | Airwolf | 1984 | T c | | Sylvester Levay | airwolf theme | *airwolf
+MacGyver | MacGyver Theme | 1985 | T c | | Randy Edelman | macgyver theme | *macgyver
+Deux flics à Miami | Miami Vice Theme | 1984 | T c | | Jan Hammer | jan hammer miami vice theme | miami vice
+Starsky et Hutch | Starsky et Hutch | 1978 | T i | | Lionel Leroy | starsky et hutch generique | *starsky
+Happy Days | Happy Days | 1974 | T i | | Pratt & McClain | pratt mcclain happy days | *happy days
+Shérif, fais-moi peur | Good Ol' Boys | 1979 | T i | | Waylon Jennings | waylon jennings theme from the dukes of hazzard good ol boys | good ol boys
+La Petite Maison dans la prairie | Little House on the Prairie | 1974 | T c | | David Rose | little house on the prairie theme | *little house
+Les Feux de l'amour | Nadia's Theme | 1973 | T c | | Barry De Vorzon | nadia's theme the young and the restless | *nadias theme
+Twin Peaks | Twin Peaks Theme | 1990 | T c | | Angelo Badalamenti | angelo badalamenti twin peaks theme | twin peaks
+X-Files | The X-Files | 1993 | T c | | Mark Snow | mark snow x-files theme | x files
+Urgences | Theme from ER | 1994 | T c | | James Newton Howard | james newton howard theme from er | er
+Friends | I'll Be There for You | 1994 | T i | | The Rembrandts
+Beverly Hills 90210 | Beverly Hills 90210 | 1990 | T c | | John E. Davis | beverly hills 90210 theme | *90210
+Alerte à Malibu | I'm Always Here | 1991 | T i | | Jimi Jamison
+Le Prince de Bel-Air | The Fresh Prince of Bel-Air | 1990 | T i | | Will Smith | will smith fresh prince of bel-air | fresh prince
+Buffy contre les vampires | Buffy the Vampire Slayer Theme | 1997 | T i | | Nerf Herder | nerf herder buffy the vampire slayer theme | buffy
+Les Soprano | Woke Up This Morning | 1999 | T i | | Alabama 3
+Dawson | I Don't Want to Wait | 1998 | T i | | Paula Cole
+Charmed | How Soon Is Now? | 1998 | T i | | Love Spit Love
+Ally McBeal | Searchin' My Soul | 1997 | T i | | Vonda Shepard
+Sex and the City | Sex and the City Theme | 1998 | T c | | Douglas J. Cuomo | sex and the city theme | *sex and the city
+Hélène et les Garçons | Pour l'amour d'un garçon | 1992 | T i | | Hélène | helene rolles pour l'amour d'un garcon | pour lamour dun garcon
+Premiers Baisers | Premiers baisers | 1991 | T i | | Emmanuelle | emmanuelle premiers baisers | premiers baisers
+Les Experts | Who Are You | 2000 | T i | | The Who
+Les Experts : Miami | Won't Get Fooled Again | 2002 | T i | | The Who
+Malcolm | Boss of Me | 2000 | T i | | They Might Be Giants
+Newport Beach | California | 2003 | T i | | Phantom Planet
+Dr House | Teardrop | 2004 | T i | | Massive Attack
+Prison Break | Pas le temps | 2006 | T i | | Faf Larage
+Desperate Housewives | Desperate Housewives Theme | 2004 | T c | | Danny Elfman | desperate housewives theme danny elfman | *desperate housewives
+Dexter | Dexter Main Title | 2006 | T c | | Rolfe Kent | rolfe kent dexter main title | *dexter
+The Big Bang Theory | The History of Everything | 2007 | T i | | Barenaked Ladies | barenaked ladies big bang theory theme | big bang theory
+Mad Men | A Beautiful Mine | 2007 | T i | | RJD2
+True Blood | Bad Things | 2008 | T i | | Jace Everett
+How I Met Your Mother | Hey Beautiful | 2005 | T i | | The Solids
+Plus belle la vie | Plus belle la vie | 2004 | T x | |  | plus belle la vie generique | *plus belle la vie
+Breaking Bad | Breaking Bad Main Title Theme | 2008 | T c | | Dave Porter | dave porter breaking bad main title theme | breaking bad
+Doctor Who | Doctor Who Theme | 1963 | T c | | Ron Grainer | doctor who theme | *doctor who
+Game of Thrones | Main Title | 2011 | T c | | Ramin Djawadi | ramin djawadi game of thrones main title | main title
+Westworld | Main Title Theme | 2016 | T c | | Ramin Djawadi | ramin djawadi westworld main title theme | westworld
+The Walking Dead | Theme from The Walking Dead | 2010 | T c | | Bear McCreary | bear mccreary the walking dead theme | walking dead
+Sherlock | Opening Titles | 2010 | T c | | David Arnold | david arnold michael price sherlock opening titles | opening titles
+House of Cards | House of Cards Main Title Theme | 2013 | T c | | Jeff Beal | jeff beal house of cards main title theme | house of cards
+Stranger Things | Stranger Things | 2016 | T c | | Kyle Dixon & Michael Stein | kyle dixon michael stein stranger things | stranger things
+Peaky Blinders | Red Right Hand | 2013 | T i | | Nick Cave & The Bad Seeds
+True Detective | Far from Any Road | 2014 | T i | | The Handsome Family
+Narcos | Tuyo | 2015 | T i | | Rodrigo Amarante
+La Casa de papel | My Life Is Going On | 2017 | T i | | Cecilia Krull
+Orange Is the New Black | You've Got Time | 2013 | T i | | Regina Spektor
+Suits | Greenback Boogie | 2011 | T i | | Ima Robot
+Vikings | If I Had a Heart | 2013 | T i | | Fever Ray
+Outlander | The Skye Boat Song | 2014 | T c | | Bear McCreary | bear mccreary outlander skye boat song | skye boat song
+Succession | Succession (Main Title Theme) | 2018 | T c | | Nicholas Britell | nicholas britell succession main title theme | succession
+The Witcher | Toss a Coin to Your Witcher | 2019 | T i | | Joey Batey | toss a coin to your witcher joey batey | toss a coin
+The Mandalorian | The Mandalorian | 2019 | T c | | Ludwig Göransson
+Squid Game | Way Back Then | 2021 | T c | | Jung Jaeil | squid game way back then | *way back then
+Mercredi | Goo Goo Muck | 2022 | T i | | The Cramps
+The Last of Us | The Last of Us | 2023 | T c | | Gustavo Santaolalla
+The White Lotus | Aloha! | 2021 | T c | | Cristobal Tapia de Veer | cristobal tapia de veer aloha white lotus | aloha
+Severance | Severance Main Titles | 2022 | T c | | Theodore Shapiro | theodore shapiro severance main titles | severance
+Euphoria | All for Us | 2019 | T i | | Labrinth
+Ted Lasso | Ted Lasso Theme | 2020 | T i | | Marcus Mumford | marcus mumford tom howe ted lasso theme | ted lasso
+Only Murders in the Building | Main Title Theme | 2021 | T c | | Siddhartha Khosla | siddhartha khosla only murders in the building main title | only murders
+Andor | Andor Main Title Theme | 2022 | T c | | Nicholas Britell | nicholas britell andor main title theme | andor
+== anime
+Goldorak | Goldorak le grand | 1978 | T i | | Noam | noam goldorak | *goldorak
+Albator | Albator, le corsaire de l'espace | 1978 | T i | | Éric Charden | eric charden albator | *albator
+Candy | Candy | 1978 | T i | | Dominique Poulain | candy generique dessin anime dominique poulain | *candy
+Capitaine Flam | Capitaine Flam | 1981 | T i | | Richard Simon | capitaine flam richard simon | *capitaine flam
+Ulysse 31 | Ulysse 31 | 1981 | T i | | Lionel Leroy | ulysse 31 lionel leroy | *ulysse
+Les Mystérieuses Cités d'or | Les Mystérieuses Cités d'or | 1983 | T c | | Shuki Levy et Haim Saban | les mysterieuses cites d'or generique | *cites dor
+Cobra | Cobra | 1985 | T x | |  | cobra generique dessin anime | *cobra
+Inspecteur Gadget | Inspecteur Gadget | 1983 | T i | | Jacques Cardona | inspecteur gadget jacques cardona | *inspecteur gadget
+Il était une fois la vie | Hymne à la vie | 1987 | T i | | Sandra Kim | il etait une fois la vie hymne a la vie sandra kim | *la vie
+Tom Sawyer | Tom Sawyer, c'est l'Amérique | 1982 | T i | | Elfie Astier | tom sawyer elfie astier generique | *tom sawyer
+Barbapapa | Barbapapa | 1974 | T i | | Ricet Barrier | barbapapa generique | *barbapapa
+Maya l'abeille | Maya l'abeille | 1978 | T x | |  | maya l'abeille generique | *maya
+Olive et Tom | Olive et Tom | 1988 | T x | |  | olive et tom generique | *olive et tom
+Jeanne et Serge | Jeanne et Serge | 1987 | T i | | Valérie Barouille | jeanne et serge generique | *jeanne et serge
+Nicky Larson | L'amour et le feu (Nicky Larson) | 1987 | T i | | Jean-Paul Césari | nicky larson jean-paul cesari | *nicky larson
+Dragon Ball | Dragon Ball | 1988 | T i | | Ariane | ariane dragon ball generique | *dragon ball
+Dragon Ball Z | Cha-La Head-Cha-La | 1989 | T i | | Hironobu Kageyama | cha-la head-cha-la hironobu kageyama | *cha la head
+Les Chevaliers du Zodiaque | Les Chevaliers du Zodiaque | 1988 | T i | | Bernard Minet | bernard minet les chevaliers du zodiaque | chevaliers zodiaque
+Sailor Moon | Sailor Moon | 1993 | T i | | Bernard Minet | bernard minet sailor moon | sailor moon
+Ken le Survivant | Ken le Survivant | 1988 | T i | | Bernard Minet | bernard minet ken le survivant | ken
+Les Schtroumpfs | La Chanson des Schtroumpfs | 1983 | T i | | Dorothée | dorothee schtroumpfs | schtroumpfs
+Pokémon | Pokémon Theme | 1998 | T i | | Jason Paige | pokemon theme jason paige | *pokemon theme
+One Piece | We Are! | 1999 | T i | | Hiroshi Kitadani | hiroshi kitadani we are one piece | *we are
+Naruto | Haruka Kanata | 2002 | T i | | Asian Kung-Fu Generation | asian kung-fu generation haruka kanata | *haruka kanata
+Naruto Shippuden | Blue Bird | 2008 | T i | | Ikimono-gakari | ikimonogakari blue bird naruto | *blue bird
+L'Attaque des Titans | Guren no Yumiya | 2013 | T i | | Linked Horizon | linked horizon guren no yumiya | *guren no yumiya
+Death Note | The World | 2006 | T i | | Nightmare | nightmare the world death note | the world
+Demon Slayer | Gurenge | 2019 | T i | | LiSA
+Neon Genesis Evangelion | A Cruel Angel's Thesis | 1995 | T i | | Yoko Takahashi | yoko takahashi zankoku na tenshi no thesis | *thesis
+Cowboy Bebop | Tank! | 1998 | T i | | Seatbelts | seatbelts tank cowboy bebop | tank
+Jujutsu Kaisen | Kaikai Kitan | 2020 | T i | | Eve
+Chainsaw Man | KICK BACK | 2022 | T i | | Kenshi Yonezu | kenshi yonezu kick back | kick back
+Les Simpson | The Simpsons Theme | 1989 | T c | | Danny Elfman | danny elfman the simpsons main title theme | *simpsons
+South Park | South Park Theme | 1997 | T i | | Primus | primus south park theme | south park
+Futurama | Futurama Theme | 1999 | T c | | Christopher Tyng | futurama theme | *futurama
+Scooby-Doo | Scooby-Doo, Where Are You! | 1969 | T c | | David Mook et Ben Raleigh | scooby doo where are you theme | *scooby doo
+Les Pierrafeu | Meet the Flintstones | 1960 | T c | | Hoyt Curtin | the flintstones meet the flintstones theme | *flintstones
+Bob l'éponge | SpongeBob SquarePants Theme | 1999 | T i | | Patrick Pinney | spongebob squarepants theme | *spongebob
+Code Lyoko | Un monde sans danger | 2003 | T i | | Julien Lamassonne | code lyoko un monde sans danger | *monde sans danger
+Totally Spies! | Here We Go | 2001 | T i | | Moonbaby | totally spies here we go moonbaby | *here we go
+Phinéas et Ferb | Today Is Gonna Be a Great Day | 2007 | T i | | Bowling for Soup | bowling for soup today is gonna be a great day | great day
+Miraculous | Miraculous | 2015 | T i | | Lou et Lenni-Kim | miraculous lou lenni-kim generique | *miraculous
+Arcane | Enemy | 2021 | T i | | Imagine Dragons
+Le Roi lion | Circle of Life (L'Histoire de la vie) | 1994 | T i | | Carmen Twillie et Lebo M. | circle of life carmen twillie lebo m lion king | *circle of life
+La Petite Sirène | Under the Sea (Sous l'océan) | 1989 | T i | | Samuel E. Wright | samuel e wright under the sea | under the sea
+Aladdin | A Whole New World (Ce rêve bleu) | 1992 | T i | | Brad Kane et Lea Salonga | a whole new world aladdin brad kane lea salonga | *whole new world
+La Belle et la Bête | Beauty and the Beast (Histoire éternelle) | 1991 | T i | | Angela Lansbury | angela lansbury beauty and the beast | beauty and the beast
+Le Livre de la jungle | Il en faut peu pour être heureux | 1967 | T i | | Jean Stout | il en faut peu pour etre heureux livre de la jungle | *il en faut peu
+Les Aristochats | Tout le monde veut devenir un cat | 1970 | T x | |  | tout le monde veut devenir un cat | *devenir un cat
+Blanche-Neige et les Sept Nains | Heigh-Ho | 1937 | T c | | Frank Churchill | heigh-ho snow white dwarf chorus | *heigh ho
+La Reine des neiges | Libérée, délivrée | 2013 | T i | | Anaïs Delva | anais delva liberee delivree | liberee delivree
+Vaiana | Le Bleu lumière | 2016 | T i | | Cerise Calixte | cerise calixte le bleu lumiere | bleu lumiere
+Encanto | We Don't Talk About Bruno | 2021 | T i | | Carolina Gaitán | we don't talk about bruno encanto cast | *talk about bruno
+Coco | Un Poco Loco | 2017 | T i | | Anthony Gonzalez | un poco loco coco anthony gonzalez | *poco loco
+Toy Story | You've Got a Friend in Me | 1995 | T i | | Randy Newman
+Là-haut | Married Life | 2009 | T c | | Michael Giacchino
+Les Indestructibles | The Incredits | 2004 | T c | | Michael Giacchino
+Ratatouille | Le Festin | 2007 | T i | | Camille
+Shrek | All Star | 2001 | T i | | Smash Mouth
+Shrek 2 | Holding Out for a Hero | 2004 | T i | | Jennifer Saunders
+Moi, moche et méchant 2 | Happy | 2013 | T i | | Pharrell Williams | pharrell williams happy despicable me 2 | happy
+Le Voyage de Chihiro | One Summer's Day | 2001 | T c | | Joe Hisaishi | joe hisaishi one summer's day | *one summers day
+Mon voisin Totoro | My Neighbor Totoro | 1988 | T c | | Joe Hisaishi | joe hisaishi my neighbor totoro | *totoro
+Princesse Mononoké | Princess Mononoke | 1997 | T c | | Joe Hisaishi | joe hisaishi princess mononoke | *mononoke
+Le Château ambulant | Merry-Go-Round of Life | 2004 | T c | | Joe Hisaishi | joe hisaishi merry-go-round of life | *merry go round
+Spirit, l'étalon des plaines | Here I Am | 2002 | T i | | Bryan Adams
+Tarzan | You'll Be in My Heart | 1999 | T i | | Phil Collins
+Mulan | I'll Make a Man Out of You (Comme un homme) | 1998 | T i | | Donny Osmond | donny osmond i'll make a man out of you | make a man
+Hercule | Go the Distance | 1997 | T i | | Michael Bolton
+Pocahontas | Colors of the Wind (L'Air du vent) | 1995 | T i | | Judy Kuhn | judy kuhn colors of the wind | colors of the wind
+Anastasia | Once Upon a December | 1997 | T i | | Liz Callaway | liz callaway once upon a december | once upon a december
+Trolls | Can't Stop the Feeling! | 2016 | T i | | Justin Timberlake
+La Grande Aventure Lego | Everything Is Awesome | 2014 | T i | | Tegan and Sara | tegan and sara everything is awesome | everything is awesome
+Spider-Man : New Generation | Sunflower | 2018 | T i | | Post Malone et Swae Lee | post malone swae lee sunflower | sunflower
+KPop Demon Hunters | Golden | 2025 | T i | | HUNTR/X | huntr/x golden kpop demon hunters | *golden
+Madagascar | I Like to Move It | 2005 | T i | | Sacha Baron Cohen | sacha baron cohen i like to move it madagascar | *move it
+Kirikou et la Sorcière | Kirikou | 1998 | T c | | Youssou N'Dour | kirikou youssou n'dour | *kirikou
+Dragons | Test Drive | 2010 | T c | | John Powell | john powell test drive how to train your dragon | test drive
 `;
 
 /* QUESTIONS : Question | bonne réponse | faux | faux | faux | faux // petite explication (facultative)
@@ -828,6 +1081,78 @@ De quelle voix parle-t-on pour la femme la plus aiguë à l'opéra ? | Soprano |
 {Pop-corn}{Sel} Quelle chanson se cache dans ces images ? | Popcorn salé | L'enfer | Le Reste | La Grenade | Mon amour
 {Dynamite} Quelle chanson de BTS se cache dans cette image ? | Dynamite | Butter | Fake Love | Permission to Dance | Boy with Luv
 {Orage}{Violon} Quelle chanson se cache dans ces images ? | La Symphonie des éclairs | L'enfer | Voilà | Le Reste | Mon amour
+== film 1960
+Quel compositeur a écrit la musique du film « Le Bon, la Brute et le Truand » ? | Ennio Morricone | Nino Rota | John Williams | Vladimir Cosma | Maurice Jarre
+Quel réalisateur a travaillé avec Ennio Morricone sur ses grands westerns ? | Sergio Leone | John Ford | Clint Eastwood | Sergio Corbucci | Sam Peckinpah
+{Violon} De quel film vient la célèbre musique de violons stridents sous la douche ? | Psychose | Les Oiseaux | Shining | Halloween | L'Exorciste
+== film 1970
+Combien de notes font la menace dans « Les Dents de la mer » ? | 2 | 4 | 5 | 7 | 10
+Quel orchestre a enregistré la musique du premier « Star Wars » ? | L'Orchestre symphonique de Londres | L'Orchestre philharmonique de Vienne | L'Orchestre de Paris | L'Orchestre philharmonique de Berlin | L'Orchestre philharmonique de New York
+== film 1980
+Quel personnage de Star Wars accompagne « The Imperial March » ? | Dark Vador | Yoda | Luke Skywalker | Han Solo | Chewbacca
+Quel compositeur a écrit la musique d'Indiana Jones ? | John Williams | Hans Zimmer | Alan Silvestri | Danny Elfman | James Horner
+{Casque audio} Quelle chanson Sophie Marceau écoute-t-elle au casque dans « La Boum » ? | Reality | Your Eyes | Forever Young | Words | Hello
+Dans quel film danse-t-on sur « (I've Had) The Time of My Life » ? | Dirty Dancing | Flashdance | Footloose | Grease | Fame
+== film 1990
+{Paquebot} Qui a composé la musique du film « Titanic » ? | James Horner | Hans Zimmer | John Williams | Howard Shore | Danny Elfman
+Quel réalisateur a mis « Misirlou » au début de « Pulp Fiction » ? | Quentin Tarantino | Martin Scorsese | David Fincher | Luc Besson | Steven Spielberg
+De quel réalisateur Danny Elfman est-il le compositeur habituel ? | Tim Burton | Steven Spielberg | Ridley Scott | Christopher Nolan | James Cameron
+== film 2000
+Quel film a fait connaître la musique de Yann Tiersen dans le monde entier ? | Le Fabuleux Destin d'Amélie Poulain | Les Choristes | Le Pianiste | Brice de Nice | La Môme
+Combien de films de la saga Harry Potter John Williams a-t-il mis en musique ? | 3 | 1 | 5 | 7 | 8 // Les trois premiers.
+Dans quel pays est né le compositeur Hans Zimmer ? | {Allemagne} | {Autriche} | {États-Unis} | {Royaume-Uni} | {Suisse}
+== film 2010
+{Horloge} De quel réalisateur Hans Zimmer a-t-il mis « Inception » et « Interstellar » en musique ? | Christopher Nolan | Ridley Scott | Denis Villeneuve | James Cameron | Steven Spielberg
+Quelle chanteuse a gagné l'Oscar avec « Skyfall » ? | Adele | Billie Eilish | Shirley Bassey | Madonna | Duffy
+Quel instrument Ryan Gosling joue-t-il dans « La La Land » ? | {Piano} | {Trompette} | {Saxophone} | {Guitare} | {Violon}
+== film 2020
+Qui chante la chanson du James Bond « Mourir peut attendre » ? | Billie Eilish | Adele | Dua Lipa | Lady Gaga | Sam Smith
+{Poupées} Qui chante « I'm Just Ken » dans « Barbie » ? | Ryan Gosling | Simu Liu | Will Ferrell | Michael Cera | Harry Styles
+== serie 1970
+Quel thème de série annonce un message qui « s'autodétruira dans cinq secondes » ? | Mission : Impossible | Mannix | Columbo | Kojak | Amicalement vôtre
+== serie 1980
+{Voiture} Comment s'appelle la voiture qui parle dans « K 2000 » ? | KITT | KARR | Herbie | General Lee | Christine // KARR est sa version méchante.
+Combien d'anciens soldats forment « L'Agence tous risques » ? | 4 | 3 | 5 | 6 | 7
+== serie 1990
+De quelle série « I'll Be There for You » est-elle le générique ? | Friends | Seinfeld | Beverly Hills 90210 | Dawson | Une nounou d'enfer
+Autour de quoi les héros de « Friends » dansent-ils dans le générique ? | Une fontaine | Un feu de camp | Une piscine | Un sapin | Un taxi
+Qui rappe le générique du « Prince de Bel-Air » ? | Will Smith | Alfonso Ribeiro | Snoop Dogg | MC Hammer | Coolio
+Quelle chaîne française diffusait « Hélène et les Garçons » ? | TF1 | France 2 | M6 | France 3 | Canal+
+== serie 2000
+Quel groupe signe les génériques des séries « Les Experts » ? | The Who | The Rolling Stones | Queen | Led Zeppelin | The Doors
+Quel rappeur chante « Pas le temps », le générique français de « Prison Break » ? | Faf Larage | Soprano | Rohff | Booba | Sinik
+De quelle série « Teardrop » de Massive Attack est-il le générique ? | Dr House | Grey's Anatomy | Lost | Urgences | Dexter
+== serie 2010
+Quel instrument porte la mélodie du générique de « Game of Thrones » ? | Le violoncelle | La trompette | Le piano | La guitare électrique | La flûte
+Quelle chanson italienne « La Casa de papel » a-t-elle remise à la mode ? | Bella ciao | Volare | Felicità | Azzurro | Ti amo
+Quel instrument donne son son rétro au générique de « Stranger Things » ? | Le synthétiseur | L'accordéon | La harpe | Le saxophone | Le banjo
+== serie 2020
+Sur quelle chanson des Cramps Mercredi danse-t-elle au bal ? | Goo Goo Muck | Human Fly | Bloody Mary | Garbageman | I Was a Teenage Werewolf // « Bloody Mary » vient des vidéos de fans, pas de la série.
+{Smartphone} Quelle chanson de Kate Bush est revenue en tête grâce à « Stranger Things » ? | Running Up That Hill | Wuthering Heights | Babooshka | Cloudbusting | Hounds of Love
+== anime 1960
+Quel ours chante « Il en faut peu pour être heureux » ? | Baloo | Winnie | Petit Jean | Koda | Yogi
+== anime 1970
+De quel pays vient « Goldorak » ? | {Japon} | {Corée du Sud} | {France} | {États-Unis} | {Chine}
+Quel pirate de l'espace a un bandeau sur l'œil et une cicatrice ? | Albator | Cobra | Capitaine Flam | Goldorak | Ulysse
+== anime 1980
+Quel chanteur interprète les génériques des « Chevaliers du Zodiaque » et de « Ken le Survivant » ? | Bernard Minet | Jacques Cardona | Jean-Paul Césari | Lionel Leroy | Noam
+Quelle animatrice présentait le Club Dorothée et chantait des génériques ? | Dorothée | Chantal Goya | Ariane | Karen Cheryl | Annie Cordy
+{Vague} Quel crabe chante « Sous l'océan » dans « La Petite Sirène » ? | Sébastien | Polochon | Eurêka | Ursula | Krabs
+== anime 1990
+{Lion} Quel chanteur a composé les chansons du « Roi lion » ? | Elton John | Phil Collins | Sting | Bryan Adams | Billy Joel
+Que veut dire « Hakuna matata » ? | Pas de souci | Bonne chance | Au revoir | J'ai faim | Longue vie au roi
+Quel chanteur batteur a écrit les chansons de « Tarzan » ? | Phil Collins | Elton John | Sting | Don Henley | Ringo Starr
+Qui a composé le générique des « Simpson » ? | Danny Elfman | Hans Zimmer | Alan Menken | Randy Newman | Mike Post
+== anime 2000
+Quel compositeur accompagne les films du studio Ghibli de Hayao Miyazaki ? | Joe Hisaishi | Ryuichi Sakamoto | Yoko Kanno | Koji Kondo | Kenji Kawai
+Quel groupe chante « All Star » au début de « Shrek » ? | Smash Mouth | Blink-182 | The Offspring | Sum 41 | Sugar Ray
+== anime 2010
+{Glaçon} Qui chante « Libérée, délivrée » dans la version française ? | Anaïs Delva | Cerise Calixte | Louane | Jenifer | Lorie
+{Guitare} De quel film « Ne m'oublie pas » (« Remember Me ») est-elle la chanson ? | Coco | Encanto | Vaiana | Rio | Luca
+{Vague} Dans quel film entend-on « Le Bleu lumière » ? | Vaiana | La Petite Sirène | Le Monde de Nemo | Luca | Lilo et Stitch
+== anime 2020
+Quel groupe chante « Enemy », le générique d'« Arcane » ? | Imagine Dragons | Linkin Park | Twenty One Pilots | OneRepublic | Coldplay
+De qui ne faut-il pas parler dans « Encanto » ? | Bruno | Diego | Miguel | Pedro | Carlos
 `;
 
 /* Numéros Deezer vérifiés (facultatif : sans numéro, le jeu cherche la chanson par son nom). */
