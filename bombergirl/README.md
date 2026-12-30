@@ -11,6 +11,11 @@ Jeu de bombes de 1 à 4 joueuses, en 2D ou en 3D. Page de présentation avec tou
 | PC Windows | `BomberGirl_Windows.zip` |
 | iPhone (IPA non signé) | `BomberGirl_iPhone.ipa` |
 
+## Modes
+
+- Mode Histoire : 5 mondes (Prairie Pétillante, Désert des Dunes Dorées, Banquise Givrée, Bois Lugubre, Volcan Grondefeu), 3 niveaux et un gardien chacun, 3 à 9 vies, histoire au début de chaque monde
+- Bataille locale (1 à 4 joueuses, ordinateurs), bataille en ligne par code, options (graphismes, vue, son, VR)
+
 ## Fichiers
 
 - `index.html` : page de présentation ; `captures/` : ses images
