@@ -85,6 +85,7 @@ window.PIANOLA_LIB=[
 ["pianola-matin-calme","Matin calme","Création Pianola",["moderne"],1,87,"minimaliste","libre d’usage","composé pour Pianola"],
 ["pianola-swing-en-do","Swing en do","Création Pianola",["moderne","jazz"],1,53,"jazz swing","libre d’usage","composé pour Pianola"],
 ["pianola-clair-obscur","Clair-obscur","Création Pianola",["moderne","jazz"],1,58,"jazz swing","libre d’usage","composé pour Pianola"],
+["pianola-nuit-a-miami","Nuit à Miami","Création Pianola",["moderne"],1,74,"synthwave","libre d’usage","composé pour Pianola"],
 ["sidwell-little-toy-lost","Little Toy Lost","A. Sidwell",["moderne"],1,26,"","CC BY-SA 4.0","Mutopia Project, Andrew Sidwell"],
 ["sidwell-miniature-no-2","Miniature no 2","A. Sidwell",["moderne","romantique"],1,76,"","CC BY-SA 4.0","Mutopia Project, Andrew Sidwell"],
 ["adam-giselle-pas-de-deux-1er-acte","Giselle – Pas de deux (1er Acte)","Adolphe Adam",["opera","romantique"],2,72,"","domaine public","Mutopia Project, Laurence Sardain"],

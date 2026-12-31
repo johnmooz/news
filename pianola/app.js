@@ -2,7 +2,7 @@
 const $=i=>document.getElementById(i),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('pianola.'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('pianola.'+k,JSON.stringify(v))}catch(e){}}};
-const prefs=Object.assign({noms:'fr',vue:'auto',vol:80,transp:0,metro:false,haut:3.2,echo:false},LS.get('prefs',{}));
+const prefs=Object.assign({noms:'fr',vue:'auto',vol:80,transp:0,metro:false,haut:3.2,echo:false,num:true},LS.get('prefs',{}));
 let favs=new Set(LS.get('favs',[])),recent=LS.get('recent',[]);
 const mmss=s=>{s=Math.max(0,Math.round(s));return(s/60|0)+':'+String(s%60).padStart(2,'0')};
 
@@ -44,6 +44,9 @@ const wpos=p=>Math.floor(p/12)*7+WI[p%12];            // position en touches bla
 const DEC=[0,-.09,0,.09,0,0,-.12,0,0,0,.12,0];
 const FR=['Do','Do♯','Ré','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'],EN=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const nom=p=>(prefs.noms==='en'?EN:FR)[p%12];
+// Numéros des étiquettes : do central = 08, une unité par touche blanche dans les deux sens
+const numero=p=>{const n=Math.floor(wpos(p))-27;return(n>=0?String(n).padStart(2,'0'):'−'+-n)+(NOIR[p%12]?'♯':'')};
+const dit=p=>nom(p)+(prefs.num?' '+numero(p):'');
 const COL=[['#f2b632','#c98c12'],['#6fc7bd','#3f9b91'],['#d9b3b4','#b48588']];
 const snapW=p=>{while(NOIR[p%12])p--;return p};
 function etendue(notes,tr=0){let lo=127,hi=0;for(const n of notes){lo=Math.min(lo,n.p+tr);hi=Math.max(hi,n.p+tr)}
@@ -74,18 +77,21 @@ function dessine(cv,S,pos,o){
     c.globalAlpha=dim?.33:1;c.fillStyle=COL[n.h][NOIR[p%12]];rr(c,x+1,y1-h,b-2,h,Math.min(7,b/3));c.fill();
     if(act&&!dim){c.globalAlpha=.35;c.fillStyle='#fff';c.fill()}
     c.globalAlpha=1;
-    if(!dim&&prefs.noms!=='non'&&!o.sansNoms&&b>=15&&h>=16){c.fillStyle='#2a0c14';let t=nom(p),f=cl(b*.42,10,15);c.font='700 '+f+'px Figtree,sans-serif';if(c.measureText(t).width>b-3){f*=(b-3)/c.measureText(t).width;c.font='700 '+f+'px Figtree,sans-serif'}
-      if(f>=8.5){c.textAlign='center';c.fillText(t,x+b/2,Math.min(y1,ky)-5)}}}
+    if(!dim&&!o.sansNoms&&h>=14){const L=[];if(prefs.num&&b>=11)L.push(numero(p));if(prefs.noms!=='non'&&b>=15&&h>=L.length*15+16)L.push(nom(p));
+      let y=Math.min(y1,ky)-5;c.fillStyle='#2a0c14';c.textAlign='center';
+      for(const t of L){let f=cl(b*.42,10,15);c.font='700 '+f+'px Figtree,sans-serif';const m=c.measureText(t).width;if(m>b-3){f*=(b-3)/m;c.font='700 '+f+'px Figtree,sans-serif'}if(f>=7){c.fillText(t,x+b/2,y);y-=f+3}}}}
   c.restore();
   // clavier
   const press=o.press||{},want=o.want||null,pul=.55+.45*Math.sin(performance.now()/170);
   const col=p=>press[p]!==undefined?press[p]:on[p]!==undefined?COL[on[p]][0]:null;
+  const k0=p=>p>=21&&p<=108,fn=cl(w*.4,9,14),fc=cl(w*.42,8.5,15),deux=!prefs.num||kh-bh-14>=fn+fc+2; // place pour nom et numéro sous les touches noires ?
   c.fillStyle='#180409';c.fillRect(0,ky,W,kh);
   for(let p=p0;p<=p1;p++)if(!NOIR[p%12]){const x=X(p);if(x>W||x+w<0)continue;const k=(p>=21&&p<=108)?col(p):null;
     c.fillStyle=k||(p>=21&&p<=108?'#fbf4e6':'#cbb9a4');rr(c,x+.6,ky+3,w-1.2,kh-6+(k?2:0),Math.min(5,w/4));c.fill();c.fillRect(x+.6,ky+3,w-1.2,6);
     if(!k){c.fillStyle='#e0cfb8';c.fillRect(x+1.5,ky+kh-9,w-3,5)}
     if(want&&want.has(p)&&!k){c.globalAlpha=pul;c.fillStyle=COL[want.get(p)][0];c.fillRect(x+.6,ky+kh*.5,w-1.2,kh*.5-4);c.globalAlpha=1}
-    if(!o.sansNoms&&(w>=21&&prefs.noms!=='non'||p%12===0&&w>=9)){c.fillStyle=k||want?.has(p)?'#2a0c14':'#8a6a60';const s=p===60&&w>=30?nom(p)+' 4':nom(p);let f=cl(w*.4,9,14);c.font='600 '+f+'px Figtree,sans-serif';c.textAlign='center';if(c.measureText(s).width<=w)c.fillText(s,x+w/2,ky+kh-13)}}
+    if(!o.sansNoms&&(deux||w<11)&&(w>=21&&prefs.noms!=='non'||p%12===0&&w>=9)){c.fillStyle=k||want?.has(p)?'#2a0c14':'#8a6a60';const s=p===60&&w>=30?nom(p)+' 4':nom(p);let f=cl(w*.4,9,14);c.font='600 '+f+'px Figtree,sans-serif';c.textAlign='center';if(c.measureText(s).width<=w)c.fillText(s,x+w/2,ky+kh-13)}
+    if(prefs.num&&!o.sansNoms&&k0(p)&&w>=11){const t=numero(p);let f=cl(w*.42,8.5,15);c.font='700 '+f+'px Figtree,sans-serif';const m=c.measureText(t).width;if(m>w-2){f*=(w-2)/m;c.font='700 '+f+'px Figtree,sans-serif'}c.textAlign='center';c.fillStyle=k||want?.has(p)?'#2a0c14':p===60?'#b3203f':'#4a2a30';c.fillText(t,x+w/2,ky+kh-13-(deux&&w>=9?fn+3:0))}}
   for(let p=p0;p<=p1;p++)if(NOIR[p%12]&&p>=21&&p<=108){const[x,b]=rect(p),k=col(p);
     c.fillStyle='#180409';rr(c,x-1,ky,b+2,bh+2,3);c.fill();c.fillStyle=k||'#33141d';rr(c,x+1,ky,b-2,bh-(k?1:3),3);c.fill();
     if(want&&want.has(p)&&!k){c.globalAlpha=pul;c.fillStyle=COL[want.get(p)][1];rr(c,x+1,ky+bh*.35,b-2,bh*.65-3,3);c.fill();c.globalAlpha=1}}
@@ -257,7 +263,7 @@ async function ouvrir(id){
   recent=[id,...recent.filter(x=>x!==id)].slice(0,12);LS.set('recent',recent);choix()}
 /* Écran de départ : écouter ou jouer. On voit ici si le piano est bien entendu. */
 function choix(){etatPiano();$('choix').hidden=false}
-function etatPiano(){const e=$('cps');if(!e)return;const ok=piano.n||micro.on,ios=IOS&&!USB();e.textContent=piano.n?'Piano relié : '+piano.nomsI.join(', ')+(piano.vu?'. Note reçue : '+nom(piano.vu)+' ✓':'. Joue une note pour vérifier.'):micro.on?(micro.vu?'Micro actif, je t’entends ✓':'Micro actif. Joue une note pour vérifier.'):ios?'Sur iPhone, une page web ne voit pas le piano branché en USB. Active le micro : Pianola écoutera tes notes.':'Aucun piano relié : tu peux jouer sur l’écran, ou relier ton piano.';$('cusb').hidden=!!ok||(IOS&&!USB());$('cmic').hidden=!!ok}
+function etatPiano(){const e=$('cps');if(!e)return;const ok=piano.n||micro.on,ios=IOS&&!USB();e.textContent=piano.n?'Piano relié : '+piano.nomsI.join(', ')+(piano.vu?'. Note reçue : '+dit(piano.vu)+' ✓':'. Joue une note pour vérifier.'):micro.on?(micro.vu?'Micro actif, je t’entends ✓':'Micro actif. Joue une note pour vérifier.'):ios?'Sur iPhone, une page web ne voit pas le piano branché en USB. Active le micro : Pianola écoutera tes notes.':'Aucun piano relié : tu peux jouer sur l’écran, ou relier ton piano.';$('cusb').hidden=!!ok||(IOS&&!USB());$('cmic').hidden=!!ok}
 function lancer(m){$('choix').hidden=true;if(mode!==m){mode=m;portes()}score={ok:0,ko:0};pos=0;ui();jouer()}
 $('cE').onclick=()=>lancer('E');$('cP').onclick=()=>lancer('P');
 $('cusb').onclick=async()=>{audio();await piano.connecte()};$('cmic').onclick=()=>micro.demarre();
@@ -280,6 +286,21 @@ $('loop').onclick=()=>{if(!S)return;const B=S.beats.filter(b=>b.bar),t=Math.max(
   else if(!loop.b){const b=B.find(b=>b.t>t+.05&&b.t>loop.a+.3);loop.b=b?b.t:S.dur;if(loop.b<=loop.a+.3)loop=null;else{tip('La boucle tourne. Touche ↻ pour l’enlever.');aller(loop.a);if(!playing)jouer()}}
   else{loop=null;tip('Boucle enlevée.')}ui()};
 
+/* ───────── Export MIDI : canal 1 = main droite, canal 2 = main gauche, canal 3 = chant ───────── */
+async function octets(id){if(mem.has(id))return new Uint8Array(mem.get(id).bytes);
+  const b=Uint8Array.from(atob(window.PIANOLA_DATA[id]),c=>c.charCodeAt(0));
+  const d=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  let o=14;while(o<d.length-8){const fin=o+8+(d[o+4]<<24|d[o+5]<<16|d[o+6]<<8|d[o+7]);let i=o+8,run=0,can=0;
+    const vl=()=>{let v=0,x;do{x=d[i++];v=v<<7|x&127}while(x&128);return v};
+    while(i<fin){vl();let s=d[i];if(s&128)i++;else s=run;
+      if(s===255){const t=d[i++],n=vl();if(t===3)can=Math.max(0,'DGV'.indexOf(String.fromCharCode(d[i])));i+=n}
+      else if(s===240||s===247)i+=vl();
+      else{run=s;if(d[i-1]===s&&s>127)d[i-1]=s&240|can;i+=(s>>4)===12||(s>>4)===13?1:2}}
+    o=fin}
+  return d}
+async function exporter(){const f=new File([await octets(cur.id)],(cur.c.split(' ').pop()+' - '+cur.t).normalize('NFD').replace(/[^\w .-]+/g,'').trim().slice(0,60)+'.mid',{type:'audio/midi'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return f}
+
 /* ───────── Réglages ───────── */
 const sel=(id,l,v,o)=>`<label class="opt"><span>${l}</span><select id="${id}">${o.map(([a,b])=>`<option value="${a}"${a==v?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
 const rng=(id,l,v,a,b,s)=>`<label class="opt">${l}<input type="range" id="${id}" min="${a}" max="${b}" step="${s}" value="${v}"></label>`;
@@ -288,17 +309,18 @@ function reglages(){
   const t=[];for(let i=-12;i<=12;i++)t.push([i,i?(i>0?'+':'')+i+' demi-ton'+(Math.abs(i)>1?'s':''):'D’origine']);
   $('sb').innerHTML=sel('r_vue','Clavier affiché',prefs.vue,[['auto','Adapté au morceau'],['gros','Gros plan qui suit'],['88','88 touches']])+
     sel('r_noms','Nom des notes',prefs.noms,[['fr','Do, ré, mi'],['en','C, D, E'],['non','Masqué']])+
-    rng('r_haut','Notes visibles à l’avance',prefs.haut,1.5,7,.1)+rng('r_vol','Volume',prefs.vol,0,100,1)+sel('r_transp','Transposer',prefs.transp,t)+chk('r_metro','Métronome',prefs.metro)+
-    '<h3>Mon piano</h3><p id="ps"></p>'+(IOS&&!USB()?'':'<button class="btn" id="r_usb">Relier en USB</button> ')+'<button class="btn'+(IOS&&!USB()?'':' alt')+'" id="r_mic"></button><p id="ms"></p>'+chk('r_echo','Faire aussi sonner mes notes ici',prefs.echo)+
+    chk('r_num','Numéros sur les touches (do central = 08)',prefs.num)+rng('r_haut','Notes visibles à l’avance',prefs.haut,1.5,7,.1)+rng('r_vol','Volume',prefs.vol,0,100,1)+sel('r_transp','Transposer',prefs.transp,t)+chk('r_metro','Métronome',prefs.metro)+
+    '<h3>Mon piano</h3><p id="ps"></p>'+(IOS&&!USB()?'<p><a href="Pianola_iPhone.ipa">Télécharger l’application iPhone</a></p>':'')+(IOS&&!USB()?'':'<button class="btn" id="r_usb">Relier en USB</button> ')+'<button class="btn'+(IOS&&!USB()?'':' alt')+'" id="r_mic"></button><p id="ms"></p>'+chk('r_echo','Faire aussi sonner mes notes ici',prefs.echo)+
     '<h3>Tester la connexion</h3><p>Joue une note : le compteur doit monter.</p><pre id="dg"></pre><button class="btn alt" id="r_cop">Copier le diagnostic</button>'+
     (S&&M?'<h3>Pistes du morceau</h3>'+M.tracks.map((k,i)=>sel('tk'+i,esc(({D:'Main droite',G:'Main gauche',V:'Chant'})[k.name]||k.name||'Piste '+(i+1))+` <small>(${k.notes.length} notes)</small>`,k.h,[[0,'Main droite'],[1,'Main gauche'],[2,'Accompagnement'],[3,'Couper au do central'],[4,'Retirée']])).join('')+
+    (window.PIANOLA_APPLI?'':'<button class="btn alt" id="r_exp">Enregistrer le fichier MIDI</button><p>Main droite sur le canal 1, gauche sur le canal 2 : pour l’ouvrir dans une autre application, comme Smart Pianist de Yamaha.</p>')+
     `<p>${cur.mine?'Fichier importé, gardé dans ce navigateur.':esc([cur.lic&&'Licence '+cur.lic,cur.ed&&'édition : '+cur.ed].filter(Boolean).join(', '))}</p>`+(cur.mine?'<button class="btn alt" id="r_del">Supprimer cet import</button>':''):'');
   piano.dire();micro.dire();$('sheet').hidden=false;$('sx').focus();
   const on=(i,f,ev='onchange')=>{if($(i))$(i)[ev]=f},sv=()=>LS.set('prefs',prefs);
-  on('r_vue',e=>{prefs.vue=e.target.value;cible=null;sv();if(S)cadrer()});on('r_noms',e=>{prefs.noms=e.target.value;sv()});on('r_haut',e=>{prefs.haut=+e.target.value;sv()},'oninput');
+  on('r_vue',e=>{prefs.vue=e.target.value;cible=null;sv();if(S)cadrer()});on('r_noms',e=>{prefs.noms=e.target.value;sv()});on('r_num',e=>{prefs.num=e.target.checked;sv()});on('r_haut',e=>{prefs.haut=+e.target.value;sv()},'oninput');
   on('r_vol',e=>{prefs.vol=+e.target.value;volume();sv()},'oninput');on('r_metro',e=>{prefs.metro=e.target.checked;sv()});on('r_echo',e=>{prefs.echo=e.target.checked;sv()});
   on('r_transp',e=>{prefs.transp=+e.target.value;sv();if(S){pos=now();S.et=etendue(S.notes,prefs.transp);silence();portes()}});
-  on('r_usb',()=>piano.connecte(),'onclick');on('r_mic',()=>micro.on?micro.arrete():micro.demarre(),'onclick');
+  on('r_exp',()=>exporter().catch(()=>{}),'onclick');on('r_usb',()=>piano.connecte(),'onclick');on('r_mic',()=>micro.on?micro.arrete():micro.demarre(),'onclick');
   on('r_cop',e=>navigator.clipboard.writeText(texteDiag()).then(()=>e.target.textContent='Copié',()=>e.target.textContent='Copie impossible'),'onclick');
   on('r_del',()=>{const i=cur.id;tx('readwrite',s=>s.delete(i)).catch(()=>{});mem.delete(i);byId.delete(i);favs.delete(i);mine=mine.filter(x=>x.id!==i);recent=recent.filter(x=>x!==i);LS.set('recent',recent);LS.set('favs',[...favs]);quitter()},'onclick');
   if(S&&M)M.tracks.forEach((k,i)=>on('tk'+i,e=>{k.h=+e.target.value;pos=now();prepare();silence();portes()}))}
@@ -308,7 +330,7 @@ $('set').onclick=()=>{pause();reglages()};$('sx').onclick=fermeR;$('sheet').oncl
 /* ───────── Piano numérique en USB (Web MIDI) ───────── */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const USB=()=>!!navigator.requestMIDIAccess;
-const AIDE='Safari et Chrome sur iPhone ne laissent pas une page web lire la prise USB, même si d’autres applications y arrivent. Deux solutions : le micro ci-dessous, ou l’application gratuite Web MIDI Browser (App Store), dans laquelle tu ouvres johnmooz.github.io/news/pianola.';
+const AIDE='Safari et Chrome sur iPhone ne laissent pas une page web lire la prise USB, même si d’autres applications y arrivent. Deux solutions : le micro ci-dessous, ou l’application Pianola pour iPhone (Pianola_iPhone.ipa sur ton GitHub), qui lit la prise USB.';
 const piano={acc:null,n:0,nomsI:[],etat:'',vu:0,recus:0,
   dire(){const e=$('ps');if(e)e.textContent=this.etat||(IOS&&!USB()?AIDE:'Relie la prise « USB TO HOST » du piano au téléphone ou à l’ordinateur, allume le piano, puis touche ce bouton.');etatPiano();diag()},
   async connecte(auto){
@@ -320,7 +342,7 @@ const piano={acc:null,n:0,nomsI:[],etat:'',vu:0,recus:0,
   brancher(){const L=[];const inp=this.acc.inputs;if(inp.forEach)inp.forEach(x=>L.push(x));else for(const x of inp.values())L.push(x);const I=L.filter(i=>i.state!=='disconnected');this.n=I.length;this.nomsI=I.map(i=>i.name||'piano');I.forEach(i=>i.onmidimessage=m=>this.recu(m.data));
     this.etat=I.length?'Relié : '+this.nomsI.join(', ')+'. Joue une note pour vérifier.':'Aucun piano détecté. Vérifie le câble et que le piano est allumé. Sur Android, ferme aussi les autres applications de piano, puis débranche et rebranche.';$('usb').textContent=I.length?'Piano relié':'Connecter un piano';
     if(!I.length&&!$('player').hidden&&$('sheet').hidden&&LS.get('usb'))tip('Aucun piano détecté en USB.');this.dire()},
-  recu(d){let i=0;while(i<d.length){if(d[i]>=240){i++;continue}const h=d[i]>>4,p=d[i+1],v=d[i+2];if(h===9&&v){this.vu=p;this.recus++;suivre();appuie(p,v,'usb');if($('ps')&&!$('sheet').hidden)$('ps').textContent='Note reçue : '+nom(p)+'. Le piano fonctionne.';etatPiano();diag()}else if(h===8||h===9)relache(p);i+=h===12||h===13?2:3}}};
+  recu(d){let i=0;while(i<d.length){if(d[i]>=240){i++;continue}const h=d[i]>>4,p=d[i+1],v=d[i+2];if(h===9&&v){this.vu=p;this.recus++;suivre();appuie(p,v,'usb');if($('ps')&&!$('sheet').hidden)$('ps').textContent='Note reçue : '+dit(p)+'. Le piano fonctionne.';etatPiano();diag()}else if(h===8||h===9)relache(p);i+=h===12||h===13?2:3}}};
 /* une note jouée sur le vrai piano pendant l'écoute : on passe en Pratique */
 function suivre(){if(S&&playing&&mode==='E'&&$('choix').hidden&&!$('player').hidden&&!suivre.non){mod('P');tip('Mode Pratique : la musique t’attend maintenant.',4200)}}
 
@@ -366,15 +388,16 @@ const micro={on:false,vu:0,etat:'',niv:-99,refs:new Map(),flux:null,
 
 /* ───────── Diagnostic à copier ───────── */
 function texteDiag(){const v=(navigator.userAgent.match(/(CriOS|FxiOS|EdgA?|SamsungBrowser|Firefox|Chrome|Version)\/[\d.]+/)||['?'])[0],sy=IOS?'iPhone/iPad':(navigator.userAgent.match(/Android [\d.]+|Windows NT [\d.]+|Mac OS X|Linux/)||['?'])[0];
-  return['Pianola 2',sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+nom(piano.vu)+')':''),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
+  return['Pianola 3'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
 function diag(){const e=$('dg');if(e)e.textContent=texteDiag()}
 setInterval(()=>{if(!$('sheet').hidden)diag()},700);
-if(navigator.permissions?.query)navigator.permissions.query({name:'midi'}).then(p=>{if(p.state==='granted'&&LS.get('usb'))piano.connecte(true)}).catch(()=>{});
+if(window.PIANOLA_APPLI)piano.connecte(true);
+else if(navigator.permissions?.query)navigator.permissions.query({name:'midi'}).then(p=>{if(p.state==='granted'&&LS.get('usb'))piano.connecte(true)}).catch(()=>{});
 $('usb').onclick=()=>{audio();piano.connecte()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 
 rafr();requestAnimationFrame(frame);
 charge(window.PIANOLA_DEMO).then(m=>{repartir(m.tracks);demo=assembler(m);demo.et=etendue(demo.notes);dt0=performance.now()}).catch(()=>{});
 $('demo').onclick=()=>ouvrir(window.PIANOLA_DEMO);
-window.__pianola={get s(){return{S,pos:now(),playing,mode,gi,gates,wait,score,mains,loop,ready,voices:voices.size,vue}},appuie,relache,ouvrir,piano,micro,lancer};
+window.__pianola={get s(){return{S,ac:ac?.currentTime,etat:ac?.state,pos:now(),playing,mode,gi,gates,wait,score,mains,loop,ready,voices:voices.size,vue}},appuie,relache,ouvrir,piano,micro,lancer,octets};
 }
