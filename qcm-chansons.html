@@ -64,6 +64,8 @@ input::placeholder{color:#5d6284;font-weight:500}
 .lecteur .disque{transform-origin:60px 60px;animation:tourne 2.4s linear infinite paused}
 .lecteur.joue .disque{animation-play-state:running}
 @keyframes tourne{to{transform:rotate(360deg)}}
+.lecteur.compte b{font:900 clamp(52px,16vw,76px)/.9 Titre;color:var(--ko)}
+.reponses.lis button{cursor:default}
 .enjeu{display:flex;align-items:center;gap:12px}.enjeu .lecteur{flex:1;min-width:0}
 .mise{margin-left:auto;flex:none;text-align:center;font-weight:700;font-size:16px;line-height:1.1}
 .mise b{display:block;font:900 clamp(44px,12vw,64px)/.95 Titre;min-width:1.5em}
@@ -237,7 +239,7 @@ dialog .boutons{margin-top:18px}
 /* Quiz Chansons — les chansons et les questions sont dans qcm-chansons/chansons.js */
 const POINTS={ok:100,ko:-50,nsp:-20},NB=20;
 /* Chrono : LECTURE secondes gratuites, puis DUREE secondes selon le niveau. Bonne réponse : 1 seconde restante = 1 point. */
-const LECTURE=15,ATTAQUE=1,DUREE={1:75,2:60,3:45};
+const LECTURE=15,ATTAQUE=1,DECOMPTE=3,DUREE={1:75,2:60,3:45};
 const mmss=s=>(s/60|0)+':'+String(s%60).padStart(2,'0');
 const lect=q=>q.ec?ATTAQUE:LECTURE;
 /* durée de l'extrait selon le niveau */
@@ -362,14 +364,18 @@ const SILENCE='data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAA
 function deverrouiller(){if(deverr)return;deverr=true;SON.src=SILENCE;const p=SON.play();if(p)p.catch(()=>{deverr=false})}
 function arretSon(){L=null;SON.pause()}
 let L=null;
-async function ecouter(q,i){const l=L={q,i,gid:P.gid,lim:EXTRAIT[q.n],etat:'charge'};dessineLecteur();
- const r=await piste(q.s);if(L!==l)return;
+/* 3, 2, 1, lancement : on lit les réponses avant la musique, qui se charge pendant ce temps */
+async function ecouter(q,i){const l=L={q,i,gid:P.gid,lim:EXTRAIT[q.n],etat:'charge'},part=(P.net?P.q0:Date.now())+DECOMPTE*1000;
+ const decompte=async()=>{for(let n;L===l&&(n=Math.ceil((part-Date.now()-60)/1000))>0;){P.compte=n;l.etat='compte';dessineLecteur();chrono();note(520,0,.12,'square',.05);await new Promise(x=>setTimeout(x,part-Date.now()-(n-1)*1000))}
+  if(L===l){P.compte=0;l.etat='charge';dessineLecteur()}};
+ dessineLecteur();
+ const[r]=await Promise.all([piste(q.s).then(r=>{if(r&&L===l){l.r=r;SON.src=r.u;SON.volume=1}return r}),decompte()]);if(L!==l)return;
  if(!r){sansExtrait();return}
- l.r=r;SON.src=r.u;SON.volume=1;jouerSon();setTimeout(()=>{if(L===l&&l.etat==='charge')sansExtrait()},12000)}
+ note(880,0,.25,'square',.05);jouerSon();setTimeout(()=>{if(L===l&&l.etat==='charge')sansExtrait()},12000)}
 function jouerSon(){const l=L;if(!l||!l.r)return;try{SON.currentTime=0}catch(e){}
  const p=SON.play();if(p)p.catch(e=>{if(L!==l)return;if(e.name==='NotAllowedError'){l.etat='appuie';dessineLecteur()}else if(e.name!=='AbortError')sansExtrait()})}
 /* extrait introuvable : la question devient une question écrite, avec les mêmes réponses */
-function sansExtrait(){const l=L;if(!l)return;L=null;SON.pause();if(!P||P.i!==l.i||!$('#lec'))return;$('#lec').parentNode.classList.add('seul');$('#lec').remove();$('#qt').innerHTML=typo(l.q.alt);$('#ct').textContent='Extrait indisponible';partir()}
+function sansExtrait(){const l=L;if(!l)return;L=null;SON.pause();if(P)P.compte=0;if(!P||P.i!==l.i||!$('#lec'))return;$('#lec').parentNode.classList.add('seul');$('#lec').remove();$('#qt').innerHTML=typo(l.q.alt);$('#ct').textContent='Extrait indisponible';partir()}
 const partir=()=>{if(P&&P.t0===null)P.t0=Date.now()};
 SON.addEventListener('playing',()=>{if(!L||!L.r)return;L.etat='joue';partir();dessineLecteur()});
 SON.addEventListener('ended',()=>{if(L&&L.r){L.etat='fini';dessineLecteur()}});
@@ -378,8 +384,9 @@ SON.addEventListener('timeupdate',()=>{if(!L||!L.r)return;if(!L.libre&&SON.curre
 const DISQUE=`<svg viewBox="0 0 120 120" aria-hidden="true"><g class="disque"><circle cx="60" cy="60" r="52" fill="#23123a"/><g fill="none" stroke="#fff" stroke-opacity=".2"><circle cx="60" cy="60" r="46"/><circle cx="60" cy="60" r="40"/><circle cx="60" cy="60" r="34"/><circle cx="60" cy="60" r="28"/></g><path d="M60 60 24 23A52 52 0 0 1 42 11zM60 60l36 37a52 52 0 0 1-18 12z" fill="#fff" opacity=".13"/><circle cx="60" cy="60" r="22" fill="var(--jaune)"/><circle cx="60" cy="46" r="3.500" fill="#23123a"/></g><circle cx="60" cy="60" r="56.500" fill="none" stroke="#23123a" stroke-opacity=".15" stroke-width="5"/><circle id="arc" cx="60" cy="60" r="56.500" fill="none" stroke="var(--ko)" stroke-width="5" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/><path id="pic" fill="#23123a"/></svg>`;
 function dessineLecteur(){const b=$('#lec');if(!b||!L)return;const e=L.etat,t=e==='joue'?SON.currentTime:0,m=L.libre?30:L.lim;b.classList.toggle('joue',e==='joue');
  $('#arc').setAttribute('stroke-dasharray',(e==='fini'?100:Math.min(100,t/m*100))+' 100');$('#pic').setAttribute('d',e==='joue'?'M53 51h5v18h-5zM62 51h5v18h-5z':'M54 50l16 10-16 10z');
- $('#lt').textContent=e==='charge'?'Chargement…':e==='appuie'?'Appuie pour écouter':e==='fini'?'Réécouter':'Écoute bien…';$('#ls').textContent=e==='joue'?Math.max(0,Math.ceil(m-t))+' s':'Extrait de '+L.lim+' s'}
-function clicLecteur(){if(!L||L.etat==='charge')return;if(L.etat==='joue'){SON.pause();L.etat='fini';dessineLecteur()}else jouerSon()}
+ b.classList.toggle('compte',e==='compte');
+ $('#lt').textContent=e==='compte'?P.compte:e==='charge'||e==='joue'&&!L.libre&&t<.8?'Lancement !':e==='appuie'?'Appuie pour écouter':e==='fini'?'Réécouter':'Écoute bien…';$('#ls').textContent=e==='compte'?'Lis les réponses…':e==='joue'?Math.max(0,Math.ceil(m-t))+' s':'Extrait de '+L.lim+' s'}
+function clicLecteur(){if(!L||L.etat==='charge'||L.etat==='compte')return;if(L.etat==='joue'){SON.pause();L.etat='fini';dessineLecteur()}else jouerSon()}
 
 /* ---------- sons ---------- */
 let son=lit('son',true),cx;
@@ -446,7 +453,7 @@ function accueil(){
  <footer class="pied"><a href="index.html">Retour au portail</a><span>${CH.length} chansons et musiques, extraits Deezer et Apple Music</span><button class="petit" id="son"></button></footer></div>`;
  boutonSon($('#son'));
  const maj=async()=>{document.documentElement.dataset.u=couleur(C);const d=C.niv?mmss(DUREE[C.niv]):'1:15, 1:00 ou 0:45 selon le niveau';
-  $('#regle').textContent=(C.type==='questions'?'':`Extraits de ${C.niv?EXTRAIT[C.niv]:'30, 15 puis 8'} s, à réécouter autant que tu veux. `)+`${d} pour répondre : la question perd 1 point par seconde.`;$('#tt').textContent='Records : '+resume(C).toLowerCase();
+  $('#regle').textContent=(C.type==='questions'?'':`3 s pour lire les réponses, puis la musique part. Extraits de ${C.niv?EXTRAIT[C.niv]:'30, 15 puis 8'} s, à réécouter autant que tu veux. `)+`${d} pour répondre : la question perd 1 point par seconde.`;$('#tt').textContent='Records : '+resume(C).toLowerCase();
   if(!HS){$('#tb').innerHTML=tableau();return}
   const m=mode(),p=HS.setMode(m);$('#tb').innerHTML=HS.top5().length?tableau():'<p>Chargement des records…</p>';await p;if(m===mode()&&$('#tb'))$('#tb').innerHTML=tableau()};
  brancheChoix(maj);maj();
@@ -476,7 +483,7 @@ function coquille(){
 function entete(){const sc=P.local?tourDe(P.i).s:P.score;$('#no').textContent=(P.i+1)+'/'+P.qs.length;$('#sc').textContent=nombre(sc);$('#cs').classList.toggle('neg',sc<0);
  const r=record(),battu=P.score>0&&(!r||P.score>r.score);$('#re').textContent=P.local?tourDe(P.i).n:battu&&r?'battu par '+nom+' !':r?nombre(r.score)+' par '+r.joueur:'à prendre';
  [...$('#ba').children].forEach((c,k)=>c.className=P.res[k]?P.res[k].t:k===P.i?'ici':'')}
-function poser(){const q=P.qs[P.i];P.attente=true;const garde=P.net&&L&&L.gid===P.gid&&L.i===P.i;if(!garde)arretSon();
+function poser(){const q=P.qs[P.i];P.attente=true;P.compte=0;const garde=P.net&&L&&L.gid===P.gid&&L.i===P.i;if(!garde)arretSon();
  document.documentElement.dataset.u=couleur(C);entete();
  $('#qu').innerHTML=`<div class="cartouche"><span id="ct">${q.cat}</span>, ${NIV[q.n].toLowerCase()}</div>${q.im.length?`<div class="images">${q.im.map(n=>`<img src="${src(n)}" alt="${esc(n)}">`).join('<i>+</i>')}</div>`:''}<h2 id="qt">${typo(q.t)}</h2><div class="enjeu${q.ec?'':' seul'}">${q.ec?`<button class="lecteur" id="lec">${DISQUE}<span><b id="lt"></b><small id="ls"></small></span></button>`:''}<div class="mise" id="mi"><b class="num"></b>points</div></div><div class="chrono" id="cr" role="timer"><span></span><b class="num"></b></div><div class="jauge" id="jg" aria-hidden="true"><i></i></div>`;
  const rp=$('#rp');rp.className='reponses '+(q.ri?'img':'txt');
@@ -491,12 +498,12 @@ let horloge=0;
 const reste=()=>{const d=DUREE[P.qs[P.i].n];return P.t0===null?d:Math.min(d,Math.max(0,d+lect(P.qs[P.i])-(Date.now()-P.t0)/1000))};
 function chrono(){if(!P||!P.attente){clearInterval(horloge);return}
  const LE=lect(P.qs[P.i]),d=DUREE[P.qs[P.i].n],r=reste(),lu=LE-(P.t0===null?0:(Date.now()-P.t0)/1000),lecture=lu>0,s=Math.ceil(lecture?lu:r),vite=!lecture&&s<=10,c=$('#cr'),j=$('#jg');
- c.firstChild.textContent=lecture?P.qs[P.i].ec?'Écoute':'Lecture':'Temps';c.lastChild.textContent=mmss(s);c.classList.toggle('vite',vite);
+ c.firstChild.textContent=P.compte?'Départ dans':lecture?P.qs[P.i].ec?'Écoute':'Lecture':'Temps';c.lastChild.textContent=mmss(P.compte||s);$('#rp').classList.toggle('lis',!!P.compte);c.classList.toggle('vite',vite);
  j.className='jauge'+(lecture?' lecture':vite?' vite':'');j.firstChild.style.transform=`scaleX(${lecture?lu/LE:r/d})`;
  const mi=$('#mi');mi.firstChild.textContent=POINTS.ok+Math.ceil(r);mi.classList.toggle('vite',vite);
  if(vite&&s>0&&P.bip!==s){P.bip=s;note(s<=3?880:660,0,.07,'square',.05)}
  if(r<=0)repondre(-1,true)}
-function repondre(k,fini){if(!P||!P.attente)return;
+function repondre(k,fini){if(!P||!P.attente||P.compte)return;
  if(!fini&&reste()<=0){k=-1;fini=true}
  const bonus=Math.ceil(reste());P.attente=false;clearInterval(horloge);
  if(P.net){envoyerReponse(k,bonus);return}
@@ -614,7 +621,7 @@ function versHote(m){if(N.role==='hote'){if(m.t==='rep')noter(H.j[0],m)}else try
 let dernierPing=0;
 setInterval(()=>{const now=Date.now();
  if(N.role==='hote'&&H){
-  if(H.phase==='jeu'&&now-H.t0>(lect(H.qs[H.i])+DUREE[H.qs[H.i].n])*1000+(H.qs[H.i].ec?5000:1500))hoteDevoile();
+  if(H.phase==='jeu'&&now-H.t0>(lect(H.qs[H.i])+DUREE[H.qs[H.i].n])*1000+(H.qs[H.i].ec?DECOMPTE*1000+5000:1500))hoteDevoile();
   else if(H.phase==='devoile'&&now-H.t0>PAUSE*1000)hoteSuite();
   if(H&&now-dernierPing>4000){dernierPing=now;[...H.j].forEach(j=>{if(j.pid===pid)return;envoi(j,{t:'ping'});if(j.on&&now-j.vu>16000)perdu(j)})}}
  if(N.role==='invite'&&N.conn&&now-N.vu>15000)coupure();
@@ -654,9 +661,9 @@ function jeuReseau(neuf){const moi=S.j[S.moi],nouvelle=!P||!P.net||P.gid!==S.gid
  if(nouvelle){P={net:true,t0:0,gid:S.gid,qs:S.qs,rep:null};coquille();if(HS)HS.setMode(mode()).then(()=>{if(P&&$('#re'))entete()})}
  if(neuf||nouvelle){P.i=S.i;P.res=S.h.slice(0,S.i).map((a,i)=>({t:type(a[0],i,S.qs),q:P.qs[i],k:a[0]}));P.bonus=S.h.slice(0,S.i).reduce((x,a)=>x+a[1],0);
   P.score=S.h.slice(0,S.i).reduce((x,a,i)=>x+POINTS[type(a[0],i,S.qs)]+a[1],0);
-  if(!P.rep||P.rep.i!==S.i)P.rep=null;P.t0=Date.now()-(S.phase==='jeu'?S.el:0);
-  /* le compte à rebours de chacun part quand son extrait démarre, au plus tard 3 s après */
-  if(S.phase==='jeu'&&P.qs[S.i].ec&&S.el<1500&&!P.rep){P.t0=null;const p=P,i=S.i;setTimeout(()=>{if(P===p&&P.i===i)partir()},3000)}
+  if(!P.rep||P.rep.i!==S.i)P.rep=null;{const D=P.qs[S.i].ec?DECOMPTE*1000:0,jeu=S.phase==='jeu';P.q0=jeu?Date.now()-S.el:0;P.t0=Date.now()-(jeu?Math.max(0,S.el-D):0);
+  /* le compte à rebours de chacun part quand son extrait démarre, au plus tard 3 s après le lancement */
+  if(jeu&&D&&S.el<D+1500&&!P.rep){P.t0=null;const p=P,i=S.i;setTimeout(()=>{if(P===p&&P.i===i)partir()},D+3000-S.el)}}
   poser();
   if(S.phase==='jeu'&&moi.a&&!P.rep)P.rep={i:S.i,k:-2,b:0};
   if(S.phase==='devoile'){P.attente=false;clearInterval(horloge);$('#cr').hidden=true;$('#jg').hidden=true;const a=S.h[S.i];devoiler(a[0],a[1],a[0]<0&&(!P.rep||P.rep.fini));scrollTo(0,0);return}}
