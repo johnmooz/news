@@ -59,7 +59,7 @@ const sortie={port:null,min:new Set(),on:new Map(),env:{},
 /* Voyants au-dessus des touches (Yamaha P-S500, CSP) : le canal 1 allume sans faire de son, le canal 3 joue
    l'accompagnement sans allumer. Message « MIDI Key LED Mode » de Yamaha : F0 43 73 01 11 0n 47 dd F7,
    dd = 0 son seul, 1 voyant seul, 2 voyant et son. Vélocité 2 : allumé, et presque muet si le message est ignoré. */
-const voyants={ouvert:false,c3:false,on:new Map(),noir:new Map(),niv:new Map(),
+const voyants={ouvert:false,c3:false,on:new Map(),noir:new Map(),niv:new Map(),att:null,deb:0,
   /* Stream Lights, un voyant à la fois. Message de Smart Pianist relevé sur un CSP-170 (sandsoftwaresound.net),
      rangées trouvées et vérifiées avec Jonathan sur un P-S500 le 31/12/2026 :
      F0 43 73 01 52 25 26 | 00 00 | 05 02 00 01 | note | 01 rangée | 00 01 | 1 allumé, 0 éteint | F7
@@ -79,10 +79,12 @@ const voyants={ouvert:false,c3:false,on:new Map(),noir:new Map(),niv:new Map(),
   allume(p,g){this.on.set(p,g);sortie.dit(144,p,2)},eteint(p){this.on.delete(p);sortie.dit(128,p,0)},
   ouvre(){this.ouvert=true;this.regle(0,1)},
   ferme(){if(!this.ouvert)return;for(const p of[...this.on.keys()])this.eteint(p);this.regle(0,2);this.ouvert=false},
-  /* « deux » : en cours fixe, suite clignotante ; « inv » : l'inverse ; « un » et « quatre » : la note en cours seulement ici */
+  /* « deux » : en cours fixe, suite clignotante ; « inv » : l'inverse ; « un » : la note en cours, fixe ; « quatre » : la note en cours, clignotante */
   voulus(){const W=new Map(),suite=prefs.voyants==='deux'||prefs.voyants==='inv',inv=prefs.voyants==='inv';if(!S||!playing||mode!=='P')return W;const t=now(),av=1.6*Math.max(.5,speed),bat=heure()%.32<.16;
+    if(this.quatre()){const g=gates[gi];if(g&&(wait||g.t-t<.12)){if(this.att!==g){this.att=g;this.deb=heure()}} else this.att=null} // en cascade : la note arrivée clignote jusqu'à l'appui, en commençant allumée
+    const cli=(heure()-this.deb)%.4<.22;
     for(const i of suite?[gi+1,gi]:[gi]){const g=gates[i];if(!g)continue;const la=i===gi&&(wait||g.t-t<.12);
-      if(la||(suite&&g.t-t<av+(i>gi?.4:0)))for(const p of g.need.keys())if(!g.hit.has(p))W.set(p,{g,on:la!==inv||bat});else if(i===gi)W.delete(p)}
+      if(la||(suite&&g.t-t<av+(i>gi?.4:0)))for(const p of g.need.keys())if(!g.hit.has(p))W.set(p,{g,on:this.quatre()?cli:la!==inv||bat});else if(i===gi)W.delete(p)}
     return W},
   maj(){if(this.essai)return;if(!sortie.port){this.ouvert=this.c3=false;this.on.clear();this.niv.clear();return}
     if(!this.c3){this.regle(2,0);this.c3=true} // canal 3 : du son sans voyant (accompagnement)
@@ -542,7 +544,7 @@ const micro={on:false,vu:0,etat:'',niv:-99,refs:new Map(),flux:null,
 
 /* ───────── Diagnostic à copier ───────── */
 function texteDiag(){const v=(navigator.userAgent.match(/(CriOS|FxiOS|EdgA?|SamsungBrowser|Firefox|Chrome|Version)\/[\d.]+/)||['?'])[0],sy=IOS?'iPhone/iPad':(navigator.userAgent.match(/Android [\d.]+|Windows NT [\d.]+|Mac OS X|Linux/)||['?'])[0];
-  return['Pianola 1.13'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
+  return['Pianola 1.14'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
 function diag(){const e=$('dg');if(e)e.textContent=texteDiag()}
 setInterval(()=>{if(!$('sheet').hidden&&$('dg'))diag()},700);
 if(window.PIANOLA_APPLI)piano.connecte(true);
