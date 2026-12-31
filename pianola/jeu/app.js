@@ -103,7 +103,7 @@ function rr(c,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.round
 /* v : {off,nb} = première touche blanche visible et nombre de touches blanches */
 function dessine(cv,S,pos,o){
   const[W,H,dp]=taille(cv);if(!W||!H)return null;const c=cv.getContext('2d');c.setTransform(dp,0,0,dp,0,0);
-  const w=W/o.nb,kh=Math.min(H*.36,Math.max(74,Math.min(w*5.4,H*.3))),ky=H-kh-(o.mains?Math.min(H*.17,kh*.62):0),bw=w*.6,bh=kh*.62;
+  const w=W/o.nb,kh=Math.min(H*.36,Math.max(74,Math.min(w*5.4,H*.3))),ky=H-kh-(o.mains?Math.min(H*.21,kh*.86):0),bw=w*.6,bh=kh*.62;
   const X=p=>(wpos(p)-o.off)*w,rect=p=>NOIR[p%12]?[X(p)+w/2-bw/2+DEC[p%12]*w,bw]:[X(p),w];
   const pps=(ky)/o.haut,p0=Math.max(0,Math.floor(o.off/7)*12-12),p1=Math.min(127,p0+Math.ceil(o.nb/7+3)*12);
   c.fillStyle='#3b0a18';c.fillRect(0,0,W,ky);
@@ -517,7 +517,7 @@ const micro={on:false,vu:0,etat:'',niv:-99,refs:new Map(),flux:null,
 
 /* ───────── Diagnostic à copier ───────── */
 function texteDiag(){const v=(navigator.userAgent.match(/(CriOS|FxiOS|EdgA?|SamsungBrowser|Firefox|Chrome|Version)\/[\d.]+/)||['?'])[0],sy=IOS?'iPhone/iPad':(navigator.userAgent.match(/Android [\d.]+|Windows NT [\d.]+|Mac OS X|Linux/)||['?'])[0];
-  return['Pianola 1.9'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
+  return['Pianola 1.10'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
 function diag(){const e=$('dg');if(e)e.textContent=texteDiag()}
 setInterval(()=>{if(!$('sheet').hidden&&$('dg'))diag()},700);
 if(window.PIANOLA_APPLI)piano.connecte(true);
