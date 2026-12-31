@@ -19,6 +19,6 @@ Apprendre le piano : les notes tombent sur les touches et la musique attend cell
 ## Crédits
 
 - Partitions : Mutopia Project, domaine public, CC BY ou CC BY-SA (voir `repertoire.js`). Converties en MIDI, mains séparées.
-- Musiques de jeux libres : OpenMSX pour OpenTTD (GPL 2), Freedoom (BSD), réduites pour piano.
+- Musiques de jeux libres : OpenMSX pour OpenTTD (GPL 2), Freedoom (BSD), EasyRPG RTP et Tanner Helland (CC BY 4.0), Fredrik Johansson (CC BY-SA 4.0), réduites pour piano.
 - Son : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0, raccourci et passé en mono.
 - three.js (MIT)
