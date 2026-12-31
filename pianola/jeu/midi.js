@@ -21,7 +21,7 @@ function lireMidi(buf){
         else if(ty===88)sigs.push([t,d[p],1<<d[p+1]]);
         else if(ty===47)break;
         continue}
-      if(s===240||s===247){o+=vl();continue}
+      if(s===240||s===247){const n=vl();o+=n;continue} // en deux temps : vl() avance déjà o
       if(!(s&128)){o++;continue}
       run=s;const c=s&15,h=s>>4,a=d[o++],b=h===12||h===13?0:d[o++];
       if(h===12)prog[c]=a;
@@ -41,7 +41,8 @@ function lireMidi(buf){
   // mesures et temps
   const beats=[];if(!smpte){sigs.sort((a,b)=>a[0]-b[0]);if(!sigs.length||sigs[0][0]>0)sigs.unshift([0,4,4]);
     sigs.forEach(([k,n,de],i)=>{const st=Math.max(1,div*4/(de||4)),lim=i+1<sigs.length?sigs[i+1][0]:end;for(let b=0,x=k;x<lim-1&&beats.length<20000;b++,x=k+b*st)beats.push({t:sec(x),bar:b%(n||4)===0})})}
-  const tracks=[...groups.values()].filter(g=>g.notes.length&&g.ch!==9).map(g=>{
+  let gr=[...groups.values()].filter(g=>g.notes.length&&g.ch!==9);const mus=gr.filter(g=>g.prog<120);if(mus.length)gr=mus; // sans les bruitages (vent, mer, applaudissements…)
+  const tracks=gr.map(g=>{
     const ps=[];let on=null;for(const[k,v]of g.peds){if(v&&on===null)on=k;if(!v&&on!==null){ps.push([on,k]);on=null}}
     const notes=g.notes.filter(n=>n.e>=n.a).map(n=>{const t=sec(n.a),e=sec(n.e);let se=e;const p=ps.find(p=>p[0]<=n.e&&p[1]>n.e);if(p)se=Math.min(sec(p[1]),e+6);return{t,d:Math.max(.06,e-t),sd:Math.max(.08,se-t),p:n.p,v:n.v}});
     return{name:g.name||'',prog:g.prog,ch:g.ch,notes,mean:notes.reduce((a,n)=>a+n.p,0)/notes.length}});
@@ -56,8 +57,11 @@ function repartir(tr){
   // un piano plutôt aigu et une piste grave à côté (guitare, basse) : piano à droite, grave à gauche
   if(set&&set.length===1){const bas=tr.filter(t=>t!==set[0]&&t.notes.length>20).sort((a,b)=>a.mean-b.mean)[0],g=set[0].notes.filter(n=>n.p<52).length/set[0].notes.length;
     if(bas&&bas.mean<set[0].mean-9&&g<.12){set[0].h=0;bas.h=1;return}}
-  if(!set){const big=tr.filter(t=>t.notes.length>=Math.min(20,Math.max(...tr.map(t=>t.notes.length))));
-    const mel=big.find(t=>/melod|mélod|vocal|voice|voix|chant|lead|sing/.test(nm(t)))||[...big].sort((a,b)=>b.mean-a.mean)[0];
+  // un seul piano, qui ne fait que la basse, avec d'autres instruments : piano à gauche, mélodie à droite
+  if(set&&set.length===1&&set[0].notes.every(n=>n.p<60)){const mel=tr.filter(t=>t!==set[0]&&t.notes.length>=20&&t.mean>=55&&t.mean<=100).sort((a,b)=>b.mean-a.mean)[0];if(mel){set[0].h=1;mel.h=0;return}}
+  const jouable=tr.filter(t=>t.mean<=100&&t.mean>=24),tj=jouable.length?jouable:tr;
+  if(!set){const big=tj.filter(t=>t.notes.length>=Math.min(20,Math.max(...tj.map(t=>t.notes.length))));
+    const mel=big.find(t=>/melod|mélod|vocal|voice|voix|chant|lead|sing/.test(nm(t)))||big.filter(t=>t.mean>=60&&t.notes.length>=.25*Math.max(...big.map(t=>t.notes.length))).sort((a,b)=>b.mean-a.mean)[0]||[...big].sort((a,b)=>b.mean-a.mean)[0];
     const bass=big.filter(t=>t!==mel).sort((a,b)=>a.mean-b.mean)[0];
     mel.h=bass?0:3;if(bass)bass.h=1;return}
   const L=/left|gauche|\blh\b|lower|bass|basse|down/,R=/right|droite|\brh\b|upper|treble/;
@@ -68,7 +72,7 @@ function assembler(m){
   const out=[];
   m.tracks.forEach((t,i)=>{if(t.h===4)return;
     let split=60;
-    for(const n of t.notes)out.push({...n,tr:i,h:t.h===3?(n.p>=split?0:1):t.h})});
+    for(const n of t.notes)out.push({...n,tr:i,h:n.p<21||n.p>108?2:t.h===3?(n.p>=split?0:1):t.h})});
   out.sort((a,b)=>a.t-b.t||a.p-b.p);
   const z=out.length?Math.max(0,Math.min(out[0].t-.02,20)):0; // enlève le long silence du début
   const cut=z>1.5?z-.8:0;if(cut)for(const n of out)n.t-=cut;
