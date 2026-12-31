@@ -153,10 +153,11 @@ const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']
 const parent=x=>x.startsWith('d:')?x.slice(2,x.indexOf('/')):'',thDe=c=>c?[c,parent(c)].filter(Boolean):[];
 const libelle=x=>x.startsWith('d:')?x.slice(x.indexOf('/')+1):TH[x]?.[0]||'',dossiers=()=>[...new Set(mine.flatMap(s=>s.th).filter(x=>x.startsWith('d:')))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
 const index=s=>s.k??=plain([s.t,s.c,s.op,s.vu,...(s.th||[]).map(libelle)].join(' '));
-const LV=['','Facile','Moyen','Difficile'];
+const LV=['','1 étoile','2 étoiles','3 étoiles','4 étoiles','5 étoiles'];
+const etoiles=n=>`<span class="et" role="img" aria-label="Niveau ${n} sur 5">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`;
 const etat={th:'',q:'',n:40};
 $('count').textContent=LIB.length+' ';
-const rowHTML=s=>`<div class="row"><button class="go" data-id="${esc(s.id)}"><b>${esc(s.t)}</b><span>${esc(s.c)}${s.vu?' · entendu dans '+esc(s.vu):s.op?' · '+esc(s.op):''}</span></button><div class="lv">${LV[s.lv]||''}<i>${mmss(s.d)}</i></div><button class="fav" data-f="${esc(s.id)}" aria-pressed="${favs.has(s.id)}" aria-label="Favori : ${esc(s.t)}">${favs.has(s.id)?'♥':'♡'}</button></div>`;
+const rowHTML=s=>`<div class="row"><button class="go" data-id="${esc(s.id)}"><span class="im">${IMAGES.pour(s)}</span><b>${esc(s.t)}</b><span>${esc(s.c)}${s.vu?' · entendu dans '+esc(s.vu):s.op?' · '+esc(s.op):''}</span></button><div class="lv">${etoiles(s.lv)}<i>${mmss(s.d)}</i></div><button class="fav" data-f="${esc(s.id)}" aria-pressed="${favs.has(s.id)}" aria-label="Favori : ${esc(s.t)}">${favs.has(s.id)?'♥':'♡'}</button></div>`;
 function themes(){
   const n={};[...mine,...LIB].forEach(s=>s.th.forEach(x=>n[x]=(n[x]||0)+1));
   const T=Object.entries(TH).filter(([k])=>n[k]).map(([k,v])=>[k,v[0],n[k],v[1],v[2]]);
@@ -197,10 +198,10 @@ $('more').onclick=()=>{etat.n+=80;liste()};
 /* ───────── Imports (gardés dans ce navigateur) ───────── */
 const CATS=[['','Mes imports seulement'],['film','Films'],['anime','Dessins animés'],['serie','Séries télé'],['jeu','Jeux vidéo'],['moderne','Styles modernes'],['enfants','Chansons d’enfance'],['noel','Noël et fêtes'],['baroque','Baroque'],['classique','Époque classique'],['romantique','Romantique'],['impression','Impressionnistes et modernes'],['jazz','Ragtime et blues']];
 const mem=new Map();let dbp;
-const db=()=>dbp??=new Promise((r,j)=>{try{const q=indexedDB.open('pianola',1);q.onupgradeneeded=()=>q.result.createObjectStore('midi',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)}catch(e){j(e)}});
-async function tx(mode,f){const d=await db();return new Promise((r,j)=>{const t=d.transaction('midi',mode),q=f(t.objectStore('midi'));t.oncomplete=()=>r(q.result);t.onerror=()=>j(t.error)})}
+const db=()=>dbp??=new Promise((r,j)=>{try{const q=indexedDB.open('pianola',2);q.onupgradeneeded=()=>{for(const n of['midi','img'])if(!q.result.objectStoreNames.contains(n))q.result.createObjectStore(n,{keyPath:'id'})};q.onsuccess=()=>{q.result.onversionchange=()=>{q.result.close();dbp=null};r(q.result)};q.onerror=()=>j(q.error)}catch(e){j(e)}});
+async function tx(mode,f,n='midi'){const d=await db();return new Promise((r,j)=>{const t=d.transaction(n,mode),q=f(t.objectStore(n));t.oncomplete=()=>r(q.result);t.onerror=()=>j(t.error)})}
 const fiche=x=>({id:x.id,t:x.t,c:x.a||'Fichier importé',th:thDe(x.cat),lv:x.lv,d:x.d,mine:1});
-function difficulte(S){const n=S.notes.filter(n=>n.h<2);const r=n.length/Math.max(5,S.dur);return r<3.2?1:r<7?2:3}
+const difficulte=S=>{if(!S.mains)MAINS.doigter(S);return NIVEAU.etoiles(S)};
 function dire(t){$('msg').hidden=!t;$('msg').textContent=t||'';$('msg2').hidden=!t;$('msg2').textContent=t||''}
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)};
 let rang=0;
@@ -210,10 +211,12 @@ const choixCats=()=>[...CATS,...dossiers().map(d=>[d,(parent(d)?libelle(parent(d
 /* mains choisies pour chaque piste d'un import, gardées avec lui */
 const bonnesMains=m=>Array.isArray(m)&&m.length&&m.every(h=>Number.isInteger(h)&&h>=0&&h<5)?m:null;
 function poser(tr,m){repartir(tr);if(m&&m.length===tr.length)tr.forEach((t,i)=>t.h=m[i])}
+/* tout un import est enregistré d'un seul coup, avant d'annoncer qu'il est fini */
+const attente=[];const garder=()=>{const L=attente.splice(0);return L.length?tx('readwrite',s=>{let q;for(const x of L)q=s.put(x);return q}):Promise.resolve()};
 function ajouter(t,bytes,cat,fav,m0,a){ // renvoie la fiche, ou null si ce fichier est déjà là
   const u=new Uint8Array(bytes);for(const x of mem.values())if(x.t===t&&x.bytes.byteLength===u.length&&new Uint8Array(x.bytes).every((v,i)=>v===u[i])){if(cat&&!x.cat)classer([x.id],cat);if(m0&&!x.m){x.m=m0;tx('readwrite',s=>s.put(x)).catch(()=>{})}return null}
-  const m=lireMidi(bytes);poser(m.tracks,m0);const S=assembler(m),x={id:'i'+Date.now().toString(36)+String(++rang).padStart(5,'0')+Math.random().toString(36).slice(2,5),t,bytes,lv:difficulte(S),d:S.dur,cat:cat||''};if(m0)x.m=m0;if(a)x.a=a;
-  mem.set(x.id,x);tx('readwrite',s=>s.put(x)).catch(()=>{});const k=fiche(x);mine.unshift(k);byId.set(k.id,k);if(fav){favs.add(k.id);LS.set('favs',[...favs])}return k}
+  const m=lireMidi(bytes);poser(m.tracks,m0);const S=assembler(m),x={id:'i'+Date.now().toString(36)+String(++rang).padStart(5,'0')+Math.random().toString(36).slice(2,5),t,bytes,lv:difficulte(S),d:S.dur,cat:cat||'',v:2};if(m0)x.m=m0;if(a)x.a=a;
+  mem.set(x.id,x);attente.push(x);const k=fiche(x);mine.unshift(k);byId.set(k.id,k);if(fav){favs.add(k.id);LS.set('favs',[...favs])}return k}
 function classer(ids,cat){for(const id of ids){const x=mem.get(id),k=byId.get(id);if(!x||!k)continue;x.cat=cat;k.th=thDe(cat);delete k.k;tx('readwrite',s=>s.put(x)).catch(()=>{})}}
 async function importer(files){
   const neufs=[],bad=[],cats=new Set();let deja=0,restaure=0;
@@ -221,10 +224,13 @@ async function importer(files){
       if(new Uint8Array(bytes,0,Math.min(1,bytes.byteLength))[0]===123){ // une sauvegarde de Pianola
         const o=JSON.parse(new TextDecoder().decode(bytes));if(o.pianola!==1||!Array.isArray(o.morceaux))throw Error('ce n’est pas une sauvegarde de Pianola.');
         for(const x of o.morceaux.slice().reverse())try{const c=bonneCat(x.cat);cats.add(c);ajouter(String(x.t).slice(0,200),Uint8Array.from(atob(x.b),c=>c.charCodeAt(0)).buffer,c,!!x.fav,bonnesMains(x.m),typeof x.a==='string'?x.a.slice(0,80):'')?restaure++:deja++}catch(e){bad.push(String(x.t))}
+        for(const[k,u]of Object.entries(o.images||{}))if(k.startsWith('a:')&&bonneImage(u))mettre(k.slice(0,90),u);
+        for(const y of Array.isArray(o.parMorceau)?o.parMorceau:[]){const x=y&&(byId.get(y.id)||mine.find(x=>x.t===y.t&&x.c===y.c));if(x&&bonneImage(y.u))mettre('m:'+x.id,y.u)}
         continue}
       const k=ajouter(f.name.replace(/(\.(midi?|kar|rmi))+$/i,'').replace(/_+/g,' ').trim()||'Sans titre',bytes);k?neufs.push(k.id):deja++}catch(e){bad.push(f.name+' : '+e.message)}}
+  let plein=false;try{await garder()}catch(e){plein=true}
   rafr();const pl=(n,m)=>n+' morceau'+(n>1?'x':'')+' '+m+(n>1?'s':'');
-  dire([restaure?pl(restaure,'restauré')+'.':'',deja?pl(deja,'déjà présent')+'.':'',bad.length?'Import impossible : '+bad.join(' ; '):''].filter(Boolean).join(' '));
+  dire([restaure?pl(restaure,'restauré')+'.':'',deja?pl(deja,'déjà présent')+'.':'',bad.length?'Import impossible : '+bad.join(' ; '):'',plein?'Attention : cet appareil n’a pas pu les enregistrer, ils disparaîtront à la fermeture.':''].filter(Boolean).join(' '));
   if(neufs.length===1&&files.length===1)return ouvrir(neufs[0]);
   if(restaure||neufs.length||deja){const par=new Set([...cats].map(parent));etat.th=!neufs.length&&(cats.size===1&&[...cats][0]||par.size===1&&[...par][0])||'*mine';etat.q=$('q').value='';etat.n=40;liste();$('find').scrollIntoView()}
   if(neufs.length)ranger(neufs)}
@@ -234,13 +240,29 @@ function ranger(ids){$('sh').textContent='Ranger '+(ids.length>1?'ces '+ids.leng
   $('ndok').onclick=()=>{const c=nomDossier($('nd').value,$('ndp').value);if(!c)return $('nd').focus();classer(ids,c);fermeR();etat.th=c;rafr();$('find').scrollIntoView()};$('nd').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')$('ndok').click()};
   $('sheet').hidden=false;$('sx').focus();$('sb').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const c=b.dataset.c;classer(ids,c);fermeR();if(c)etat.th=c;rafr();$('find').scrollIntoView()})}
 /* sauvegarde de tous les imports dans un fichier */
-function sauver(){const o={pianola:1,date:new Date().toISOString(),morceaux:[...mem.values()].map(x=>({t:x.t,cat:x.cat||'',fav:favs.has(x.id)?1:0,...(x.m&&{m:x.m}),...(x.a&&{a:x.a}),b:b64(new Uint8Array(x.bytes))}))};
+function sauver(){const o={pianola:1,date:new Date().toISOString(),morceaux:[...mem.values()].map(x=>({t:x.t,cat:x.cat||'',fav:favs.has(x.id)?1:0,...(x.m&&{m:x.m}),...(x.a&&{a:x.a}),b:b64(new Uint8Array(x.bytes))})),images:Object.fromEntries([...imgs].filter(([k])=>k.startsWith('a:'))),parMorceau:[...imgs].filter(([k])=>k.startsWith('m:')).map(([k,u])=>{const x=byId.get(k.slice(2));return x&&{id:x.mine?'':x.id,t:x.t,c:x.c,u}}).filter(Boolean)};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='Pianola_mes_musiques.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);dire('')}
 $('sauve').onclick=sauver;$('trie').onclick=()=>ranger([...mem.values()].filter(x=>!x.cat).map(x=>x.id));
 $('imp').onclick=()=>{audio();$('file').click()};
 $('file').onchange=()=>{const f=[...$('file').files];$('file').value='';if(f.length)importer(f)};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)importer([...e.dataTransfer.files])});
-tx('readonly',s=>s.getAll()).then(a=>{a.reverse().forEach(x=>{mem.set(x.id,x);const k=fiche(x);if(!byId.has(k.id)){mine.push(k);byId.set(k.id,k)}});if(a.length)rafr()}).catch(()=>{});
+tx('readonly',s=>s.getAll()).then(a=>{a.reverse().forEach(x=>{mem.set(x.id,x);const k=fiche(x);if(!byId.has(k.id)){mine.push(k);byId.set(k.id,k)}});if(a.length)rafr();renoter(a.filter(x=>x.v!==2))}).catch(()=>{});
+/* imports d'une ancienne version : niveau recalculé sur 5 étoiles, par petits groupes */
+function renoter(L){if(!L.length)return rafr();const t=performance.now();while(L.length&&performance.now()-t<30){const x=L.pop();try{const m=lireMidi(x.bytes);poser(m.tracks,x.m);x.lv=difficulte(assembler(m))}catch(e){x.lv=cl(x.lv||1,1,5)}x.v=2;const k=byId.get(x.id);if(k)k.lv=x.lv;tx('readwrite',s=>s.put(x)).catch(()=>{})}setTimeout(()=>renoter(L),20)}
+/* images choisies par la personne : 160 px, gardées sur l'appareil */
+const imgs=new Map();
+function mettre(id,u){if(u){imgs.set(id,u);IMAGES.perso.set(id,u);tx('readwrite',s=>s.put({id,u}),'img').catch(()=>{})}else{imgs.delete(id);IMAGES.perso.delete(id);tx('readwrite',s=>s.delete(id),'img').catch(()=>{})}}
+tx('readonly',s=>s.getAll(),'img').then(a=>{for(const x of a){imgs.set(x.id,x.u);IMAGES.perso.set(x.id,x.u)}if(a.length)rafr()}).catch(()=>{});
+const bonneImage=u=>typeof u==='string'&&u.length<9e4&&/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u);
+async function reduire(f){const u=URL.createObjectURL(f);try{const i=new Image;i.src=u;await i.decode();const c=document.createElement('canvas'),n=Math.min(i.naturalWidth,i.naturalHeight);c.width=c.height=160;c.getContext('2d').drawImage(i,(i.naturalWidth-n)/2,(i.naturalHeight-n)*.3,n,n,0,0,160,160);return c.toDataURL('image/jpeg',.82)}finally{URL.revokeObjectURL(u)}}
+function vignette(){$('cimg').innerHTML=IMAGES.pour(cur);$('cniv').innerHTML=etoiles(cur.lv);$('cnom').textContent=cur.t}
+function feuilleImage(){const a=cur.c&&cur.c!=='Fichier importé'&&cur.c!=='Traditionnel'&&cur.c!=='Anonyme',ka=IMAGES.cle(cur),km='m:'+cur.id,q=encodeURIComponent((cur.c==='Fichier importé'?'':cur.c+' ')+cur.t);
+  $('sh').textContent='Image du morceau';$('sb').innerHTML=`<div class="gimg">${IMAGES.pour(cur)}</div><p>Choisis une photo ou une capture enregistrée sur cet appareil. Elle reste ici, elle n’est envoyée nulle part.</p>`+
+    (a?`<label class="opt"><span>Utiliser l’image pour</span><select id="ipour"><option value="m">ce morceau</option><option value="a">tous les morceaux de ${esc(cur.c)}</option></select></label>`:'')+
+    `<button class="btn" id="ich">Choisir une image</button> <a class="btn alt" href="https://www.google.com/search?tbm=isch&q=${q}" target="_blank" rel="noopener">En chercher une</a>`+(imgs.has(km)||a&&imgs.has(ka)?' <button class="btn alt" id="iann">Remettre l’image d’origine</button>':'')+'<p id="imsg" role="status"></p>';
+  $('sheet').hidden=false;$('sx').focus();$('ich').onclick=()=>$('fimg').click();
+  $('fimg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const u=await reduire(f);if($('ipour')?.value==='a'){mettre(km,null);mettre(ka,u)}else mettre(km,u);vignette();fermeR();rafr()}catch(e){$('imsg').textContent='Cette image n’a pas pu être lue. Essaie avec une photo JPEG ou PNG.'}};
+  if($('iann'))$('iann').onclick=()=>{mettre(km,null);if(a)mettre(ka,null);vignette();fermeR();rafr()}}
 try{navigator.storage?.persist?.()}catch(e){}
 
 async function charge(id){
@@ -353,7 +375,8 @@ async function ouvrir(id){
 /* Écran de départ : écouter ou jouer. On voit ici si le piano est bien entendu. */
 const listeCats=()=>{$('ccat').innerHTML=[...choixCats(),['+','Nouveau dossier…']].map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');$('ccat').value=cur.th[0]||''};
 $('ccat').onchange=e=>{const v=e.target.value;if(v==='+'){const id=cur.id;quitter();return ranger([id])}classer([cur.id],v)};
-function choix(){etatPiano();$('crange').hidden=!cur.mine;if(cur.mine)listeCats();$('choix').hidden=false}
+$('cimg').onclick=$('cimgb').onclick=()=>feuilleImage();
+function choix(){vignette();etatPiano();$('crange').hidden=!cur.mine;if(cur.mine)listeCats();$('choix').hidden=false}
 function etatPiano(){const e=$('cps');if(!e)return;const ok=piano.n||micro.on,ios=IOS&&!USB();e.textContent=piano.n?'Piano relié : '+piano.nomsI.join(', ')+(piano.vu?'. Note reçue : '+dit(piano.vu)+' ✓':'. Joue une note pour vérifier.'):micro.on?(micro.vu?'Micro actif, je t’entends ✓':'Micro actif. Joue une note pour vérifier.'):ios?'Sur iPhone, une page web ne voit pas le piano branché en USB. Active le micro : Pianola écoutera tes notes.':'Aucun piano relié : tu peux jouer sur l’écran, ou relier ton piano.';$('cusb').hidden=!!ok||(IOS&&!USB());$('cmic').hidden=!!ok}
 function lancer(m){$('choix').hidden=true;if(mode!==m){mode=m;portes()}score={ok:0,ko:0};pos=0;ui();jouer()}
 $('cE').onclick=()=>lancer('E');$('cP').onclick=()=>lancer('P');
@@ -416,7 +439,7 @@ function reglages(){$('sh').textContent='Réglages';
   on('r_exp',()=>exporter().catch(()=>{}),'onclick');on('r_usb',()=>piano.connecte(),'onclick');on('r_mic',()=>micro.on?micro.arrete():micro.demarre(),'onclick');
   on('r_cop',e=>navigator.clipboard.writeText(texteDiag()).then(()=>e.target.textContent='Copié',()=>e.target.textContent='Copie impossible'),'onclick');
   on('r_del',()=>{const i=cur.id;tx('readwrite',s=>s.delete(i)).catch(()=>{});mem.delete(i);byId.delete(i);favs.delete(i);mine=mine.filter(x=>x.id!==i);recent=recent.filter(x=>x!==i);LS.set('recent',recent);LS.set('favs',[...favs]);quitter()},'onclick');
-  if(S&&M)M.tracks.forEach((k,i)=>on('tk'+i,e=>{k.h=+e.target.value;const x=mem.get(cur.id);if(x){x.m=M.tracks.map(t=>t.h);tx('readwrite',s=>s.put(x)).catch(()=>{})}pos=now();prepare();silence();portes()}))}
+  if(S&&M)M.tracks.forEach((k,i)=>on('tk'+i,e=>{k.h=+e.target.value;const x=mem.get(cur.id);if(x){x.m=M.tracks.map(t=>t.h);const S2=assembler(M);if(S2.notes.length)x.lv=cur.lv=difficulte(S2);tx('readwrite',s=>s.put(x)).catch(()=>{})}pos=now();prepare();silence();portes()}))}
 const fermeR=()=>{$('sheet').hidden=true};
 $('set').onclick=()=>{pause();reglages()};$('sx').onclick=fermeR;$('sheet').onclick=e=>{if(e.target===$('sheet'))fermeR()};
 
@@ -494,7 +517,7 @@ const micro={on:false,vu:0,etat:'',niv:-99,refs:new Map(),flux:null,
 
 /* ───────── Diagnostic à copier ───────── */
 function texteDiag(){const v=(navigator.userAgent.match(/(CriOS|FxiOS|EdgA?|SamsungBrowser|Firefox|Chrome|Version)\/[\d.]+/)||['?'])[0],sy=IOS?'iPhone/iPad':(navigator.userAgent.match(/Android [\d.]+|Windows NT [\d.]+|Mac OS X|Linux/)||['?'])[0];
-  return['Pianola 1.8'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
+  return['Pianola 1.9'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
 function diag(){const e=$('dg');if(e)e.textContent=texteDiag()}
 setInterval(()=>{if(!$('sheet').hidden&&$('dg'))diag()},700);
 if(window.PIANOLA_APPLI)piano.connecte(true);
