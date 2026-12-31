@@ -75,7 +75,7 @@ function batir(){for(const m of[chute.userData.f,chute.userData.r,chute.userData
 function bouger(dx,dy,dz,dl=0){const u=piano.userData,o=V3(0,0,0).setFromMatrixPosition(piano.matrix);o.addScaledVector(u.x,dx).addScaledVector(u.z,dz);o.y+=dy;if(dl){const v=ww;ww+=dl/(P.wpos(hi)-P.wpos(lo));o.addScaledVector(u.x,-(ww-v)*25.5)}piano.matrix.setPosition(o);batir()}
 
 /* ── Panneau de commande ── */
-const themes=()=>[['tubes','Grands classiques'],...Object.entries(P.TH).filter(([k])=>k!=='tubes').map(([k,v])=>[k,v[0]]),...(P.mines().length?[['*','Mes imports']]:[])];
+const themes=()=>[['tubes','Grands classiques'],...Object.entries(P.TH).filter(([k])=>k!=='tubes').map(([k,v])=>[k,v[0]]),...P.dossiers().map(d=>[d,P.libelle(d)]),...(P.mines().length?[['*','Mes imports']]:[])];
 const liste=()=>{const[k]=themes()[themeI]||themes()[0];return k==='*'?P.mines():[...P.mines(),...P.LIB].filter(s=>s.th.includes(k))};
 let zones=[];
 function dessinerPanneau(){

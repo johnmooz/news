@@ -104,7 +104,10 @@ const cadre=(lo,hi)=>({off:wpos(lo),nb:wpos(hi)-wpos(lo)+1});
 const LIB=window.PIANOLA_LIB.map(a=>({id:a[0],t:a[1],c:a[2],th:a[3],lv:a[4],d:a[5],op:a[6],lic:a[7],ed:a[8],vu:a[9]})),TH=window.PIANOLA_THEMES;
 const byId=new Map(LIB.map(s=>[s.id,s]));let mine=[];
 const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ').toLowerCase();
-const index=s=>s.k??=plain([s.t,s.c,s.op,s.vu,...(s.th||[]).map(x=>TH[x]?.[0]||'')].join(' '));
+// thème « d:parent/Nom » = dossier créé par l'utilisateur, rangé dans un thème (ou à la racine si parent est vide)
+const parent=x=>x.startsWith('d:')?x.slice(2,x.indexOf('/')):'',thDe=c=>c?[c,parent(c)].filter(Boolean):[];
+const libelle=x=>x.startsWith('d:')?x.slice(x.indexOf('/')+1):TH[x]?.[0]||'',dossiers=()=>[...new Set(mine.flatMap(s=>s.th).filter(x=>x.startsWith('d:')))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
+const index=s=>s.k??=plain([s.t,s.c,s.op,s.vu,...(s.th||[]).map(libelle)].join(' '));
 const LV=['','Facile','Moyen','Difficile'];
 const etat={th:'',q:'',n:40};
 $('count').textContent=LIB.length+' ';
@@ -113,17 +116,22 @@ function themes(){
   const n={};[...mine,...LIB].forEach(s=>s.th.forEach(x=>n[x]=(n[x]||0)+1));
   const T=Object.entries(TH).filter(([k])=>n[k]).map(([k,v])=>[k,v[0],n[k],v[1],v[2]]);
   if(favs.size)T.unshift(['*fav','Mes favoris',favs.size,'#b3203f','#fff']);
+  T.unshift(...dossiers().filter(k=>!parent(k)).map(k=>[k,libelle(k),n[k],'#7a3fa0','#fff']));
   if(mine.length)T.unshift(['*mine','Mes imports',mine.length,'#f2b632','#2a0c14']);
-  document.querySelector('.themes').innerHTML=T.map(([k,l,c,b,f])=>`<button data-th="${esc(k)}" style="background:${b};color:${f}">${esc(l)}<small>${c} morceau${c>1?'x':''}</small></button>`).join('')}
+  document.querySelector('.themes').innerHTML=tuiles(T)}
+const tuiles=T=>T.map(([k,l,c,b,f])=>`<button data-th="${esc(k)}" style="background:${b};color:${f}">${esc(l)}<small>${c} morceau${c>1?'x':''}</small></button>`).join('');
 function liste(){
   const all=[...mine,...LIB],mots=plain(etat.q).split(/\s+/).filter(Boolean),libre=!etat.th&&!mots.length;
   let L=all.filter(s=>(etat.th==='*fav'?favs.has(s.id):etat.th==='*mine'?s.mine:!etat.th||(s.th||[]).includes(etat.th))&&mots.every(m=>index(s).includes(m)));
+  const sous=mots.length||!etat.th?[]:dossiers().filter(k=>parent(k)===etat.th);if(sous.length)L=L.filter(s=>!sous.includes(s.th[0]));
+  $('dos').hidden=!sous.length;$('dos').innerHTML=tuiles(sous.map(k=>[k,libelle(k),mine.filter(s=>s.th[0]===k).length,'#7a3fa0','#fff']));
+  $('tothemes').textContent='‹ '+(parent(etat.th)?libelle(parent(etat.th)):'Tous les thèmes');
   if(libre&&!$('lv').value)L=L.filter(s=>(s.th||[]).includes('tubes'));
   if($('lv').value)L=L.filter(s=>s.lv==$('lv').value);
   const so=$('sort').value,co=(a,b)=>a.localeCompare(b,'fr',{numeric:true});
   if(so==='l')L.sort((a,b)=>a.lv-b.lv||a.d-b.d);if(so==='t')L.sort((a,b)=>co(a.t,b.t));if(so==='c')L.sort((a,b)=>co(a.c,b.c)||co(a.t,b.t));if(so==='d')L.sort((a,b)=>a.d-b.d);
   $('themes').hidden=!libre;$('recent').hidden=!libre||!recent.length;$('tothemes').hidden=libre;
-  $('rt').textContent=mots.length?`${L.length} résultat${L.length>1?'s':''}`:etat.th?({'*fav':'Mes favoris','*mine':'Mes imports'}[etat.th]||TH[etat.th][0]):$('lv').value?LV[$('lv').value]:'Pour commencer';
+  $('rt').textContent=mots.length?`${L.length} résultat${L.length>1?'s':''}`:etat.th?({'*fav':'Mes favoris','*mine':'Mes imports'}[etat.th]||libelle(etat.th)):$('lv').value?LV[$('lv').value]:'Pour commencer';
   const sc=[...mem.values()].filter(x=>!x.cat).length;$('outils').hidden=etat.th!=='*mine'||!mine.length;$('sauve').hidden=!!window.PIANOLA_APPLI;$('trie').hidden=!sc;$('trie').textContent='Ranger '+(sc>1?'les '+sc+' non classés':'le morceau non classé');
   $('list').innerHTML=L.slice(0,etat.n).map(rowHTML).join('')||'<p>Rien ici pour l’instant. Essaie un autre mot, ou cherche le fichier MIDI sur le web ci-dessous.</p>';
   $('more').hidden=L.length<=etat.n;
@@ -136,7 +144,7 @@ $('home').addEventListener('click',e=>{
   if(g)ouvrir(g.dataset.id);
   if(f){const i=f.dataset.f;favs.has(i)?favs.delete(i):favs.add(i);LS.set('favs',[...favs]);rafr()}
   if(t){etat.th=t.dataset.th;etat.n=40;liste();$('find').scrollIntoView()}});
-$('tothemes').onclick=()=>{etat.th='';etat.q=$('q').value='';etat.n=40;$('lv').value='';rafr();$('find').scrollIntoView()};
+$('tothemes').onclick=()=>{etat.th=parent(etat.th);etat.q=$('q').value='';etat.n=40;$('lv').value='';rafr();$('find').scrollIntoView()};
 $('q').oninput=()=>{etat.q=$('q').value;etat.n=40;liste()};
 $('lv').onchange=$('sort').onchange=()=>{etat.n=40;liste()};
 $('more').onclick=()=>{etat.n+=80;liste()};
@@ -146,31 +154,36 @@ const CATS=[['','Mes imports seulement'],['film','Films'],['anime','Dessins anim
 const mem=new Map();let dbp;
 const db=()=>dbp??=new Promise((r,j)=>{try{const q=indexedDB.open('pianola',1);q.onupgradeneeded=()=>q.result.createObjectStore('midi',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)}catch(e){j(e)}});
 async function tx(mode,f){const d=await db();return new Promise((r,j)=>{const t=d.transaction('midi',mode),q=f(t.objectStore('midi'));t.oncomplete=()=>r(q.result);t.onerror=()=>j(t.error)})}
-const fiche=x=>({id:x.id,t:x.t,c:'Fichier importé',th:x.cat?[x.cat]:[],lv:x.lv,d:x.d,mine:1});
+const fiche=x=>({id:x.id,t:x.t,c:'Fichier importé',th:thDe(x.cat),lv:x.lv,d:x.d,mine:1});
 function difficulte(S){const n=S.notes.filter(n=>n.h<2);const r=n.length/Math.max(5,S.dur);return r<3.2?1:r<7?2:3}
 function dire(t){$('msg').hidden=!t;$('msg').textContent=t||'';$('msg2').hidden=!t;$('msg2').textContent=t||''}
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)};
+let rang=0;
+const nomDossier=(t,par)=>{t=String(t||'').replace(/\s+/g,' ').trim().slice(0,60);return t?'d:'+(CATS.some(x=>x[0]===par)?par:'')+'/'+t:''};
+const bonneCat=c=>typeof c!=='string'?'':c.startsWith('d:')?nomDossier(libelle(c),parent(c)):CATS.some(x=>x[0]===c)?c:'';
+const choixCats=()=>[...CATS,...dossiers().map(d=>[d,(parent(d)?libelle(parent(d))+' › ':'')+libelle(d)])];
 function ajouter(t,bytes,cat,fav){ // renvoie la fiche, ou null si ce fichier est déjà là
   const u=new Uint8Array(bytes);for(const x of mem.values())if(x.t===t&&x.bytes.byteLength===u.length&&new Uint8Array(x.bytes).every((v,i)=>v===u[i])){if(cat&&!x.cat)classer([x.id],cat);return null}
-  const m=lireMidi(bytes);repartir(m.tracks);const S=assembler(m),x={id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),t,bytes,lv:difficulte(S),d:S.dur,cat:cat||''};
+  const m=lireMidi(bytes);repartir(m.tracks);const S=assembler(m),x={id:'i'+Date.now().toString(36)+String(++rang).padStart(5,'0')+Math.random().toString(36).slice(2,5),t,bytes,lv:difficulte(S),d:S.dur,cat:cat||''};
   mem.set(x.id,x);tx('readwrite',s=>s.put(x)).catch(()=>{});const k=fiche(x);mine.unshift(k);byId.set(k.id,k);if(fav){favs.add(k.id);LS.set('favs',[...favs])}return k}
-function classer(ids,cat){for(const id of ids){const x=mem.get(id),k=byId.get(id);if(!x||!k)continue;x.cat=cat;k.th=cat?[cat]:[];delete k.k;tx('readwrite',s=>s.put(x)).catch(()=>{})}}
+function classer(ids,cat){for(const id of ids){const x=mem.get(id),k=byId.get(id);if(!x||!k)continue;x.cat=cat;k.th=thDe(cat);delete k.k;tx('readwrite',s=>s.put(x)).catch(()=>{})}}
 async function importer(files){
-  const neufs=[],bad=[];let deja=0,restaure=0;
+  const neufs=[],bad=[],cats=new Set();let deja=0,restaure=0;
   for(const f of files){try{const bytes=await f.arrayBuffer();
       if(new Uint8Array(bytes,0,Math.min(1,bytes.byteLength))[0]===123){ // une sauvegarde de Pianola
         const o=JSON.parse(new TextDecoder().decode(bytes));if(o.pianola!==1||!Array.isArray(o.morceaux))throw Error('ce n’est pas une sauvegarde de Pianola.');
-        for(const x of o.morceaux)try{ajouter(String(x.t).slice(0,200),Uint8Array.from(atob(x.b),c=>c.charCodeAt(0)).buffer,CATS.some(c=>c[0]===x.cat)?x.cat:'',!!x.fav)?restaure++:deja++}catch(e){bad.push(String(x.t))}
+        for(const x of o.morceaux.slice().reverse())try{const c=bonneCat(x.cat);cats.add(c);ajouter(String(x.t).slice(0,200),Uint8Array.from(atob(x.b),c=>c.charCodeAt(0)).buffer,c,!!x.fav)?restaure++:deja++}catch(e){bad.push(String(x.t))}
         continue}
       const k=ajouter(f.name.replace(/(\.(midi?|kar|rmi))+$/i,'').replace(/_+/g,' ').trim()||'Sans titre',bytes);k?neufs.push(k.id):deja++}catch(e){bad.push(f.name+' : '+e.message)}}
   rafr();const pl=(n,m)=>n+' morceau'+(n>1?'x':'')+' '+m+(n>1?'s':'');
   dire([restaure?pl(restaure,'restauré')+'.':'',deja?pl(deja,'déjà présent')+'.':'',bad.length?'Import impossible : '+bad.join(' ; '):''].filter(Boolean).join(' '));
   if(neufs.length===1&&files.length===1)return ouvrir(neufs[0]);
-  if(restaure||neufs.length||deja){etat.th='*mine';etat.q=$('q').value='';etat.n=40;liste();$('find').scrollIntoView()}
+  if(restaure||neufs.length||deja){const par=new Set([...cats].map(parent));etat.th=!neufs.length&&(cats.size===1&&[...cats][0]||par.size===1&&[...par][0])||'*mine';etat.q=$('q').value='';etat.n=40;liste();$('find').scrollIntoView()}
   if(neufs.length)ranger(neufs)}
 /* choix du thème pour plusieurs morceaux à la fois */
 function ranger(ids){$('sh').textContent='Ranger '+(ids.length>1?'ces '+ids.length+' morceaux':'ce morceau');
-  $('sb').innerHTML='<p>Tu pourras changer le thème d’un morceau quand tu l’ouvres.</p><div class="cats">'+CATS.map(([k,l])=>`<button class="btn${k?'':' alt'}" data-c="${k}">${k?l:'Laisser dans Mes imports'}</button>`).join('')+'</div>';
+  $('sb').innerHTML='<p>Tu pourras changer le thème d’un morceau quand tu l’ouvres.</p><div class="cats">'+choixCats().map(([k,l])=>`<button class="btn${k?'':' alt'}" data-c="${esc(k)}">${k?esc(l):'Laisser dans Mes imports'}</button>`).join('')+'</div><h3>Nouveau dossier</h3><div class="nd"><input id="nd" maxlength="60" placeholder="Nom du dossier" aria-label="Nom du dossier"><select id="ndp" aria-label="Où placer le dossier">'+CATS.map(([k,l])=>`<option value="${k}">${k?'Dans '+l:'Dans les thèmes'}</option>`).join('')+'</select><button class="btn" id="ndok">Créer</button></div>';
+  $('ndok').onclick=()=>{const c=nomDossier($('nd').value,$('ndp').value);if(!c)return $('nd').focus();classer(ids,c);fermeR();etat.th=c;rafr();$('find').scrollIntoView()};$('nd').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')$('ndok').click()};
   $('sheet').hidden=false;$('sx').focus();$('sb').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const c=b.dataset.c;classer(ids,c);fermeR();if(c)etat.th=c;rafr();$('find').scrollIntoView()})}
 /* sauvegarde de tous les imports dans un fichier */
 function sauver(){const o={pianola:1,date:new Date().toISOString(),morceaux:[...mem.values()].map(x=>({t:x.t,cat:x.cat||'',fav:favs.has(x.id)?1:0,b:b64(new Uint8Array(x.bytes))}))};
@@ -286,9 +299,9 @@ async function ouvrir(id){
   if(window.__ra)window.__ra.chanson?.();
   recent=[id,...recent.filter(x=>x!==id)].slice(0,12);LS.set('recent',recent);choix()}
 /* Écran de départ : écouter ou jouer. On voit ici si le piano est bien entendu. */
-$('ccat').innerHTML=CATS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
-$('ccat').onchange=e=>{const x=mem.get(cur.id);if(!x)return;x.cat=e.target.value;cur.th=x.cat?[x.cat]:[];delete cur.k;tx('readwrite',s=>s.put(x)).catch(()=>{})};
-function choix(){etatPiano();$('crange').hidden=!cur.mine;if(cur.mine)$('ccat').value=cur.th[0]||'';$('choix').hidden=false}
+const listeCats=()=>{$('ccat').innerHTML=[...choixCats(),['+','Nouveau dossier…']].map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');$('ccat').value=cur.th[0]||''};
+$('ccat').onchange=e=>{const v=e.target.value;if(v==='+'){const id=cur.id;quitter();return ranger([id])}classer([cur.id],v)};
+function choix(){etatPiano();$('crange').hidden=!cur.mine;if(cur.mine)listeCats();$('choix').hidden=false}
 function etatPiano(){const e=$('cps');if(!e)return;const ok=piano.n||micro.on,ios=IOS&&!USB();e.textContent=piano.n?'Piano relié : '+piano.nomsI.join(', ')+(piano.vu?'. Note reçue : '+dit(piano.vu)+' ✓':'. Joue une note pour vérifier.'):micro.on?(micro.vu?'Micro actif, je t’entends ✓':'Micro actif. Joue une note pour vérifier.'):ios?'Sur iPhone, une page web ne voit pas le piano branché en USB. Active le micro : Pianola écoutera tes notes.':'Aucun piano relié : tu peux jouer sur l’écran, ou relier ton piano.';$('cusb').hidden=!!ok||(IOS&&!USB());$('cmic').hidden=!!ok}
 function lancer(m){$('choix').hidden=true;if(mode!==m){mode=m;portes()}score={ok:0,ko:0};pos=0;ui();jouer()}
 $('cE').onclick=()=>lancer('E');$('cP').onclick=()=>lancer('P');
@@ -437,6 +450,6 @@ rafr();requestAnimationFrame(frame);
 charge(window.PIANOLA_DEMO).then(m=>{repartir(m.tracks);demo=assembler(m);demo.et=etendue(demo.notes);dt0=performance.now()}).catch(()=>{});
 $('demo').onclick=()=>ouvrir(window.PIANOLA_DEMO);
 window.__pianola={get s(){return{S,ac:ac?.currentTime,etat:ac?.state,pos:now(),playing,mode,gi,gates,wait,score,mains,loop,ready,voices:voices.size,vue}},appuie,relache,ouvrir,piano,micro,lancer,octets,
-  jouer,pause,aller,mod,main,vit,audio,numero,nom,wpos,NOIR,DEC,COL,TH,LIB,press,prefs,mines:()=>mine,cur:()=>cur,etendue};
-if(/OculusBrowser|PicoBrowser|Wolvic|[?&]ra=1/.test(navigator.userAgent+location.search)&&navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{if(ok){const x=document.createElement('script');x.src='ra.js?v=1';document.body.append(x)}}).catch(()=>{});
+  jouer,pause,aller,mod,main,vit,audio,numero,nom,wpos,NOIR,DEC,COL,TH,LIB,press,prefs,mines:()=>mine,dossiers,libelle,cur:()=>cur,etendue};
+if(/OculusBrowser|PicoBrowser|Wolvic|[?&]ra=1/.test(navigator.userAgent+location.search)&&navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{if(ok){const x=document.createElement('script');x.src='ra.js?v=2';document.body.append(x)}}).catch(()=>{});
 }
