@@ -1,18 +1,24 @@
 # Pianola
 
-Logiciel de piano : répertoire MIDI par thème, notes qui tombent sur un piano virtuel, mode Pratique, import de fichiers, piano numérique en USB (Chrome, sur Android ou ordinateur).
+Apprendre le piano : les notes tombent sur les touches et la musique attend celles de l'élève. Page de présentation : https://johnmooz.github.io/news/pianola/
 
-- `index.html`, `app.js`, `midi.js` : l'application et le lecteur MIDI
-- `repertoire.js` : liste des morceaux (titre, auteur, thèmes, niveau, licence, édition)
-- `morceaux.js` : les fichiers MIDI compressés
-- `sons.js` : le son du piano
+| Version | Fichier ou adresse |
+|---|---|
+| Web | https://johnmooz.github.io/news/pianola/jeu/ |
+| Android | `Pianola_Android.apk` |
+| iPhone, iPad (IPA non signé) | `Pianola_iPhone.ipa` |
+| Casque Quest, réalité augmentée | `Pianola_Quest.apk`, ou la version web dans le navigateur du casque |
 
-## Application iPhone
+## Fichiers
 
-`Pianola_iPhone.ipa` lit le piano en USB (Safari et Chrome sur iPhone ne le peuvent pas). Elle n'est pas signée : l'installer avec Sideloadly ou AltStore depuis un ordinateur.
-Pour la refaire : augmenter `version` dans `ios/app.json`, puis `python3 ios/construire-ipa.py`.
+- `index.html`, `captures/` : page de présentation
+- `jeu/` : l'application. `app.js` (moteur et interface), `midi.js` (lecture des fichiers MIDI), `ra.js` (réalité augmentée, avec `lib/three.min.js`), `repertoire.js` (liste, licences), `morceaux.js` (MIDI compressés), `sons.js` (piano), `licences.txt`
+- `sources/` : applications Android et Quest. Après un changement dans `jeu/`, augmenter `versionCode` dans les deux `AndroidManifest.xml` puis lancer `sources/construire-apk.sh CLE.jks MOT_DE_PASSE.txt`. La clé n'est pas dans le dépôt : sans elle, une mise à jour ne s'installe pas par-dessus l'ancienne.
+- `ios/` : augmenter `version` dans `ios/app.json`, puis `python3 ios/construire-ipa.py`
 
 ## Crédits
 
-- Partitions : [Mutopia Project](https://www.mutopiaproject.org), domaine public, CC BY ou CC BY-SA selon les morceaux (voir `repertoire.js`). Modifications : conversion en MIDI et séparation des mains.
-- Son : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0, échantillons raccourcis et passés en mono.
+- Partitions : Mutopia Project, domaine public, CC BY ou CC BY-SA (voir `repertoire.js`). Converties en MIDI, mains séparées.
+- Musiques de jeux libres : OpenMSX pour OpenTTD (GPL 2), Freedoom (BSD), réduites pour piano.
+- Son : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0, raccourci et passé en mono.
+- three.js (MIT)

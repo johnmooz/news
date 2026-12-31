@@ -53,6 +53,9 @@ function repartir(tr){
   if(tr.every(t=>/^[DGV]$/.test(t.name))){tr.forEach(t=>t.h='DGV'.indexOf(t.name));return}
   const key=tr.filter(t=>t.prog<8);let set=key.length&&key.reduce((a,t)=>a+t.notes.length,0)>40?key:null;
   tr.forEach(t=>t.h=2);
+  // un piano plutôt aigu et une piste grave à côté (guitare, basse) : piano à droite, grave à gauche
+  if(set&&set.length===1){const bas=tr.filter(t=>t!==set[0]&&t.notes.length>20).sort((a,b)=>a.mean-b.mean)[0],g=set[0].notes.filter(n=>n.p<52).length/set[0].notes.length;
+    if(bas&&bas.mean<set[0].mean-9&&g<.12){set[0].h=0;bas.h=1;return}}
   if(!set){const big=tr.filter(t=>t.notes.length>=Math.min(20,Math.max(...tr.map(t=>t.notes.length))));
     const mel=big.find(t=>/melod|mélod|vocal|voice|voix|chant|lead|sing/.test(nm(t)))||[...big].sort((a,b)=>b.mean-a.mean)[0];
     const bass=big.filter(t=>t!==mel).sort((a,b)=>a.mean-b.mean)[0];

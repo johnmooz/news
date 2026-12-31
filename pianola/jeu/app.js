@@ -101,16 +101,16 @@ function bs(a,t){let i=0,j=a.length;while(i<j){const m=i+j>>1;a[m].t<t?i=m+1:j=m
 const cadre=(lo,hi)=>({off:wpos(lo),nb:wpos(hi)-wpos(lo)+1});
 
 /* ───────── Répertoire ───────── */
-const LIB=window.PIANOLA_LIB.map(a=>({id:a[0],t:a[1],c:a[2],th:a[3],lv:a[4],d:a[5],op:a[6],lic:a[7],ed:a[8]})),TH=window.PIANOLA_THEMES;
+const LIB=window.PIANOLA_LIB.map(a=>({id:a[0],t:a[1],c:a[2],th:a[3],lv:a[4],d:a[5],op:a[6],lic:a[7],ed:a[8],vu:a[9]})),TH=window.PIANOLA_THEMES;
 const byId=new Map(LIB.map(s=>[s.id,s]));let mine=[];
 const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ').toLowerCase();
-const index=s=>s.k??=plain([s.t,s.c,s.op,...(s.th||[]).map(x=>TH[x]?.[0]||'')].join(' '));
+const index=s=>s.k??=plain([s.t,s.c,s.op,s.vu,...(s.th||[]).map(x=>TH[x]?.[0]||'')].join(' '));
 const LV=['','Facile','Moyen','Difficile'];
 const etat={th:'',q:'',n:40};
 $('count').textContent=LIB.length+' ';
-const rowHTML=s=>`<div class="row"><button class="go" data-id="${esc(s.id)}"><b>${esc(s.t)}</b><span>${esc(s.c)}${s.op?' · '+esc(s.op):''}</span></button><div class="lv">${LV[s.lv]||''}<i>${mmss(s.d)}</i></div><button class="fav" data-f="${esc(s.id)}" aria-pressed="${favs.has(s.id)}" aria-label="Favori : ${esc(s.t)}">${favs.has(s.id)?'♥':'♡'}</button></div>`;
+const rowHTML=s=>`<div class="row"><button class="go" data-id="${esc(s.id)}"><b>${esc(s.t)}</b><span>${esc(s.c)}${s.vu?' · entendu dans '+esc(s.vu):s.op?' · '+esc(s.op):''}</span></button><div class="lv">${LV[s.lv]||''}<i>${mmss(s.d)}</i></div><button class="fav" data-f="${esc(s.id)}" aria-pressed="${favs.has(s.id)}" aria-label="Favori : ${esc(s.t)}">${favs.has(s.id)?'♥':'♡'}</button></div>`;
 function themes(){
-  const n={};LIB.forEach(s=>s.th.forEach(x=>n[x]=(n[x]||0)+1));
+  const n={};[...mine,...LIB].forEach(s=>s.th.forEach(x=>n[x]=(n[x]||0)+1));
   const T=Object.entries(TH).filter(([k])=>n[k]).map(([k,v])=>[k,v[0],n[k],v[1],v[2]]);
   if(favs.size)T.unshift(['*fav','Mes favoris',favs.size,'#b3203f','#fff']);
   if(mine.length)T.unshift(['*mine','Mes imports',mine.length,'#f2b632','#2a0c14']);
@@ -144,7 +144,7 @@ $('more').onclick=()=>{etat.n+=80;liste()};
 const mem=new Map();let dbp;
 const db=()=>dbp??=new Promise((r,j)=>{try{const q=indexedDB.open('pianola',1);q.onupgradeneeded=()=>q.result.createObjectStore('midi',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)}catch(e){j(e)}});
 async function tx(mode,f){const d=await db();return new Promise((r,j)=>{const t=d.transaction('midi',mode),q=f(t.objectStore('midi'));t.oncomplete=()=>r(q.result);t.onerror=()=>j(t.error)})}
-const fiche=x=>({id:x.id,t:x.t,c:'Fichier importé',th:[],lv:x.lv,d:x.d,mine:1});
+const fiche=x=>({id:x.id,t:x.t,c:'Fichier importé',th:x.cat?[x.cat]:[],lv:x.lv,d:x.d,mine:1});
 function difficulte(S){const n=S.notes.filter(n=>n.h<2);const r=n.length/Math.max(5,S.dur);return r<3.2?1:r<7?2:3}
 function dire(t){$('msg').hidden=!t;$('msg').textContent=t||''}
 async function importer(files){
@@ -260,9 +260,13 @@ async function ouvrir(id){
   if(location.hash!=='#jouer')try{history.pushState(null,'','#jouer')}catch(e){location.hash='jouer'}
   try{M=await charge(id);if(j!==jeton)return;repartir(M.tracks);prepare()}catch(e){if(j===jeton)tip('Ce morceau n’a pas pu s’ouvrir. '+(e.message||''),0);console.error(e);return}
   speed=1;loop=null;mains=[true,true];pos=0;score={ok:0,ko:0};cible=null;$('t1').textContent=mmss(S.dur);portes();cadrer(true);ui();tip('');
+  if(window.__ra)window.__ra.chanson?.();
   recent=[id,...recent.filter(x=>x!==id)].slice(0,12);LS.set('recent',recent);choix()}
 /* Écran de départ : écouter ou jouer. On voit ici si le piano est bien entendu. */
-function choix(){etatPiano();$('choix').hidden=false}
+const CATS=[['','Mes imports seulement'],['film','Films'],['anime','Dessins animés'],['serie','Séries télé'],['jeu','Jeux vidéo'],['moderne','Styles modernes'],['enfants','Chansons d’enfance'],['noel','Noël et fêtes']];
+$('ccat').innerHTML=CATS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+$('ccat').onchange=e=>{const x=mem.get(cur.id);if(!x)return;x.cat=e.target.value;cur.th=x.cat?[x.cat]:[];delete cur.k;tx('readwrite',s=>s.put(x)).catch(()=>{})};
+function choix(){etatPiano();$('crange').hidden=!cur.mine;if(cur.mine)$('ccat').value=cur.th[0]||'';$('choix').hidden=false}
 function etatPiano(){const e=$('cps');if(!e)return;const ok=piano.n||micro.on,ios=IOS&&!USB();e.textContent=piano.n?'Piano relié : '+piano.nomsI.join(', ')+(piano.vu?'. Note reçue : '+dit(piano.vu)+' ✓':'. Joue une note pour vérifier.'):micro.on?(micro.vu?'Micro actif, je t’entends ✓':'Micro actif. Joue une note pour vérifier.'):ios?'Sur iPhone, une page web ne voit pas le piano branché en USB. Active le micro : Pianola écoutera tes notes.':'Aucun piano relié : tu peux jouer sur l’écran, ou relier ton piano.';$('cusb').hidden=!!ok||(IOS&&!USB());$('cmic').hidden=!!ok}
 function lancer(m){$('choix').hidden=true;if(mode!==m){mode=m;portes()}score={ok:0,ko:0};pos=0;ui();jouer()}
 $('cE').onclick=()=>lancer('E');$('cP').onclick=()=>lancer('P');
@@ -310,11 +314,11 @@ function reglages(){
   $('sb').innerHTML=sel('r_vue','Clavier affiché',prefs.vue,[['auto','Adapté au morceau'],['gros','Gros plan qui suit'],['88','88 touches']])+
     sel('r_noms','Nom des notes',prefs.noms,[['fr','Do, ré, mi'],['en','C, D, E'],['non','Masqué']])+
     chk('r_num','Numéros sur les touches (do central = 08)',prefs.num)+rng('r_haut','Notes visibles à l’avance',prefs.haut,1.5,7,.1)+rng('r_vol','Volume',prefs.vol,0,100,1)+sel('r_transp','Transposer',prefs.transp,t)+chk('r_metro','Métronome',prefs.metro)+
-    '<h3>Mon piano</h3><p id="ps"></p>'+(IOS&&!USB()?'<p><a href="Pianola_iPhone.ipa">Télécharger l’application iPhone</a></p>':'')+(IOS&&!USB()?'':'<button class="btn" id="r_usb">Relier en USB</button> ')+'<button class="btn'+(IOS&&!USB()?'':' alt')+'" id="r_mic"></button><p id="ms"></p>'+chk('r_echo','Faire aussi sonner mes notes ici',prefs.echo)+
+    '<h3>Mon piano</h3><p id="ps"></p>'+(IOS&&!USB()?'<p><a href="../Pianola_iPhone.ipa">Télécharger l’application iPhone</a></p>':'')+(IOS&&!USB()?'':'<button class="btn" id="r_usb">Relier en USB</button> ')+'<button class="btn'+(IOS&&!USB()?'':' alt')+'" id="r_mic"></button><p id="ms"></p>'+chk('r_echo','Faire aussi sonner mes notes ici',prefs.echo)+
     '<h3>Tester la connexion</h3><p>Joue une note : le compteur doit monter.</p><pre id="dg"></pre><button class="btn alt" id="r_cop">Copier le diagnostic</button>'+
     (S&&M?'<h3>Pistes du morceau</h3>'+M.tracks.map((k,i)=>sel('tk'+i,esc(({D:'Main droite',G:'Main gauche',V:'Chant'})[k.name]||k.name||'Piste '+(i+1))+` <small>(${k.notes.length} notes)</small>`,k.h,[[0,'Main droite'],[1,'Main gauche'],[2,'Accompagnement'],[3,'Couper au do central'],[4,'Retirée']])).join('')+
     (window.PIANOLA_APPLI?'':'<button class="btn alt" id="r_exp">Enregistrer le fichier MIDI</button><p>Main droite sur le canal 1, gauche sur le canal 2 : pour l’ouvrir dans une autre application, comme Smart Pianist de Yamaha.</p>')+
-    `<p>${cur.mine?'Fichier importé, gardé dans ce navigateur.':esc([cur.lic&&'Licence '+cur.lic,cur.ed&&'édition : '+cur.ed].filter(Boolean).join(', '))}</p>`+(cur.mine?'<button class="btn alt" id="r_del">Supprimer cet import</button>':''):'');
+    `<p>${cur.mine?'Fichier importé, gardé sur cet appareil.':esc([cur.vu&&'Entendu dans '+cur.vu,cur.lic&&'Licence '+cur.lic,cur.ed&&'édition : '+cur.ed].filter(Boolean).join(', '))}</p>`+(cur.mine?'<button class="btn alt" id="r_del">Supprimer cet import</button>':''):'');
   piano.dire();micro.dire();$('sheet').hidden=false;$('sx').focus();
   const on=(i,f,ev='onchange')=>{if($(i))$(i)[ev]=f},sv=()=>LS.set('prefs',prefs);
   on('r_vue',e=>{prefs.vue=e.target.value;cible=null;sv();if(S)cadrer()});on('r_noms',e=>{prefs.noms=e.target.value;sv()});on('r_num',e=>{prefs.num=e.target.checked;sv()});on('r_haut',e=>{prefs.haut=+e.target.value;sv()},'oninput');
@@ -327,10 +331,21 @@ function reglages(){
 const fermeR=()=>{$('sheet').hidden=true};
 $('set').onclick=()=>{pause();reglages()};$('sx').onclick=fermeR;$('sheet').onclick=e=>{if(e.target===$('sheet'))fermeR()};
 
+/* ───────── Applications : le piano est lu par l'application, puis donné ici comme navigator.requestMIDIAccess ───────── */
+const casqueLocal=location.hostname==='localhost'&&/[?&]app=quest/.test(location.search);
+if(window.PianoNatif||casqueLocal){
+  const A={inputs:new Map(),outputs:new Map(),onstatechange:null};let pret,p0=new Promise(r=>pret=r),flux;
+  window.__pianoNoms=N=>{const V=A.inputs;A.inputs=new Map(N.map((n,i)=>[n+i,V.get(n+i)||{id:n+i,name:n,state:'connected',onmidimessage:null}]));pret();A.onstatechange&&A.onstatechange({})};
+  window.__pianoNote=d=>{const v=A.inputs.values().next().value;v&&v.onmidimessage&&v.onmidimessage({data:d})};
+  Object.defineProperty(navigator,'requestMIDIAccess',{configurable:true,value:()=>{
+    if(window.PianoNatif)PianoNatif.demarrer();
+    else if(!flux){flux=new EventSource('/piano');flux.onmessage=e=>{const m=JSON.parse(e.data);m.noms?__pianoNoms(m.noms):__pianoNote(m.n)}}
+    return p0.then(()=>A)}});
+  window.PIANOLA_APPLI=true}
 /* ───────── Piano numérique en USB (Web MIDI) ───────── */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const USB=()=>!!navigator.requestMIDIAccess;
-const AIDE='Safari et Chrome sur iPhone ne laissent pas une page web lire la prise USB, même si d’autres applications y arrivent. Deux solutions : le micro ci-dessous, ou l’application Pianola pour iPhone (Pianola_iPhone.ipa sur ton GitHub), qui lit la prise USB.';
+const AIDE='Safari et Chrome sur iPhone ne laissent pas une page web lire la prise USB, même si d’autres applications y arrivent. Deux solutions : le micro ci-dessous, ou l’application Pianola pour iPhone (à télécharger sur la page de présentation), qui lit la prise USB.';
 const piano={acc:null,n:0,nomsI:[],etat:'',vu:0,recus:0,
   dire(){const e=$('ps');if(e)e.textContent=this.etat||(IOS&&!USB()?AIDE:'Relie la prise « USB TO HOST » du piano au téléphone ou à l’ordinateur, allume le piano, puis touche ce bouton.');etatPiano();diag()},
   async connecte(auto){
@@ -342,7 +357,7 @@ const piano={acc:null,n:0,nomsI:[],etat:'',vu:0,recus:0,
   brancher(){const L=[];const inp=this.acc.inputs;if(inp.forEach)inp.forEach(x=>L.push(x));else for(const x of inp.values())L.push(x);const I=L.filter(i=>i.state!=='disconnected');this.n=I.length;this.nomsI=I.map(i=>i.name||'piano');I.forEach(i=>i.onmidimessage=m=>this.recu(m.data));
     this.etat=I.length?'Relié : '+this.nomsI.join(', ')+'. Joue une note pour vérifier.':'Aucun piano détecté. Vérifie le câble et que le piano est allumé. Sur Android, ferme aussi les autres applications de piano, puis débranche et rebranche.';$('usb').textContent=I.length?'Piano relié':'Connecter un piano';
     if(!I.length&&!$('player').hidden&&$('sheet').hidden&&LS.get('usb'))tip('Aucun piano détecté en USB.');this.dire()},
-  recu(d){let i=0;while(i<d.length){if(d[i]>=240){i++;continue}const h=d[i]>>4,p=d[i+1],v=d[i+2];if(h===9&&v){this.vu=p;this.recus++;suivre();appuie(p,v,'usb');if($('ps')&&!$('sheet').hidden)$('ps').textContent='Note reçue : '+dit(p)+'. Le piano fonctionne.';etatPiano();diag()}else if(h===8||h===9)relache(p);i+=h===12||h===13?2:3}}};
+  recu(d){let i=0;while(i<d.length){if(d[i]>=240){i++;continue}if(d[i]>=128)this.st=d[i++];if(!this.st)return;const h=this.st>>4,p=d[i],v=d[i+1];if(h===9&&v){this.vu=p;this.recus++;suivre();appuie(p,v,'usb');if($('ps')&&!$('sheet').hidden)$('ps').textContent='Note reçue : '+dit(p)+'. Le piano fonctionne.';etatPiano();diag()}else if(h===8||h===9)relache(p);i+=h===12||h===13?1:2}}};
 /* une note jouée sur le vrai piano pendant l'écoute : on passe en Pratique */
 function suivre(){if(S&&playing&&mode==='E'&&$('choix').hidden&&!$('player').hidden&&!suivre.non){mod('P');tip('Mode Pratique : la musique t’attend maintenant.',4200)}}
 
@@ -394,10 +409,12 @@ setInterval(()=>{if(!$('sheet').hidden)diag()},700);
 if(window.PIANOLA_APPLI)piano.connecte(true);
 else if(navigator.permissions?.query)navigator.permissions.query({name:'midi'}).then(p=>{if(p.state==='granted'&&LS.get('usb'))piano.connecte(true)}).catch(()=>{});
 $('usb').onclick=()=>{audio();piano.connecte()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!window.__ra)pause()});
 
 rafr();requestAnimationFrame(frame);
 charge(window.PIANOLA_DEMO).then(m=>{repartir(m.tracks);demo=assembler(m);demo.et=etendue(demo.notes);dt0=performance.now()}).catch(()=>{});
 $('demo').onclick=()=>ouvrir(window.PIANOLA_DEMO);
-window.__pianola={get s(){return{S,ac:ac?.currentTime,etat:ac?.state,pos:now(),playing,mode,gi,gates,wait,score,mains,loop,ready,voices:voices.size,vue}},appuie,relache,ouvrir,piano,micro,lancer,octets};
+window.__pianola={get s(){return{S,ac:ac?.currentTime,etat:ac?.state,pos:now(),playing,mode,gi,gates,wait,score,mains,loop,ready,voices:voices.size,vue}},appuie,relache,ouvrir,piano,micro,lancer,octets,
+  jouer,pause,aller,mod,main,vit,audio,numero,nom,wpos,NOIR,DEC,COL,TH,LIB,press,prefs,mines:()=>mine,cur:()=>cur,etendue};
+if(/OculusBrowser|PicoBrowser|Wolvic|[?&]ra=1/.test(navigator.userAgent+location.search)&&navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{if(ok){const x=document.createElement('script');x.src='ra.js?v=1';document.body.append(x)}}).catch(()=>{});
 }

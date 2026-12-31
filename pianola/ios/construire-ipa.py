@@ -11,7 +11,7 @@ from PIL import Image
 ici = os.path.dirname(os.path.abspath(__file__)); A = json.load(open(os.path.join(ici, "app.json"), encoding="utf-8"))
 simulateur = len(sys.argv) > 1  # essai : programme du simulateur, puis dossier .app à créer
 programme = sys.argv[1] if simulateur else os.path.join(ici, "programme-ios")
-F = {"jeu/" + n: open(os.path.join(ici, "..", n), "rb").read() for n in ("index.html", "app.js", "midi.js", "repertoire.js", "morceaux.js", "sons.js")}
+F = {"jeu/" + n: open(os.path.join(ici, "..", "jeu", n), "rb").read() for n in ("index.html", "app.js", "midi.js", "repertoire.js", "morceaux.js", "sons.js", "licences.txt")}
 im = Image.open(os.path.join(ici, "..", A["icone"])).convert("RGB")
 for nom, t in (("Icone60x60@2x", 120), ("Icone60x60@3x", 180), ("Icone76x76@2x~ipad", 152), ("Icone83.5x83.5@2x~ipad", 167)):
     b = io.BytesIO(); im.resize((t, t), Image.LANCZOS).save(b, "PNG"); F[nom + ".png"] = b.getvalue()
