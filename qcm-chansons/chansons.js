@@ -1,10 +1,10 @@
 /* Quiz Chansons : la banque de chansons et de questions (facile à compléter).
 
-   CHANSONS : une ligne = une chanson, sous le titre de son style principal (== pop, rock, metal, electro, hardcore, rap, soul, variete, monde, classique, film, serie, anime).
+   CHANSONS : une ligne = une chanson, sous le titre de son style principal (== pop, rock, metal, electro, hardcore, rap, soul, variete, monde, classique, jazz, country, kpop, fete, noel, eurovision, film, serie, anime, comedie, jeu).
    Artiste | Titre | année | voix et langue | autres styles | artistes invités
    Voix : H chanteur, F chanteuse, G groupe, I morceau de DJ ou sans chant, C musique classique. Langue : f français, e anglais, x autre.
    Pour le classique, on ajoute les mots à chercher et ceux que le titre trouvé doit contenir.
-   Pour film, serie et anime (dessins animés) : Œuvre | Morceau | année de l'œuvre | T c (compositeur), T i (interprète) ou T x (inconnu) | | son nom | mots à chercher | mots que le titre doit contenir (* : n'importe quel interprète).
+   Pour film, serie, anime (dessins animés), comedie (comédies musicales) et jeu (jeux vidéo) : Œuvre | Morceau | année de l'œuvre | T c (compositeur), T i (interprète) ou T x (inconnu) | | son nom | mots à chercher | mots que le titre doit contenir (* : n'importe quel interprète).
    L'extrait de 30 secondes est trouvé tout seul sur Deezer, ou sur Apple Music en secours. */
 window.CHANSONS = `
 == pop
@@ -57,8 +57,8 @@ Mika | Relax, Take It Easy | 2006 | H e
 Rihanna | Umbrella | 2007 | F e | soul | JAY-Z
 Shakira | Whenever, Wherever | 2001 | F e | monde
 Shakira | Hips Don't Lie | 2006 | F e | monde | Wyclef Jean
-O-Zone | Dragostea din tei | 2003 | G x | electro
-Las Ketchup | Aserejé | 2002 | G x | monde
+O-Zone | Dragostea din tei | 2003 | G x | electro fete
+Las Ketchup | Aserejé | 2002 | G x | monde fete
 t.A.T.u. | All the Things She Said | 2002 | G e
 Natasha Bedingfield | Unwritten | 2004 | F e
 Adele | Rolling in the Deep | 2010 | F e | soul
@@ -70,7 +70,7 @@ Carly Rae Jepsen | Call Me Maybe | 2011 | F e
 Katy Perry | Roar | 2013 | F e
 Pharrell Williams | Happy | 2013 | H e | soul
 Sia | Chandelier | 2014 | F e
-PSY | Gangnam Style | 2012 | H x | electro
+PSY | Gangnam Style | 2012 | H x | electro kpop
 Gotye | Somebody That I Used to Know | 2011 | H e | | Kimbra
 One Direction | What Makes You Beautiful | 2011 | G e
 Lorde | Royals | 2013 | F e
@@ -86,9 +86,70 @@ Olivia Rodrigo | drivers license | 2021 | F e
 Taylor Swift | Anti-Hero | 2022 | F e
 Billie Eilish | Birds of a Feather | 2024 | F e
 Sabrina Carpenter | Espresso | 2024 | F e
-Rosé | APT. | 2024 | F e | | Bruno Mars
-BTS | Dynamite | 2020 | G e
+Rosé | APT. | 2024 | F e | kpop | Bruno Mars
+BTS | Dynamite | 2020 | G e | kpop
 Lady Gaga | Abracadabra | 2025 | F e | electro
+The Beatles | Hey Jude | 1968 | G e | rock
+The Beatles | Yellow Submarine | 1966 | G e
+The Beatles | Help! | 1965 | G e | rock
+The Beatles | Let It Be | 1970 | G e | rock
+The Beach Boys | Good Vibrations | 1966 | G e
+ABBA | Gimme! Gimme! Gimme! | 1979 | G e | soul
+ABBA | The Winner Takes It All | 1980 | G e
+Phil Collins | In the Air Tonight | 1981 | H e | rock
+Phil Collins | Another Day in Paradise | 1989 | H e
+Peter Gabriel | Sledgehammer | 1986 | H e | rock
+Kate Bush | Running Up That Hill | 1985 | F e
+Madonna | Like a Prayer | 1989 | F e
+Madonna | Vogue | 1990 | F e | electro
+Madonna | Hung Up | 2005 | F e | electro
+Michael Jackson | Beat It | 1982 | H e | rock
+Michael Jackson | Smooth Criminal | 1987 | H e
+Michael Jackson | Black or White | 1991 | H e | rock
+Bananarama | Venus | 1986 | G e
+Belinda Carlisle | Heaven Is a Place on Earth | 1987 | F e
+Opus | Live Is Life | 1984 | G e | rock
+Nena | 99 Luftballons | 1983 | F x
+Falco | Rock Me Amadeus | 1985 | H x
+Spandau Ballet | True | 1983 | G e
+The Buggles | Video Killed the Radio Star | 1979 | G e | electro
+Sting | Englishman in New York | 1987 | H e
+Suzanne Vega | Tom's Diner | 1987 | F e
+Texas | Summer Son | 1999 | G e | rock
+The Corrs | Breathless | 2000 | G e
+Christina Aguilera | Genie in a Bottle | 1999 | F e
+Jennifer Lopez | Let's Get Loud | 1999 | F e | monde
+Enrique Iglesias | Bailamos | 1999 | H e | monde
+Geri Halliwell | It's Raining Men | 2001 | F e
+P!nk | So What | 2008 | F e | rock
+P!nk | Get the Party Started | 2001 | F e
+Nelly Furtado | I'm Like a Bird | 2000 | F e
+Nelly Furtado | Say It Right | 2006 | F e | soul
+Leona Lewis | Bleeding Love | 2007 | F e | soul
+OneRepublic | Counting Stars | 2013 | G e
+Maroon 5 | Moves Like Jagger | 2011 | G e | | Christina Aguilera
+Maroon 5 | This Love | 2004 | G e | rock
+Owl City | Fireflies | 2009 | G e | electro
+Lykke Li | I Follow Rivers | 2011 | F e | electro
+Milky Chance | Stolen Dance | 2013 | G e
+Passenger | Let Her Go | 2012 | H e
+Ariana Grande | Problem | 2014 | F e | | Iggy Azalea
+Ariana Grande | thank u, next | 2018 | F e
+Shawn Mendes | Stitches | 2015 | H e
+Camila Cabello | Havana | 2017 | F e | monde | Young Thug
+Rihanna | Diamonds | 2012 | F e
+Rihanna | We Found Love | 2011 | F e | electro | Calvin Harris
+Ed Sheeran | Perfect | 2017 | H e
+Tones and I | Dance Monkey | 2019 | F e
+Lewis Capaldi | Someone You Loved | 2018 | H e
+Adele | Easy on Me | 2021 | F e
+Justin Bieber | Peaches | 2021 | H e | soul
+Benson Boone | Beautiful Things | 2024 | H e | rock
+Teddy Swims | Lose Control | 2023 | H e | soul
+Chappell Roan | Good Luck, Babe! | 2024 | F e
+Alex Warren | Ordinary | 2025 | H e
+Lola Young | Messy | 2024 | F e
+Raye | Escapism. | 2022 | F e | soul | 070 Shake
 == rock
 The Rolling Stones | (I Can't Get No) Satisfaction | 1965 | G e
 Queen | Bohemian Rhapsody | 1975 | G e
@@ -154,11 +215,66 @@ Hozier | Take Me to Church | 2013 | H e
 The Black Keys | Lonely Boy | 2011 | G e
 Shaka Ponk | Wanna Get Free | 2014 | G e
 Foster the People | Pumped Up Kicks | 2010 | G e
-Måneskin | Zitti e buoni | 2021 | G x
+Måneskin | Zitti e buoni | 2021 | G x | eurovision
 Måneskin | I Wanna Be Your Slave | 2021 | G e
 The Rolling Stones | Angry | 2023 | G e
 Linkin Park | The Emptiness Machine | 2024 | G e | metal
 Indochine | Nos célébrations | 2020 | G f
+The Doors | Light My Fire | 1967 | G e
+The Doors | Riders on the Storm | 1971 | G e
+Jimi Hendrix | Purple Haze | 1967 | H e
+The Who | Baba O'Riley | 1971 | G e
+The Rolling Stones | Paint It, Black | 1966 | G e
+David Bowie | Heroes | 1977 | H e
+David Bowie | Let's Dance | 1983 | H e | pop
+David Bowie | Space Oddity | 1969 | H e
+Queen | Don't Stop Me Now | 1978 | G e
+Queen | We Will Rock You | 1977 | G e
+Queen | I Want to Break Free | 1984 | G e | pop
+Pink Floyd | Wish You Were Here | 1975 | G e
+Fleetwood Mac | Dreams | 1977 | G e | pop
+Blondie | Heart of Glass | 1978 | G e | pop
+The Clash | Should I Stay or Should I Go | 1982 | G e
+The Clash | London Calling | 1979 | G e
+Ramones | Blitzkrieg Bop | 1976 | G e
+Sex Pistols | Anarchy in the U.K. | 1976 | G e
+Patti Smith | Because the Night | 1978 | F e
+Supertramp | The Logical Song | 1979 | G e | pop
+Status Quo | In the Army Now | 1986 | G e
+INXS | Need You Tonight | 1987 | G e
+Genesis | Land of Confusion | 1986 | G e | pop
+The Cure | Friday I'm in Love | 1992 | G e
+U2 | One | 1991 | G e
+U2 | Beautiful Day | 2000 | G e
+Nirvana | Come as You Are | 1991 | G e
+Pearl Jam | Alive | 1991 | G e
+Foo Fighters | Everlong | 1997 | G e
+Foo Fighters | The Pretender | 2007 | G e
+The Smashing Pumpkins | 1979 | 1995 | G e
+Weezer | Buddy Holly | 1994 | G e
+Blink-182 | All the Small Things | 1999 | G e
+Sum 41 | In Too Deep | 2001 | G e
+Simple Plan | Welcome to My Life | 2004 | G e
+Good Charlotte | Lifestyles of the Rich & Famous | 2002 | G e
+Fall Out Boy | Sugar, We're Goin Down | 2005 | G e
+My Chemical Romance | Welcome to the Black Parade | 2006 | G e
+Paramore | Misery Business | 2007 | G e
+The Strokes | Last Nite | 2001 | G e
+MGMT | Kids | 2007 | G e | electro
+Matmatah | Lambé An Dro | 1997 | G f
+Dolly | Je n'veux pas rester sage | 1997 | G f
+Kyo | Le Chemin | 2003 | G f | | Sita
+Mickey 3D | Respire | 2003 | G f
+Dionysos | Song for Jedi | 2002 | G e
+Skip the Use | Ghost | 2012 | G e
+Twenty One Pilots | Stressed Out | 2015 | G e
+Royal Blood | Figure It Out | 2014 | G e
+Imagine Dragons | Thunder | 2017 | G e | pop
+Tame Impala | The Less I Know the Better | 2015 | G e
+Wet Leg | Chaise Longue | 2021 | G e
+Fontaines D.C. | Starburster | 2024 | G e
+Sleep Token | Take Me Back to Eden | 2023 | G e | metal
+Olivia Rodrigo | good 4 u | 2021 | F e | pop
 == metal
 Black Sabbath | Paranoid | 1970 | G e | rock
 Deep Purple | Smoke on the Water | 1972 | G e | rock
@@ -205,6 +321,27 @@ Sabaton | Bismarck | 2019 | G e
 Metallica | 72 Seasons | 2023 | G e
 Slipknot | Unsainted | 2019 | G e
 Rammstein | Zeit | 2022 | G x
+Megadeth | Symphony of Destruction | 1992 | G e
+Slayer | Raining Blood | 1986 | G e
+Anthrax | Madhouse | 1985 | G e
+Dio | Holy Diver | 1983 | G e
+Ozzy Osbourne | Crazy Train | 1980 | H e
+Kiss | I Was Made for Lovin' You | 1979 | G e | rock
+Alice Cooper | Poison | 1989 | H e | rock
+Whitesnake | Here I Go Again | 1987 | G e | rock
+Extreme | More Than Words | 1990 | G e | rock
+Faith No More | Epic | 1989 | G e
+Deftones | Change (In the House of Flies) | 2000 | G e
+Papa Roach | Last Resort | 2000 | G e | rock
+Avenged Sevenfold | Bat Country | 2005 | G e
+Within Temptation | Ice Queen | 2000 | G e
+Mass Hysteria | Contraddiction | 1999 | G f
+Ultra Vomit | Je collectionne des canards (vivants) | 2008 | G f
+Volbeat | Still Counting | 2008 | G e
+Five Finger Death Punch | Wrong Side of Heaven | 2013 | G e
+Falling in Reverse | Watch the World Burn | 2023 | G e
+Spiritbox | Holy Roller | 2020 | G e
+Bad Omens | Just Pretend | 2022 | G e
 == electro
 Donna Summer | I Feel Love | 1977 | F e | soul
 Kraftwerk | The Model | 1978 | G e
@@ -235,7 +372,7 @@ The Chemical Brothers | Hey Boy Hey Girl | 1999 | G e
 Moby | Porcelain | 1999 | H e
 Faithless | Insomnia | 1995 | G e
 Darude | Sandstorm | 1999 | I
-Gala | Freed from Desire | 1996 | F e
+Gala | Freed from Desire | 1996 | F e | fete
 Alice Deejay | Better Off Alone | 1999 | G e
 Mr. Oizo | Flat Beat | 1999 | I
 Air | Sexy Boy | 1998 | G f
@@ -273,6 +410,47 @@ Justice | Neverender | 2024 | G e | | Tame Impala
 Peggy Gou | (It Goes Like) Nanana | 2023 | F e
 Meduza | Lose Control | 2019 | G e
 Acraze | Do It to It | 2021 | I e
+Giorgio Moroder | Chase | 1978 | I
+Space | Magic Fly | 1977 | I
+Yazoo | Don't Go | 1982 | G e | pop
+Inner City | Good Life | 1988 | G e
+Black Box | Ride on Time | 1989 | G e
+Crystal Waters | Gypsy Woman (She's Homeless) | 1991 | F e
+La Bouche | Be My Lover | 1995 | G e
+Culture Beat | Mr. Vain | 1993 | G e
+Snap! | The Power | 1990 | G e
+Dr. Alban | It's My Life | 1992 | H e
+Captain Hollywood Project | More and More | 1992 | G e
+Fatboy Slim | Praise You | 1998 | I e
+ATB | 9 PM (Till I Come) | 1998 | I
+Zombie Nation | Kernkraft 400 | 1999 | I
+Röyksopp | Eple | 2001 | I
+Moloko | Sing It Back | 1999 | G e
+Mylo | Drop the Pressure | 2004 | I e
+Vitalic | Poney Part 1 | 2001 | I
+Bob Sinclar | Rock This Party (Everybody Dance Now) | 2006 | H e | fete
+Laurent Wolf | No Stress | 2008 | I e
+Deadmau5 | Ghosts 'n' Stuff | 2008 | I e
+Robyn | Dancing on My Own | 2010 | F e | pop
+Stromae | Te quiero | 2010 | H f | rap
+Flume | Never Be Like You | 2016 | I e
+Disclosure | Latch | 2012 | G e | | Sam Smith
+Duke Dumont | I Got U | 2014 | I e
+Robin Schulz | Prayer in C | 2014 | I e | | Lilly Wood and the Prick
+Lost Frequencies | Are You with Me | 2014 | I e
+DJ Snake | Turn Down for What | 2013 | I e | | Lil Jon
+DJ Snake | Taki Taki | 2018 | I x | monde | Ozuna, Selena Gomez, Cardi B
+Petit Biscuit | Sunset Lover | 2015 | I
+M83 | Midnight City | 2011 | G e
+The Chainsmokers | Closer | 2016 | G e | pop | Halsey
+Marshmello | Alone | 2016 | I e
+Fisher | Losing It | 2018 | I e
+Gesaffelstein | Pursuit | 2013 | I
+Regard | Ride It | 2019 | I e
+ATB | Your Love (9PM) | 2021 | I e | | Topic
+Tiësto | The Business | 2020 | I e
+Eliza Rose | B.O.T.A. (Baddest of Them All) | 2022 | F e
+Mau P | Drugs from Amsterdam | 2022 | I e
 == hardcore
 Black Flag | Rise Above | 1981 | G e
 Dead Kennedys | Holiday in Cambodia | 1980 | G e | rock
@@ -310,6 +488,30 @@ Headhunterz | Dragonborn | 2012 | I e
 Turnstile | Blackout | 2021 | G e | rock
 Knocked Loose | Suffocate | 2024 | G e | metal | Poppy
 Turnstile | Never Enough | 2025 | G e | rock
+Neophyte | Braincracking | 1998 | G e
+Angerfist | Street Fighter | 2016 | I e
+The Prodigy | Charly | 1991 | G e | electro
+SL2 | On a Ragga Tip | 1992 | G e | electro
+Altern-8 | Activ-8 (Come with Me) | 1991 | G e | electro
+Scooter | How Much Is the Fish? | 1998 | G e | electro fete
+Scooter | Nessaja | 2002 | G e | electro
+Bodyrox | Yeah Yeah | 2006 | G e | electro
+D-Block & S-te-Fan | Ghost Stories | 2020 | G e
+Sefa | Going Under | 2019 | I e
+Brennan Heart | Imaginary | 2012 | I e
+Wildstylez | Year of Summer | 2012 | I e
+Zany | Pillz | 2002 | I e
+Pat B | Jumpstyle | 2007 | I e
+Black Flag | TV Party | 1981 | G e
+Bad Religion | American Jesus | 1993 | G e | rock
+Rancid | Time Bomb | 1995 | G e | rock
+Pennywise | Bro Hymn | 1991 | G e | rock
+Misfits | Last Caress | 1980 | G e
+Discharge | Hear Nothing See Nothing Say Nothing | 1982 | G e
+Converge | Concubine | 2001 | G e | metal
+Rise Against | Savior | 2008 | G e | rock
+Parkway Drive | Vice Grip | 2015 | G e | metal
+Les $heriff | Pan ! dans la lune ! | 1988 | G f
 == rap
 The Sugarhill Gang | Rapper's Delight | 1979 | G e
 Run-DMC | It's Tricky | 1986 | G e
@@ -354,7 +556,7 @@ Soprano | En feu | 2016 | H f
 Bigflo & Oli | Dommage | 2017 | G f
 Nekfeu | On verra | 2015 | H f
 PNL | Au DD | 2019 | G f
-Lil Nas X | Old Town Road | 2019 | H e
+Lil Nas X | Old Town Road | 2019 | H e | country
 Travis Scott | SICKO MODE | 2018 | H e
 13 Organisé | Bande organisée | 2020 | G f | | Jul, SCH, Soso Maness
 Orelsan | L'Odeur de l'essence | 2021 | H f
@@ -362,6 +564,45 @@ Kendrick Lamar | Not Like Us | 2024 | H e
 Jack Harlow | First Class | 2022 | H e
 Doja Cat | Paint the Town Red | 2023 | F e
 Gazo | DIE | 2022 | H f
+Grandmaster Flash & the Furious Five | The Message | 1982 | G e
+LL Cool J | Mama Said Knock You Out | 1990 | H e
+Beastie Boys | Intergalactic | 1998 | G e
+House of Pain | Jump Around | 1992 | G e
+Cypress Hill | Insane in the Brain | 1993 | G e
+Salt-N-Pepa | Push It | 1987 | G e
+Snoop Dogg | What's My Name? | 1993 | H e
+Dr. Dre | Still D.R.E. | 1999 | H e | | Snoop Dogg
+Eminem | The Real Slim Shady | 2000 | H e
+Missy Elliott | Get Ur Freak On | 2001 | F e
+Nelly | Hot in Herre | 2002 | H e
+M.I.A. | Paper Planes | 2007 | F e
+Kanye West | Gold Digger | 2005 | H e | | Jamie Foxx
+Lil Wayne | A Milli | 2008 | H e
+Nicki Minaj | Super Bass | 2010 | F e | pop
+Cardi B | Bodak Yellow | 2017 | F e
+Post Malone | rockstar | 2017 | H e | | 21 Savage
+Drake | God's Plan | 2018 | H e
+Assassin | Shoota Babylone | 1995 | G f
+IAM | L'Empire du côté obscur | 1997 | G f
+Suprême NTM | Ma Benz | 1998 | G f
+Fonky Family | Art de rue | 2001 | G f
+Oxmo Puccino | L'enfant seul | 1998 | H f
+Rohff | Qui est l'exemple ? | 2001 | H f
+Sinik | Autodestruction | 2006 | H f
+Kery James | Banlieusards | 2008 | H f
+La Fouine | Du ferme | 2009 | H f
+Manau | La Tribu de Dana | 1998 | G f
+Passi | Je zappe et je mate | 1997 | H f
+Black M | Sur ma route | 2014 | H f | pop
+Maître Gims | Bella | 2013 | H f | pop
+Damso | Macarena | 2017 | H f
+Niska | Réseaux | 2017 | H f
+Lomepal | Trop beau | 2018 | H f
+Vald | Désaccordé | 2018 | H f
+Ninho | La vie qu'on mène | 2019 | H f
+SCH | Marché noir | 2021 | H f
+Tiakola | Meuda | 2022 | H f
+Werenoi | Laboratoire | 2023 | H f
 == soul
 Aretha Franklin | Respect | 1967 | F e
 Stevie Wonder | Superstition | 1972 | H e
@@ -369,21 +610,21 @@ Bill Withers | Ain't No Sunshine | 1971 | H e
 Earth, Wind & Fire | September | 1978 | G e
 Gloria Gaynor | I Will Survive | 1978 | F e
 Chic | Le Freak | 1978 | G e
-Village People | Y.M.C.A. | 1978 | G e | pop
+Village People | Y.M.C.A. | 1978 | G e | pop fete
 Marvin Gaye | Sexual Healing | 1982 | H e
 Lionel Richie | All Night Long (All Night) | 1983 | H e
 Stevie Wonder | I Just Called to Say I Love You | 1984 | H e | pop
 Prince | Purple Rain | 1984 | H e | rock
 Prince | Kiss | 1986 | H e | pop
 Tina Turner | What's Love Got to Do with It | 1984 | F e | pop
-Kool & the Gang | Celebration | 1980 | G e
+Kool & the Gang | Celebration | 1980 | G e | fete
 Diana Ross | Upside Down | 1980 | F e
 Imagination | Just an Illusion | 1982 | G e
 Whitney Houston | I Will Always Love You | 1992 | F e | pop
 TLC | Waterfalls | 1994 | G e
 Destiny's Child | Say My Name | 1999 | G e
 Jamiroquai | Virtual Insanity | 1996 | G e
-Mariah Carey | All I Want for Christmas Is You | 1994 | F e | pop
+Mariah Carey | All I Want for Christmas Is You | 1994 | F e | pop noel
 Boyz II Men | End of the Road | 1992 | G e
 Lauryn Hill | Doo Wop (That Thing) | 1998 | F e | rap
 Beyoncé | Crazy in Love | 2003 | F e | pop | JAY-Z
@@ -393,7 +634,7 @@ Amy Winehouse | Rehab | 2006 | F e
 Amy Winehouse | Back to Black | 2006 | F e
 Usher | Yeah! | 2004 | H e | rap | Lil Jon
 Gnarls Barkley | Crazy | 2006 | G e
-Black Eyed Peas | I Gotta Feeling | 2009 | G e | pop
+Black Eyed Peas | I Gotta Feeling | 2009 | G e | pop fete
 Duffy | Mercy | 2008 | F e | pop
 Mark Ronson | Uptown Funk | 2014 | H e | pop | Bruno Mars
 Sam Smith | Stay with Me | 2014 | H e | pop
@@ -403,8 +644,45 @@ Silk Sonic | Leave the Door Open | 2021 | G e | | Bruno Mars
 SZA | Kill Bill | 2022 | F e
 Beyoncé | CUFF IT | 2022 | F e | pop
 Steve Lacy | Bad Habit | 2022 | H e
+James Brown | I Got You (I Feel Good) | 1965 | H e
+James Brown | Get Up (I Feel Like Being a) Sex Machine | 1970 | H e
+Otis Redding | (Sittin' On) The Dock of the Bay | 1968 | H e
+Marvin Gaye | Ain't No Mountain High Enough | 1967 | H e | | Tammi Terrell
+The Jackson 5 | I Want You Back | 1969 | G e | pop
+The Jackson 5 | ABC | 1970 | G e | pop
+The Supremes | You Can't Hurry Love | 1966 | G e | pop
+The Temptations | My Girl | 1964 | G e
+Ben E. King | Stand by Me | 1961 | H e
+Percy Sledge | When a Man Loves a Woman | 1966 | H e
+Barry White | You're the First, the Last, My Everything | 1974 | H e
+Donna Summer | Hot Stuff | 1979 | F e | rock
+Sister Sledge | We Are Family | 1979 | G e
+Earth, Wind & Fire | Boogie Wonderland | 1979 | G e
+Lipps Inc. | Funkytown | 1980 | G e | electro
+The Weather Girls | It's Raining Men | 1982 | G e
+Irene Cara | Fame | 1980 | F e | pop
+The Pointer Sisters | I'm So Excited | 1982 | G e | pop
+Cameo | Word Up! | 1986 | G e
+Tina Turner | The Best | 1989 | F e | rock
+Janet Jackson | Rhythm Nation | 1989 | F e
+Terence Trent D'Arby | Wishing Well | 1987 | H e
+Seal | Kiss from a Rose | 1994 | H e | pop
+Des'ree | You Gotta Be | 1994 | F e
+Jamiroquai | Cosmic Girl | 1996 | G e
+Lauryn Hill | Ex-Factor | 1998 | F e
+Macy Gray | I Try | 1999 | F e
+Alicia Keys | No One | 2007 | F e
+Ne-Yo | So Sick | 2005 | H e
+Ben l'Oncle Soul | Soulman | 2010 | H f
+Tribal Jam | Remise de peine | 2001 | G f
+Matt Pokora | Juste un instant | 2008 | H f | pop
+Bruno Mars | That's What I Like | 2016 | H e | pop
+Childish Gambino | Redbone | 2016 | H e
+Khalid | Location | 2016 | H e
+Tems | Free Mind | 2020 | F e
+Victoria Monét | On My Mama | 2023 | F e
 == variete
-Claude François | Alexandrie Alexandra | 1977 | H f | soul
+Claude François | Alexandrie Alexandra | 1977 | H f | soul fete
 Michel Sardou | La Maladie d'amour | 1973 | H f
 Joe Dassin | Les Champs-Élysées | 1969 | H f
 Johnny Hallyday | Que je t'aime | 1969 | H f | rock
@@ -417,7 +695,7 @@ Dalida | Gigi l'amoroso | 1974 | F f
 Francis Cabrel | Je l'aime à mourir | 1979 | H f
 Serge Gainsbourg | La Javanaise | 1963 | H f
 Michel Polnareff | On ira tous au paradis | 1972 | H f
-Michel Sardou | Les Lacs du Connemara | 1981 | H f
+Michel Sardou | Les Lacs du Connemara | 1981 | H f | fete
 Jean-Jacques Goldman | Quand la musique est bonne | 1982 | H f | rock
 Jean-Jacques Goldman | Envole-moi | 1984 | H f | rock
 Daniel Balavoine | L'Aziza | 1985 | H f | pop
@@ -425,12 +703,12 @@ Mylène Farmer | Libertine | 1986 | F f | pop
 Mylène Farmer | Sans contrefaçon | 1987 | F f | pop
 Renaud | Mistral gagnant | 1985 | H f
 Desireless | Voyage, voyage | 1986 | F f | pop electro
-Images | Les Démons de minuit | 1986 | G f | pop
+Images | Les Démons de minuit | 1986 | G f | pop fete
 Gold | Capitaine abandonné | 1985 | G f | pop
-Partenaire particulier | Partenaire particulier | 1985 | G f | pop
+Partenaire particulier | Partenaire particulier | 1985 | G f | pop fete
 Jeanne Mas | En rouge et noir | 1986 | F f | pop
 Les Rita Mitsouko | Marcia Baïla | 1984 | G f | pop rock
-Début de soirée | Nuit de folie | 1988 | G f | pop
+Début de soirée | Nuit de folie | 1988 | G f | pop fete
 Vanessa Paradis | Joe le taxi | 1987 | F f | pop
 Alain Bashung | Gaby oh Gaby | 1980 | H f | rock
 Patrick Bruel | Casser la voix | 1989 | H f
@@ -468,47 +746,160 @@ Louane | Avenir | 2014 | F f | pop
 Vianney | Je m'en vais | 2016 | H f | pop
 Angèle | Balance ton quoi | 2018 | F f | pop
 Kendji Girac | Color Gitano | 2014 | H f | monde
-Amir | J'ai cherché | 2016 | H f | pop
+Amir | J'ai cherché | 2016 | H f | pop eurovision
 Clara Luciani | La Grenade | 2018 | F f | pop
 Aya Nakamura | Djadja | 2018 | F f | pop soul
-Slimane | Mon amour | 2023 | H f | pop
+Slimane | Mon amour | 2023 | H f | pop eurovision
 Clara Luciani | Le Reste | 2021 | F f | pop
 Juliette Armanet | Le Dernier Jour du disco | 2021 | F f | pop
 Stromae | L'enfer | 2022 | H f | pop
-Barbara Pravi | Voilà | 2020 | F f
+Barbara Pravi | Voilà | 2020 | F f | eurovision
 Santa | Popcorn salé | 2023 | F f | pop
 Pierre Garnier | Ceux qu'on était | 2024 | H f | pop
 Zaho de Sagazan | La Symphonie des éclairs | 2023 | F f | electro
 Angèle | Bruxelles je t'aime | 2021 | F f | pop
 Vitaa & Slimane | Ça va ça vient | 2019 | G f | pop
+Françoise Hardy | Tous les garçons et les filles | 1962 | F f
+Jacques Dutronc | Et moi, et moi, et moi | 1966 | H f | rock
+Nino Ferrer | Le Sud | 1975 | H f
+Nino Ferrer | Les Cornichons | 1966 | H f
+Georges Brassens | Les Copains d'abord | 1964 | H f
+Barbara | L'Aigle noir | 1970 | F f
+Léo Ferré | Avec le temps | 1971 | H f
+Jean Ferrat | La Montagne | 1964 | H f
+Joe Dassin | L'Été indien | 1975 | H f
+Claude François | Cette année-là | 1976 | H f | soul
+Mike Brant | Laisse-moi t'aimer | 1970 | H f
+Julien Clerc | Ma préférence | 1978 | H f
+Alain Souchon | Allô maman bobo | 1977 | H f
+Alain Souchon | Foule sentimentale | 1993 | H f
+Véronique Sanson | Amoureuse | 1972 | F f
+Nicole Croisille | Une femme avec toi | 1975 | F f
+Gérard Lenorman | La Ballade des gens heureux | 1975 | H f
+Nicoletta | Mamy Blue | 1971 | F f
+Christophe | Aline | 1965 | H f
+Eddy Mitchell | Couleur menthe à l'eau | 1980 | H f
+Pierre Bachelet | Les Corons | 1982 | H f
+Michel Berger | La Groupie du pianiste | 1980 | H f | pop
+Michel Berger | Le Paradis blanc | 1990 | H f | pop
+Daniel Balavoine | Le Chanteur | 1978 | H f | pop
+Étienne Daho | Week-end à Rome | 1984 | H f | pop
+Axel Bauer | Cargo de nuit | 1983 | H f | rock
+Marc Lavoine | Elle a les yeux revolver | 1985 | H f | pop
+Jean-Jacques Goldman | Je te donne | 1985 | H f | rock | Michael Jones
+Jean-Jacques Goldman | Il suffira d'un signe | 1981 | H f | rock
+Philippe Lafontaine | Cœur de loup | 1989 | H f | pop
+Maurane | Sur un prélude de Bach | 1991 | F f
+Jacques Higelin | Tombé du ciel | 1988 | H f | rock
+Francis Cabrel | Petite Marie | 1977 | H f
+Francis Cabrel | La Corrida | 1994 | H f
+Liane Foly | Au fur et à mesure | 1990 | F f | jazz
+Dany Brillant | Suzette | 1991 | H f | jazz
+Roch Voisine | Hélène | 1989 | H f | pop
+Teri Moïse | Les Poèmes de Michelle | 1996 | F f | soul
+Axelle Red | Sensualité | 1993 | F f | soul
+Native | Si la vie demande ça | 1993 | G f | soul
+Pow woW | Le Chat | 1992 | G f
+Les Innocents | L'Autre Finistère | 1992 | G f | pop
+Zebda | Tomber la chemise | 1998 | G f | fete
+Les Négresses Vertes | Voilà l'été | 1989 | G f | fete
+Lynda Lemay | Le Plus Fort c'est mon père | 1998 | F f
+De Palmas | J'en rêve encore | 2000 | H f | rock
+Jenifer | Au soleil | 2002 | F f | pop
+Nolwenn Leroy | Cassé | 2003 | F f | pop
+Nolwenn Leroy | Tri martolod | 2010 | F x | monde
+Vincent Delerm | Fanny Ardant et moi | 2002 | H f
+Lorie | Près de moi | 2001 | F f | pop
+Grand Corps Malade | Saint-Denis | 2006 | H f
+Renan Luce | Les Voisines | 2006 | H f
+Cœur de pirate | Comme des enfants | 2008 | F f | pop
+Camille | Ta douleur | 2005 | F f | pop
+Joyce Jonathan | Je ne sais pas | 2010 | F f | pop
+Fréro Delavega | Le Chant des sirènes | 2015 | G f | pop
+Boulevard des Airs | Emmène-moi | 2015 | G f | pop
+Julien Doré | Le Lac | 2016 | H f | pop
+Julien Doré | Paris-Seychelles | 2013 | H f | pop
+Vianney | Pas là | 2014 | H f | pop
+Gauvain Sers | Pourvu | 2017 | H f
+Hoshi | Ta marinière | 2017 | F f | pop
+Eddy de Pretto | Kid | 2017 | H f
+Gaëtan Roussel | Help Myself (Nous ne faisons que passer) | 2010 | H f | pop
+Brigitte | Battez-vous | 2011 | G f | pop
+Pomme | je sais pas danser | 2020 | F f | pop
+Patrick Fiori | Les Gens qu'on aime | 2017 | H f
+Tayc | Le Temps | 2020 | H f | soul
+Hervé | Si bien du mal | 2020 | H f | electro
+Feu! Chatterton | Monde nouveau | 2021 | G f | rock
+Aliocha Schneider | Ensemble | 2023 | H f | pop
+Helena | Summer Body | 2024 | F f | pop
 == monde
 Bob Marley & the Wailers | No Woman, No Cry | 1974 | G e
 Bob Marley & the Wailers | Could You Be Loved | 1980 | G e
 UB40 | Red Red Wine | 1983 | G e | pop
 Kassav' | Zouk la sé sèl médikaman nou ni | 1984 | G x
-Kaoma | Lambada | 1989 | G x | pop
-La Compagnie Créole | C'est bon pour le moral | 1983 | G f | variete
+Kaoma | Lambada | 1989 | G x | pop fete
+La Compagnie Créole | C'est bon pour le moral | 1983 | G f | variete fete
 Gipsy Kings | Bamboléo | 1987 | G x
 Alpha Blondy | Brigadier Sabari | 1982 | H x
 Johnny Clegg & Savuka | Asimbonanga | 1987 | G x
-Los del Río | Macarena | 1993 | G x | pop
+Los del Río | Macarena | 1993 | G x | pop fete
 Manu Chao | Bongo Bong | 1998 | H x
 Buena Vista Social Club | Chan Chan | 1997 | G x
-Lou Bega | Mambo No. 5 (A Little Bit of...) | 1999 | H e | pop
+Lou Bega | Mambo No. 5 (A Little Bit of...) | 1999 | H e | pop fete
 Shaggy | It Wasn't Me | 2000 | H e | pop
 Sean Paul | Get Busy | 2002 | H e | rap
-Magic System | 1er Gaou | 1999 | G f
+Magic System | 1er Gaou | 1999 | G f | fete
 Daddy Yankee | Gasolina | 2004 | H x | rap
 Amadou & Mariam | Sénégal Fast Food | 2004 | G f | | Manu Chao
 Sinsemilia | Tout le bonheur du monde | 2004 | G f | variete
-Luis Fonsi | Despacito | 2017 | H x | pop | Daddy Yankee
+Luis Fonsi | Despacito | 2017 | H x | pop fete | Daddy Yankee
 Bad Bunny | Tití me preguntó | 2022 | H x | rap
 Magic! | Rude | 2013 | G e | pop
 Burna Boy | Last Last | 2022 | H e | rap
 Rema | Calm Down | 2022 | H e | pop
 ROSALÍA | DESPECHÁ | 2022 | F x | pop
 Karol G | Si antes te hubiera conocido | 2024 | F x
-Shakira | Waka Waka (This Time for Africa) | 2010 | F e | pop
+Shakira | Waka Waka (This Time for Africa) | 2010 | F e | pop fete
+Harry Belafonte | Banana Boat (Day-O) | 1956 | H e
+Jimmy Cliff | The Harder They Come | 1972 | H e
+Bob Marley & the Wailers | Three Little Birds | 1977 | G e
+Bob Marley & the Wailers | Buffalo Soldier | 1983 | G e
+Eddy Grant | Electric Avenue | 1982 | H e | pop
+Inner Circle | Sweat (A La La La La Long) | 1992 | G e | pop
+Ini Kamoze | Here Comes the Hotstepper | 1994 | H e | rap
+Big Mountain | Baby, I Love Your Way | 1994 | G e | pop
+Pierpoljak | Je sais pas jouer | 1998 | H f
+Tonton David | Chacun sa route | 1994 | H f
+Mory Kanté | Yéké yéké | 1987 | H x | electro
+Youssou N'Dour | 7 Seconds | 1994 | H e | pop | Neneh Cherry
+Santana | Smooth | 1999 | G e | rock | Rob Thomas
+Santana | Oye Como Va | 1970 | G x | rock
+Celia Cruz | La vida es un carnaval | 1998 | F x
+Cesária Évora | Sodade | 1992 | F x
+Andrea Bocelli | Con te partirò | 1995 | H x
+Umberto Tozzi | Ti amo | 1977 | H x | variete
+Umberto Tozzi | Gloria | 1979 | H x | variete
+Eros Ramazzotti | Una storia importante | 1985 | H x
+Ricchi e Poveri | Sarà perché ti amo | 1981 | G x | fete
+Al Bano et Romina Power | Felicità | 1982 | G x | fete
+Paolo Conte | Via con me | 1981 | H x | jazz
+Rachid Taha | Ya Rayah | 1997 | H x
+Faudel | Tellement N'brick | 1997 | H f
+Khaled | Didi | 1992 | H x
+Khaled | C'est la vie | 2012 | H f | fete
+Juanes | La camisa negra | 2004 | H x | rock
+Sergio Mendes | Mas que nada | 1966 | G x
+Damian Marley | Welcome to Jamrock | 2005 | H e
+Diana King | Shy Guy | 1995 | F e | soul
+Yuri Buenaventura | Ne me quitte pas | 1996 | H f
+Enrique Iglesias | Bailando | 2014 | H x | pop
+J Balvin | Mi Gente | 2017 | H x | electro | Willy William
+Maluma | Hawái | 2020 | H x
+Bizarrap | Shakira: Bzrp Music Sessions, Vol. 53 | 2023 | I x | electro | Shakira
+Ckay | Love Nwantiti | 2019 | H e
+Tyla | Water | 2023 | F e | soul
+Wizkid | Essence | 2020 | H e | soul | Tems
+Dadju | Reine | 2017 | H f | soul
 == classique
 Ludwig van Beethoven | la 5e Symphonie | 1808 | C | | | beethoven symphony no 5 allegro con brio | symphon 5
 Ludwig van Beethoven | la Lettre à Élise | 1810 | C | | | beethoven fur elise | elise
@@ -550,6 +941,353 @@ Sergueï Prokofiev | la Danse des chevaliers (Roméo et Juliette) | 1935 | C | |
 Richard Strauss | Ainsi parlait Zarathoustra | 1896 | C | | | strauss also sprach zarathustra | zarathustra
 Franz Schubert | l'Ave Maria | 1825 | C | | | schubert ave maria | ave
 Marc-Antoine Charpentier | le Prélude du Te Deum | 1690 | C | | | charpentier te deum prelude | te deum
+== jazz
+Louis Armstrong | What a Wonderful World | 1967 | H e
+Louis Armstrong | La Vie en rose | 1950 | H e
+Ella Fitzgerald | Dream a Little Dream of Me | 1950 | F e | | Louis Armstrong
+Ella Fitzgerald | Summertime | 1958 | F e | | Louis Armstrong
+Frank Sinatra | Fly Me to the Moon | 1964 | H e
+Frank Sinatra | My Way | 1969 | H e | pop
+Frank Sinatra | Theme from New York, New York | 1980 | H e
+Nina Simone | Feeling Good | 1965 | F e | soul
+Nina Simone | My Baby Just Cares for Me | 1959 | F e
+Billie Holiday | Blue Moon | 1952 | F e
+Miles Davis | So What | 1959 | I
+Dave Brubeck | Take Five | 1959 | I
+Duke Ellington | Take the "A" Train | 1941 | I
+Glenn Miller | In the Mood | 1939 | I
+Benny Goodman | Sing, Sing, Sing | 1937 | I
+Django Reinhardt | Minor Swing | 1937 | I
+John Coltrane | My Favorite Things | 1961 | I
+Stan Getz | The Girl from Ipanema | 1964 | G e | monde | Astrud Gilberto
+Nat King Cole | L-O-V-E | 1965 | H e
+Dean Martin | Sway | 1954 | H e
+Dean Martin | That's Amore | 1953 | H e
+Tony Bennett | I Left My Heart in San Francisco | 1962 | H e
+Peggy Lee | Fever | 1958 | F e
+Etta James | At Last | 1960 | F e | soul
+Ray Charles | Hit the Road Jack | 1961 | H e | soul
+Ray Charles | Georgia on My Mind | 1960 | H e | soul
+B.B. King | The Thrill Is Gone | 1969 | H e
+John Lee Hooker | Boom Boom | 1962 | H e
+Muddy Waters | Mannish Boy | 1955 | H e
+Howlin' Wolf | Smokestack Lightnin' | 1956 | H e
+Elvis Presley | Jailhouse Rock | 1957 | H e | rock
+Elvis Presley | Hound Dog | 1956 | H e | rock
+Elvis Presley | Can't Help Falling in Love | 1961 | H e | pop
+Chuck Berry | Johnny B. Goode | 1958 | H e | rock
+Little Richard | Tutti Frutti | 1955 | H e | rock
+Jerry Lee Lewis | Great Balls of Fire | 1957 | H e | rock
+Bill Haley & His Comets | Rock Around the Clock | 1954 | G e | rock
+Eddie Cochran | Summertime Blues | 1958 | H e | rock
+Ritchie Valens | La Bamba | 1958 | H x | rock
+Bobby McFerrin | Don't Worry, Be Happy | 1988 | H e | pop
+Herbie Hancock | Cantaloupe Island | 1964 | I
+Stray Cats | Rock This Town | 1981 | G e | rock
+Norah Jones | Don't Know Why | 2002 | F e | pop
+Diana Krall | The Look of Love | 2001 | F e
+Michael Bublé | Feeling Good | 2005 | H e | pop
+Michael Bublé | Haven't Met You Yet | 2009 | H e | pop
+Jamie Cullum | What a Difference a Day Made | 2003 | H e
+Melody Gardot | Baby I'm a Fool | 2009 | F e
+Caravan Palace | Lone Digger | 2015 | G e | electro
+Caravan Palace | Jolie Coquine | 2008 | G f | electro
+Parov Stelar | Booty Swing | 2012 | I | electro
+Gregory Porter | Liquid Spirit | 2013 | H e | soul
+Laufey | From the Start | 2023 | F e | pop
+Lady Gaga | Bang Bang (My Baby Shot Me Down) | 2014 | F e
+Us3 | Cantaloop (Flip Fantasia) | 1993 | G e | rap
+== country
+Johnny Cash | Ring of Fire | 1963 | H e
+Johnny Cash | Hurt | 2002 | H e | rock
+Johnny Cash | I Walk the Line | 1956 | H e
+Dolly Parton | Jolene | 1973 | F e
+Dolly Parton | 9 to 5 | 1980 | F e | pop
+John Denver | Take Me Home, Country Roads | 1971 | H e
+Kenny Rogers | The Gambler | 1978 | H e
+Willie Nelson | On the Road Again | 1980 | H e
+Bob Dylan | Blowin' in the Wind | 1963 | H e
+Bob Dylan | Like a Rolling Stone | 1965 | H e | rock
+Bob Dylan | Knockin' on Heaven's Door | 1973 | H e | rock
+Simon & Garfunkel | The Sound of Silence | 1964 | G e | pop
+Simon & Garfunkel | Mrs. Robinson | 1968 | G e | pop
+Joan Baez | Diamonds & Rust | 1975 | F e
+Leonard Cohen | Suzanne | 1967 | H e
+Leonard Cohen | Hallelujah | 1984 | H e
+Neil Young | Heart of Gold | 1972 | H e | rock
+Cat Stevens | Father and Son | 1970 | H e | pop
+Cat Stevens | Wild World | 1970 | H e | pop
+Hugues Aufray | Santiano | 1961 | H f | variete
+Graeme Allwright | Il faut que je m'en aille | 1966 | H f | variete
+Nancy Sinatra | These Boots Are Made for Walkin' | 1966 | F e | pop
+Shania Twain | Man! I Feel Like a Woman! | 1997 | F e | pop
+Shania Twain | That Don't Impress Me Much | 1997 | F e | pop
+Billy Ray Cyrus | Achy Breaky Heart | 1992 | H e
+Garth Brooks | Friends in Low Places | 1990 | H e
+Rednex | Cotton Eye Joe | 1994 | G e | electro fete
+Tracy Chapman | Fast Car | 1988 | F e | pop
+Tracy Chapman | Talkin' Bout a Revolution | 1988 | F e | pop
+The Dubliners | Whiskey in the Jar | 1967 | G e | monde
+Lynyrd Skynyrd | Sweet Home Alabama | 1974 | G e | rock
+Creedence Clearwater Revival | Have You Ever Seen the Rain | 1970 | G e | rock
+Creedence Clearwater Revival | Bad Moon Rising | 1969 | G e | rock
+Keith Urban | Somebody Like You | 2002 | H e
+Carrie Underwood | Before He Cheats | 2005 | F e
+Taylor Swift | Love Story | 2008 | F e | pop
+Lady A | Need You Now | 2009 | G e | pop
+Mumford & Sons | Little Lion Man | 2009 | G e | rock
+Mumford & Sons | I Will Wait | 2012 | G e | rock
+The Lumineers | Ho Hey | 2012 | G e | pop
+Of Monsters and Men | Little Talks | 2011 | G e | rock
+Chris Stapleton | Tennessee Whiskey | 2015 | H e
+Luke Combs | Beautiful Crazy | 2017 | H e
+Florida Georgia Line | Cruise | 2012 | G e
+Kacey Musgraves | Slow Burn | 2018 | F e
+Beyoncé | TEXAS HOLD 'EM | 2024 | F e | pop
+Shaboozey | A Bar Song (Tipsy) | 2024 | H e | pop
+Zach Bryan | Something in the Orange | 2022 | H e
+Morgan Wallen | Last Night | 2023 | H e
+Post Malone | I Had Some Help | 2024 | H e | pop | Morgan Wallen
+Noah Kahan | Stick Season | 2022 | H e | pop
+Francis Cabrel | Octobre | 1994 | H f | variete
+Maxime Le Forestier | San Francisco | 1972 | H f | variete
+== kpop
+Kyu Sakamoto | Sukiyaki | 1961 | H x
+Pink Lady | UFO | 1977 | G x
+Seo Taiji and Boys | I Know | 1992 | G x
+Hikaru Utada | First Love | 1999 | F x
+Hikaru Utada | Automatic | 1998 | F x
+X Japan | Endless Rain | 1989 | G x | rock
+Mariya Takeuchi | Plastic Love | 1984 | F x
+Miki Matsubara | Mayonaka no Door / Stay with Me | 1979 | F x
+Anri | Last Summer Whisper | 1982 | F x
+BoA | No. 1 | 2002 | F x
+TVXQ | Mirotic | 2008 | G x
+Wonder Girls | Nobody | 2008 | G x
+Super Junior | Sorry, Sorry | 2009 | G x
+Girls' Generation | Gee | 2009 | G x
+BIGBANG | Haru Haru | 2008 | G x
+2NE1 | I Am the Best | 2011 | G x
+BIGBANG | BANG BANG BANG | 2015 | G x
+Girls' Generation | I Got a Boy | 2013 | G x
+EXO | Growl | 2013 | G x
+PSY | Gentleman | 2013 | H x
+Babymetal | Gimme Chocolate!! | 2014 | G x | metal
+BTS | DNA | 2017 | G x
+BTS | Fake Love | 2018 | G x
+BTS | Boy with Luv | 2019 | G x | | Halsey
+BTS | Butter | 2021 | G e | pop
+BLACKPINK | DDU-DU DDU-DU | 2018 | G x
+BLACKPINK | Kill This Love | 2019 | G x
+BLACKPINK | How You Like That | 2020 | G x
+BLACKPINK | Pink Venom | 2022 | G x
+TWICE | Cheer Up | 2016 | G x
+TWICE | What Is Love? | 2018 | G x
+Red Velvet | Psycho | 2019 | G x
+MOMOLAND | BBoom BBoom | 2018 | G x
+Jennie | SOLO | 2018 | F x
+LISA | MONEY | 2021 | F e
+JISOO | FLOWER | 2023 | F x
+Jung Kook | Seven | 2023 | H e | pop | Latto
+Jimin | Who | 2024 | H e | pop
+Stray Kids | God's Menu | 2020 | G x
+Stray Kids | S-Class | 2023 | G x
+aespa | Next Level | 2021 | G x
+aespa | Supernova | 2024 | G x
+ITZY | DALLA DALLA | 2019 | G x
+IVE | LOVE DIVE | 2022 | G x
+(G)I-DLE | TOMBOY | 2022 | G x
+NewJeans | Hype Boy | 2022 | G x
+NewJeans | Super Shy | 2023 | G x
+LE SSERAFIM | ANTIFRAGILE | 2022 | G x
+ILLIT | Magnetic | 2024 | G x
+FIFTY FIFTY | Cupid | 2023 | G x
+SEVENTEEN | Super | 2023 | G x
+YOASOBI | Idol | 2023 | G x
+YOASOBI | Racing into the Night | 2019 | G x
+Kenshi Yonezu | Lemon | 2018 | H x
+Kyary Pamyu Pamyu | Pon Pon Pon | 2011 | F x
+Perfume | Polyrhythm | 2007 | G x | electro
+Ado | Usseewa | 2020 | F x
+Creepy Nuts | Bling-Bang-Bang-Born | 2024 | G x
+Fujii Kaze | Shinunoga E-Wa | 2020 | H x
+== fete
+La Bande à Basile | La Chenille | 1977 | G f | variete
+La Bande à Basile | Les Chansons françaises | 1976 | G f | variete
+Carlos | Tirelipimpon | 1980 | H f | variete
+Carlos | Rosalie | 1978 | H f | variete
+Patrick Sébastien | Les Sardines | 2006 | H f | variete
+Patrick Sébastien | Le Petit Bonhomme en mousse | 2000 | H f | variete
+Patrick Sébastien | Tourner les serviettes | 2000 | H f | variete
+Annie Cordy | Tata Yoyo | 1980 | F f | variete
+Annie Cordy | La Bonne du curé | 1974 | F f | variete
+Bézu | À la queue leu leu | 1987 | H f | variete
+Licence IV | Viens boire un p'tit coup à la maison | 1986 | G f | variete
+Émile et Images | Jusqu'au bout de la nuit | 1999 | G f | variete
+La Compagnie Créole | Le Bal masqué | 1984 | G f | monde variete
+La Compagnie Créole | Ça fait rire les oiseaux | 1986 | G f | monde variete
+Zouk Machine | Maldòn | 1989 | G x | monde
+Francky Vincent | Fruit de la passion (Vas-y Francky) | 1994 | H f | monde
+Collectif Métissé | Laisse tomber tes problèmes | 2009 | G f | monde
+Magic System | Zouglou Dance | 2007 | G f | monde
+Magic System | Magic in the Air | 2014 | G f | monde | Chawki
+Ottawan | D.I.S.C.O. | 1979 | G f | soul
+Ottawan | T'es OK, t'es bath, t'es in | 1980 | G f | soul
+Peter et Sloane | Besoin de rien, envie de toi | 1984 | G f | variete
+Raft | Yaka dansé | 1987 | G f | variete
+Philippe Lavil | Il tape sur des bambous | 1982 | H f | variete
+Laurent Voulzy | Rockcollection | 1977 | H f | variete
+Laurent Voulzy | Le Soleil donne | 1988 | H f | variete
+Reel 2 Real | I Like to Move It | 1993 | G e | electro
+Vengaboys | Boom, Boom, Boom, Boom!! | 1998 | G e | electro
+Vengaboys | We Like to Party! | 1998 | G e | electro
+Village People | In the Navy | 1979 | G e | soul
+Village People | Macho Man | 1978 | G e | soul
+Boney M. | Rasputin | 1978 | G e | soul
+Patrick Hernandez | Born to Be Alive | 1979 | H e | soul
+Chumbawamba | Tubthumping | 1997 | G e | rock
+Los Lobos | La Bamba | 1987 | G x | rock
+Crazy Frog | Axel F | 2005 | I | electro
+Bellini | Samba de Janeiro | 1997 | G x | monde
+Yolanda Be Cool & DCUP | We No Speak Americano | 2010 | I x | electro
+LMFAO | Party Rock Anthem | 2011 | G e | electro
+LMFAO | Sexy and I Know It | 2011 | G e | electro
+Michel Teló | Ai se eu te pego | 2011 | H x | monde
+Don Omar | Danza Kuduro | 2010 | H x | monde | Lucenzo
+Pitbull | Give Me Everything | 2011 | H e | pop | Ne-Yo
+Keen'V | J'aimerais trop | 2011 | H f | rap
+Jul | Tchikita | 2016 | H f | rap
+DJ Assad | Li Tourner | 2013 | I f | electro | Mohamed Allaoua
+Louane | Jour 1 | 2015 | F f | variete
+Trois Cafés Gourmands | À nos souvenirs | 2018 | G f | variete
+Jain | Makeba | 2015 | F e | pop
+Naps | La Kiffance | 2021 | H f | rap
+Soolking | Suavemente | 2022 | H f | rap
+Helmut Fritz | Ça m'énerve | 2009 | H f | electro
+Sheila | L'École est finie | 1963 | F f | variete
+Richard Anthony | Les Vendanges de l'amour | 1963 | H f | variete
+Marie Laforêt | Viens, viens | 1973 | F f | variete
+Billy Crawford | Trackin' | 2001 | H e | pop
+Yannick | Ces soirées-là | 2000 | H f | rap
+Michaël Youn | Le Frunkp | 2003 | H f | soul
+K-Maro | Femme Like U | 2004 | H f | rap
+Ilona Mitrecey | Un monde parfait | 2005 | F f | electro
+Pinocchio | T'es pas cap Pinocchio | 2005 | I f | electro
+== noel
+Tino Rossi | Petit papa Noël | 1946 | H f | variete
+Bing Crosby | White Christmas | 1942 | H e | jazz
+Frank Sinatra | Let It Snow! Let It Snow! Let It Snow! | 1950 | H e | jazz
+Dean Martin | Let It Snow! Let It Snow! Let It Snow! | 1959 | H e | jazz
+Brenda Lee | Rockin' Around the Christmas Tree | 1958 | F e | jazz
+Bobby Helms | Jingle Bell Rock | 1957 | H e | jazz
+Nat King Cole | The Christmas Song | 1961 | H e | jazz
+Andy Williams | It's the Most Wonderful Time of the Year | 1963 | H e | pop
+Elvis Presley | Blue Christmas | 1957 | H e | rock
+Eartha Kitt | Santa Baby | 1953 | F e | jazz
+Ella Fitzgerald | Jingle Bells | 1960 | F e | jazz
+Gene Autry | Rudolph the Red-Nosed Reindeer | 1949 | H e | country
+José Feliciano | Feliz Navidad | 1970 | H x | monde
+The Ronettes | Sleigh Ride | 1963 | G e | pop
+Darlene Love | Christmas (Baby Please Come Home) | 1963 | F e | pop
+John Lennon | Happy Xmas (War Is Over) | 1971 | H e | pop
+Slade | Merry Xmas Everybody | 1973 | G e | rock
+Wizzard | I Wish It Could Be Christmas Everyday | 1973 | G e | rock
+Boney M. | Mary's Boy Child / Oh My Lord | 1978 | G e | soul
+Paul McCartney | Wonderful Christmastime | 1979 | H e | pop
+Wham! | Last Christmas | 1984 | G e | pop
+Band Aid | Do They Know It's Christmas? | 1984 | G e | pop
+Queen | Thank God It's Christmas | 1984 | G e | rock
+Shakin' Stevens | Merry Christmas Everyone | 1985 | H e | pop
+Chris Rea | Driving Home for Christmas | 1986 | H e | rock
+The Pogues | Fairytale of New York | 1987 | G e | rock | Kirsty MacColl
+Run-DMC | Christmas in Hollis | 1987 | G e | rap
+Renaud | Le Père Noël noir | 1981 | H f | variete
+Les Poppys | Noël 70 | 1970 | G f | variete
+Barbara | Joyeux Noël | 1968 | F f | variete
+Jacques Dutronc | La Fille du Père Noël | 1966 | H f | variete
+East 17 | Stay Another Day | 1994 | G e | pop
+Trans-Siberian Orchestra | Christmas Eve / Sarajevo 12/24 | 1996 | I | rock
+Céline Dion | Oh Holy Night | 1998 | F e | pop
+*NSYNC | Merry Christmas, Happy Holidays | 1998 | G e | pop
+Destiny's Child | 8 Days of Christmas | 2001 | G e | soul
+Britney Spears | My Only Wish (This Year) | 2000 | F e | pop
+The Darkness | Christmas Time (Don't Let the Bells End) | 2003 | G e | rock
+Kylie Minogue | Santa Baby | 2000 | F e | pop
+Michael Bublé | It's Beginning to Look a Lot Like Christmas | 2011 | H e | jazz
+Kelly Clarkson | Underneath the Tree | 2013 | F e | pop
+Ariana Grande | Santa Tell Me | 2014 | F e | pop
+Justin Bieber | Mistletoe | 2011 | H e | pop
+Sia | Snowman | 2017 | F e | pop
+Coldplay | Christmas Lights | 2010 | G e | rock
+Gwen Stefani | You Make It Feel Like Christmas | 2017 | F e | pop | Blake Shelton
+Ed Sheeran | Merry Christmas | 2021 | H e | pop | Elton John
+Katy Perry | Cozy Little Christmas | 2018 | F e | pop
+Laufey | Christmas Dreaming | 2023 | F e | jazz
+Jonas Brothers | Like It's Christmas | 2019 | G e | pop
+== eurovision
+ABBA | Waterloo | 1974 | G e | pop
+France Gall | Poupée de cire, poupée de son | 1965 | F f | variete
+Marie Myriam | L'Oiseau et l'Enfant | 1977 | F f | variete
+Domenico Modugno | Nel blu, dipinto di blu (Volare) | 1958 | H x | variete
+Gigliola Cinquetti | Non ho l'età | 1964 | F x | variete
+Sandie Shaw | Puppet on a String | 1967 | F e | pop
+Cliff Richard | Congratulations | 1968 | H e | pop
+Lulu | Boom Bang-a-Bang | 1969 | F e | pop
+Séverine | Un banc, un arbre, une rue | 1971 | F f | variete
+Vicky Leandros | Après toi | 1972 | F f | variete
+Brotherhood of Man | Save Your Kisses for Me | 1976 | G e | pop
+Teach-In | Ding-a-Dong | 1975 | G e | pop
+Johnny Logan | What's Another Year | 1980 | H e | pop
+Johnny Logan | Hold Me Now | 1987 | H e | pop
+Bucks Fizz | Making Your Mind Up | 1981 | G e | pop
+Nicole | Ein bißchen Frieden | 1982 | F x | pop
+Bobbysocks! | La det swinge | 1985 | G x | pop
+Sandra Kim | J'aime la vie | 1986 | F f | variete
+Céline Dion | Ne partez pas sans moi | 1988 | F f | variete
+Joëlle Ursull | White and Black Blues | 1990 | F f | monde
+Toto Cutugno | Insieme: 1992 | 1990 | H x | variete
+Carola | Fångad av en stormvind | 1991 | F x | pop
+Amina | C'est le dernier qui a parlé qui a raison | 1991 | F f | monde
+Secret Garden | Nocturne | 1995 | G x
+Gina G | Ooh Aah... Just a Little Bit | 1996 | F e | electro
+Katrina & the Waves | Love Shine a Light | 1997 | G e | pop
+Dana International | Diva | 1998 | F x | electro
+Charlotte Nilsson | Take Me to Your Heaven | 1999 | F e | pop
+Olsen Brothers | Fly on the Wings of Love | 2000 | G e | pop
+Natasha St-Pier | Je n'ai que mon âme | 2001 | F f | variete
+Sertab Erener | Everyway That I Can | 2003 | F e | pop
+Ruslana | Wild Dances | 2004 | F e | pop
+Helena Paparizou | My Number One | 2005 | F e | pop
+Lordi | Hard Rock Hallelujah | 2006 | G e | metal
+Marija Šerifović | Molitva | 2007 | F x
+Verka Serduchka | Dancing Lasha Tumbai | 2007 | H x | electro
+Sébastien Tellier | Divine | 2008 | H e | electro
+Alexander Rybak | Fairytale | 2009 | H e | pop
+Patricia Kaas | Et s'il fallait le faire | 2009 | F f | variete
+Lena | Satellite | 2010 | F e | pop
+Jessy Matador | Allez Ola Olé | 2010 | H f | fete
+Loreen | Euphoria | 2012 | F e | electro
+Emmelie de Forest | Only Teardrops | 2013 | F e | pop
+Conchita Wurst | Rise Like a Phoenix | 2014 | F e | pop
+Måns Zelmerlöw | Heroes | 2015 | H e | electro
+Jamala | 1944 | 2016 | F e | soul
+Alma | Requiem | 2017 | F f | variete
+Salvador Sobral | Amar pelos dois | 2017 | H x | jazz
+Netta | Toy | 2018 | F e | pop
+Madame Monsieur | Mercy | 2018 | G f | variete
+Bilal Hassani | Roi | 2019 | H f | variete
+Duncan Laurence | Arcade | 2019 | H e | pop
+Mahmood | Soldi | 2019 | H x | rap
+Rosa Linn | Snap | 2022 | F e | pop
+Kalush Orchestra | Stefania | 2022 | G x | rap
+Loreen | Tattoo | 2023 | F e | pop
+La Zarra | Évidemment | 2023 | F f | variete
+Käärijä | Cha Cha Cha | 2023 | H x | metal
+Nemo | The Code | 2024 | H e | pop
+Louane | maman | 2025 | F f | variete
+JJ | Wasted Love | 2025 | H e | electro
+Go_A | Shum | 2021 | G x | electro
+Daði Freyr | Think About Things | 2020 | H e | pop
 == film
 Star Wars | Main Title | 1977 | T c | | John Williams | john williams star wars main theme | star wars
 L'Empire contre-attaque | The Imperial March | 1980 | T c | | John Williams | john williams imperial march | imperial march
@@ -798,6 +1536,110 @@ Spider-Man : New Generation | Sunflower | 2018 | T i | | Post Malone et Swae Lee
 KPop Demon Hunters | Golden | 2025 | T i | | HUNTR/X | huntr/x golden kpop demon hunters | *golden
 Madagascar | I Like to Move It | 2005 | T i | | Sacha Baron Cohen | sacha baron cohen i like to move it madagascar | *move it
 Dragons | Test Drive | 2010 | T c | | John Powell | john powell test drive how to train your dragon | test drive
+== comedie
+Starmania | Le Blues du businessman | 1978 | T i | | Claude Dubois | claude dubois le blues du businessman | *blues du businessman
+La Légende de Jimmy | La Légende de Jimmy | 1990 | T i | | Diane Tell | diane tell la legende de jimmy | *legende de jimmy
+Notre-Dame de Paris | Le Temps des cathédrales | 1998 | T i | | Bruno Pelletier | bruno pelletier le temps des cathedrales | *temps des cathedrales
+Les Dix Commandements | L'Envie d'aimer | 2000 | T i | | Daniel Lévi | daniel levi l'envie d'aimer | *lenvie daimer
+Roméo et Juliette | Aimer | 2000 | T i | | Damien Sargue et Cécilia Cara | damien sargue cecilia cara aimer | *aimer
+Autant en emporte le vent | Tous les hommes | 2003 | T i | | Sophie Delmas | tous les hommes autant en emporte le vent | *tous les hommes
+Le Roi Soleil | Être à la hauteur | 2004 | T i | | Emmanuel Moire | emmanuel moire etre a la hauteur | *etre a la hauteur
+Mozart, l'opéra rock | Tatoue-moi | 2009 | T i | | Mikelangelo Loconte | mikelangelo loconte tatoue-moi | *tatoue
+Cléopâtre | Femme d'aujourd'hui | 2008 | T i | | Sofia Essaïdi | sofia essaidi femme d'aujourd'hui | *femme daujourdhui
+Dracula, l'amour plus fort que la mort | 1, 2, 3 | 2011 | T i | | Anaïs Delva | dracula l'amour plus fort que la mort 1 2 3 | *1 2 3
+1789 : Les Amants de la Bastille | Ça ira mon amour | 2012 | T i | | Rod Janois | rod janois ca ira mon amour | *ca ira mon amour
+Robin des Bois | Un monde à changer | 2013 | T i | | M. Pokora | m pokora robin des bois un monde a changer | *monde a changer
+Résiste | Résiste | 2015 | T i | | France Gall | france gall resiste | resiste
+Molière, l'opéra urbain | Rêver j'en ai l'habitude | 2023 | T i | | PETiTOM | moliere l'opera urbain rever | *rever
+Émilie Jolie | La Chanson du hérisson | 1979 | T i | | Henri Salvador | emilie jolie chanson du herisson | *herisson
+Le Soldat rose | Love, love, love | 2006 | T i | | Vanessa Paradis | le soldat rose love love love | *love love love
+Les Misérables | I Dreamed a Dream (J'avais rêvé) | 1980 | T i | | Patti LuPone | les miserables i dreamed a dream | *dreamed a dream
+Le Fantôme de l'Opéra | The Phantom of the Opera | 1986 | T i | | Sarah Brightman et Michael Crawford | the phantom of the opera sarah brightman | *phantom of the opera
+Cats | Memory | 1981 | T i | | Elaine Paige | elaine paige memory cats | *memory
+Evita | Don't Cry for Me Argentina | 1978 | T i | | Julie Covington | julie covington don't cry for me argentina | *cry for me argentina
+Jésus-Christ Superstar | Superstar | 1970 | T i | | Murray Head | murray head superstar | *superstar
+Chess | One Night in Bangkok | 1984 | T i | | Murray Head | murray head one night in bangkok | *one night in bangkok
+Hair | Aquarius | 1967 | T i | | The 5th Dimension | 5th dimension aquarius let the sunshine in | *aquarius
+La Mélodie du bonheur | Do-Re-Mi | 1965 | T i | | Julie Andrews | julie andrews do-re-mi | *do re mi
+West Side Story | America | 1957 | T c | | Leonard Bernstein | west side story america | *america
+Chantons sous la pluie | Singin' in the Rain | 1952 | T i | | Gene Kelly | gene kelly singin' in the rain | *in the rain
+Le Magicien d'Oz | Over the Rainbow | 1939 | T i | | Judy Garland | judy garland over the rainbow | *over the rainbow
+Cabaret | Cabaret | 1972 | T i | | Liza Minnelli | liza minnelli cabaret | *cabaret
+Chicago | All That Jazz | 1975 | T i | | Catherine Zeta-Jones | catherine zeta-jones and all that jazz | *all that jazz
+My Fair Lady | Wouldn't It Be Loverly | 1956 | T i | | Julie Andrews | julie andrews wouldn't it be loverly | *loverly
+Un violon sur le toit | If I Were a Rich Man | 1964 | T i | | Topol | topol if i were a rich man | *rich man
+Les Demoiselles de Rochefort | Chanson des jumelles | 1967 | T c | | Michel Legrand | chanson des jumelles michel legrand | *jumelles
+Les Parapluies de Cherbourg | Je ne pourrai jamais vivre sans toi | 1964 | T c | | Michel Legrand | michel legrand parapluies de cherbourg | *parapluies de cherbourg
+Peau d'âne | Recette pour un cake d'amour | 1970 | T c | | Michel Legrand | recette pour un cake d'amour | *cake damour
+The Rocky Horror Picture Show | Time Warp | 1975 | T i | | Richard O'Brien | rocky horror picture show time warp | *time warp
+Mamma Mia ! | Mamma Mia | 1999 | T i | | Meryl Streep | meryl streep mamma mia | mamma mia
+Rent | Seasons of Love | 1996 | T c | | Jonathan Larson | rent seasons of love | *seasons of love
+Hairspray | You Can't Stop the Beat | 2002 | T i | | Nikki Blonsky | nikki blonsky you can't stop the beat | *stop the beat
+High School Musical | Breaking Free | 2006 | T i | | Zac Efron et Vanessa Hudgens | breaking free high school musical | *breaking free
+Camp Rock | This Is Me | 2008 | T i | | Demi Lovato | demi lovato this is me | *this is me
+Hamilton | My Shot | 2015 | T i | | Lin-Manuel Miranda | hamilton my shot lin-manuel miranda | *my shot
+Dear Evan Hansen | You Will Be Found | 2016 | T i | | Ben Platt | ben platt you will be found | *you will be found
+Moulin Rouge | Come What May | 2001 | T i | | Nicole Kidman et Ewan McGregor | moulin rouge come what may | *come what may
+Annie | Tomorrow | 1977 | T i | | Andrea McArdle | annie tomorrow andrea mcardle | *tomorrow
+Descendants | Rotten to the Core | 2015 | T i | | Dove Cameron | descendants rotten to the core | *rotten to the core
+== jeu
+Super Mario Bros. | Ground Theme | 1985 | T c | | Koji Kondo | super mario bros theme | *super mario bros
+The Legend of Zelda : Ocarina of Time | Lost Woods (Saria's Song) | 1998 | T c | | Koji Kondo | lost woods zelda ocarina of time | *lost woods
+The Legend of Zelda | Main Theme | 1986 | T c | | Koji Kondo | the legend of zelda main theme | *legend zelda theme
+Tetris | Korobeiniki (Type A) | 1984 | T x | | | tetris theme korobeiniki | *tetris
+Pac-Man | Pac-Man Theme | 1980 | T x | | | pac-man theme | *pac man
+Donkey Kong Country | Aquatic Ambiance | 1994 | T c | | David Wise | aquatic ambiance donkey kong country | *aquatic ambia
+Sonic the Hedgehog | Green Hill Zone | 1991 | T c | | Masato Nakamura | green hill zone sonic | *green hill
+Street Fighter II | Guile's Theme | 1991 | T c | | Yoko Shimomura | guile's theme street fighter ii | *guiles theme
+Mortal Kombat | Techno Syndrome | 1992 | T i | | The Immortals | the immortals techno syndrome mortal kombat | *techno syndrome
+Mega Man 2 | Dr. Wily's Castle | 1988 | T c | | Takashi Tateishi | mega man 2 wily castle | *wily
+Castlevania | Vampire Killer | 1986 | T c | | Kinuyo Yamashita | castlevania vampire killer | *vampire killer
+Monkey Island | The Secret of Monkey Island | 1990 | T c | | Michael Land | monkey island theme | *monkey island
+Doom | At Doom's Gate | 1993 | T c | | Bobby Prince | at doom's gate e1m1 | *dooms gate
+Chrono Trigger | Chrono Trigger Main Theme | 1995 | T c | | Yasunori Mitsuda | chrono trigger main theme | *chrono trigger
+Final Fantasy VII | One-Winged Angel | 1997 | T c | | Nobuo Uematsu | one-winged angel final fantasy vii | *one winged angel
+Final Fantasy X | To Zanarkand | 2001 | T c | | Nobuo Uematsu | to zanarkand final fantasy x | *zanarkand
+Pokémon Rouge et Bleu | Opening | 1996 | T c | | Junichi Masuda | pokemon red blue opening theme | *pokemon red
+Tomb Raider | Tomb Raider Theme | 1996 | T c | | Nathan McCree | tomb raider main theme nathan mccree | *tomb raider theme
+Metal Gear Solid 2 | Metal Gear Solid Main Theme | 2001 | T c | | Harry Gregson-Williams | metal gear solid main theme | *metal gear solid theme
+Silent Hill 2 | Theme of Laura | 2001 | T c | | Akira Yamaoka | akira yamaoka theme of laura | *theme of laura
+Halo | Halo Theme | 2001 | T c | | Martin O'Donnell | martin o'donnell halo theme | *halo theme
+Kingdom Hearts | Simple and Clean | 2002 | T i | | Hikaru Utada | utada simple and clean | *simple and clean
+Les Sims | Les Sims Theme | 2000 | T c | | Jerry Martin | the sims theme | *the sims
+Super Mario Galaxy | Gusty Garden Galaxy | 2007 | T c | | Mahito Yokota | gusty garden galaxy | *gusty garden
+Wii Sports | Wii Sports Theme | 2006 | T c | | Kazumi Totaka | wii sports theme | *wii sports
+Assassin's Creed II | Ezio's Family | 2009 | T c | | Jesper Kyd | jesper kyd ezio's family | *ezios family
+God of War | God of War | 2018 | T c | | Bear McCreary | bear mccreary god of war | god of war
+World of Warcraft | Legends of Azeroth | 2004 | T c | | Jason Hayes | legends of azeroth world of warcraft | *legends of azeroth
+Portal | Still Alive | 2007 | T i | | Ellen McLain | still alive portal ellen mclain | *still alive
+Mirror's Edge | Still Alive | 2008 | T i | | Lisa Miskovsky | lisa miskovsky still alive | still alive
+Skyrim | Dragonborn | 2011 | T c | | Jeremy Soule | jeremy soule dragonborn skyrim | *dragonborn
+Uncharted 2 | Nate's Theme 2.0 | 2009 | T c | | Greg Edmonson | greg edmonson nate's theme uncharted | *nates theme
+Civilization IV | Baba Yetu | 2005 | T c | | Christopher Tin | christopher tin baba yetu | *baba yetu
+Angry Birds | Angry Birds Main Theme | 2009 | T c | | Ari Pulkkinen | angry birds main theme | *angry birds theme
+Minecraft | Sweden | 2011 | T c | | C418
+GTA San Andreas | Theme from San Andreas | 2004 | T c | | Michael Hunter | grand theft auto san andreas theme | *san andreas
+GTA V | Welcome to Los Santos | 2013 | T c | | Oh No | welcome to los santos grand theft auto v | *los santos
+Red Dead Redemption | Far Away | 2010 | T i | | José González | jose gonzalez far away red dead redemption | *far away
+Red Dead Redemption 2 | Unshaken | 2018 | T i | | D'Angelo | d'angelo unshaken | unshaken
+Undertale | Megalovania | 2015 | T c | | Toby Fox
+Life Is Strange | To All of You | 2015 | T i | | Syd Matters
+Nier : Automata | Weight of the World | 2017 | T c | | Keiichi Okabe | weight of the world nier automata | *weight of the world
+Ori and the Blind Forest | Ori, Lost in the Storm | 2015 | T c | | Gareth Coker | gareth coker ori lost in the storm | *lost in the storm
+Journey | Nascence | 2012 | T c | | Austin Wintory
+Cuphead | Floral Fury | 2017 | T c | | Kristofer Maddigan
+Hollow Knight | Hollow Knight | 2017 | T c | | Christopher Larkin | christopher larkin hollow knight | *hollow knight
+Persona 5 | Life Will Change | 2016 | T i | | Lyn | persona 5 life will change lyn | *life will change
+League of Legends | Legends Never Die | 2017 | T i | | Against the Current | legends never die league of legends against the current | *legends never die
+Zelda : Breath of the Wild | Main Theme | 2017 | T c | | Manaka Kataoka | breath of the wild main theme | *breath of the wild
+Cyberpunk 2077 | Never Fade Away | 2020 | T i | | SAMURAI | samurai never fade away cyberpunk | *never fade away
+Final Fantasy XVI | Away | 2023 | T c | | Masayoshi Soken | final fantasy xvi away soken | *away
+Elden Ring | Elden Ring | 2022 | T c | | Tsukasa Saitoh | elden ring main theme | *elden ring
+Among Us | Among Us Theme | 2018 | T x | | | among us main theme | *among us
+Clair Obscur : Expedition 33 | Lumière | 2025 | T c | | Lorien Testard | lorien testard lumiere clair obscur | *lumiere
+It Takes Two | It Takes Two | 2021 | T c | | Gustaf Grefberg | it takes two soundtrack gustaf grefberg | it takes two
+Beyond Good & Evil | Home Sweet Home | 2003 | T c | | Christophe Héral | christophe heral beyond good and evil home sweet home | home sweet home
+Rayman Origins | The Lums of the Water | 2011 | T c | | Christophe Héral | christophe heral rayman origins | *lums
 `;
 
 /* QUESTIONS : Question | bonne réponse | faux | faux | faux | faux // petite explication (facultative)
@@ -1149,9 +1991,112 @@ Quel groupe chante « All Star » au début de « Shrek » ? | Smash Mouth | Bli
 == anime 2020
 Quel groupe chante « Enemy », le générique d'« Arcane » ? | Imagine Dragons | Linkin Park | Twenty One Pilots | OneRepublic | Coldplay
 De qui ne faut-il pas parler dans « Encanto » ? | Bruno | Diego | Miguel | Pedro | Carlos
+== jazz 1960
+{Trompette} De quel instrument Louis Armstrong jouait-il ? | {Trompette} | {Saxophone} | {Piano} | {Violon} | {Accordéon}
+{Saxophone} De quel instrument John Coltrane jouait-il ? | {Saxophone} | {Trompette} | {Piano} | {Guitare} | {Violon}
+Dans quelle ville américaine le jazz est-il né ? | La Nouvelle-Orléans | New York | Chicago | Memphis | Nashville
+Quel chanteur est surnommé « The King » ? | Elvis Presley | Chuck Berry | Frank Sinatra | Little Richard | Jerry Lee Lewis
+Quel était le surnom de Frank Sinatra ? | The Voice | The King | The Duke | Satchmo | The Boss // The Duke, c'est Duke Ellington, et Satchmo, Louis Armstrong.
+{Guitare} Quel guitariste a créé le jazz manouche ? | Django Reinhardt | B.B. King | Biréli Lagrène | Chuck Berry | Sacha Distel
+Comment B.B. King appelait-il sa guitare ? | Lucille | Betty | Marilyn | Rosie | Georgia
+Comment s'appelait la maison d'Elvis Presley à Memphis ? | Graceland | Neverland | Paisley Park | Dollywood | Sun House
+Comment appelle-t-on l'improvisation chantée avec des syllabes, chère à Ella Fitzgerald ? | Le scat | Le slam | Le yodel | Le falsetto | Le gospel
+== jazz 2000
+De quel musicien indien Norah Jones est-elle la fille ? | Ravi Shankar | A.R. Rahman | Zakir Hussain | Ravi Coltrane | Trilok Gurtu
+== country 1970
+Quelle ville est la capitale de la country ? | Nashville | Memphis | Austin | Dallas | Atlanta
+Quelle chanteuse a son propre parc d'attractions, Dollywood ? | Dolly Parton | Shania Twain | Joan Baez | Loretta Lynn | Emmylou Harris
+Quel chanteur était surnommé « l'homme en noir » ? | Johnny Cash | Willie Nelson | Kenny Rogers | Bob Dylan | Roy Orbison
+Quel chanteur folk a reçu le prix Nobel de littérature en 2016 ? | Bob Dylan | Leonard Cohen | Neil Young | Cat Stevens | Paul Simon
+De quel pays venait Leonard Cohen ? | {Canada} | {États-Unis} | {Royaume-Uni} | {Irlande} | {Australie}
+== country 1990
+De quel pays vient le groupe Rednex (« Cotton Eye Joe ») ? | {Suède} | {États-Unis} | {Pays-Bas} | {Allemagne} | {Canada}
+== country 2020
+Quel album country Beyoncé a-t-elle sorti en 2024 ? | Cowboy Carter | Renaissance | Lemonade | Texas Queen | Homecoming
+== kpop 2010
+{Corée du Sud} Que veut dire le « K » de K-pop ? | Korean (coréen) | King | Kids | Karaoke | Kyoto
+Combien de chanteuses forment BLACKPINK ? | 4 | 3 | 5 | 7 | 9
+Comment s'appellent les fans de BTS ? | Les ARMY | Les BLINK | Les Swifties | Les ONCE | Les STAY // BLINK, ce sont les fans de BLACKPINK.
+{Danse} Quel animal imite la danse de « Gangnam Style » ? | Le cheval | Le poulet | Le kangourou | Le singe | Le crabe
+Que désigne Gangnam ? | Un quartier de Séoul | Un plat coréen | Une danse traditionnelle | Une marque de voiture | Un dieu coréen
+== kpop 2020
+De quel pays vient LISA, de BLACKPINK ? | {Thaïlande} | {Corée du Sud} | {Japon} | {Viêt Nam} | {Chine}
+De quel dessin animé « Idol » de YOASOBI est-elle le générique ? | Oshi no Ko | Demon Slayer | One Piece | Spy x Family | Chainsaw Man
+Comment s'appelle un appel de fans rythmé pendant un concert de K-pop ? | Un fanchant | Un light stick | Un comeback | Un bias | Un maknae
+== fete 1970
+Quelle danse fait-on en file, les mains sur les épaules, avec La Bande à Basile ? | La chenille | Le madison | La macarena | Le twist | Le tango
+Quelles lettres forme-t-on avec les bras sur le tube des Village People ? | Y, M, C et A | D, I, S et C | F, B, I | U, S et A | A, B, B et A
+== fete 1990
+{Danse} Quel tube de l'été 1996 a une chorégraphie avec les mains et les hanches ? | Macarena | Lambada | Samba de Janeiro | Ketchup Song | Tubthumping
+De quel pays venait le duo Los del Río ? | {Espagne} | {Mexique} | {Portugal} | {Cuba} | {Colombie}
+Quel tube de Gala est devenu un chant de supporters de foot ? | Freed from Desire | Come into My Life | Let a Boy Cry | Suddenly | Everyone Has Inside
+== fete 2000
+Qu'est-ce qui est « serré au fond de la boîte » chez Patrick Sébastien ? | Les sardines | Les anchois | Les serviettes | Les petits pois | Les danseurs
+== noel 1960
+Quel chanteur interprète « Petit papa Noël » depuis 1946 ? | Tino Rossi | Charles Trenet | Bing Crosby | Luis Mariano | Georges Guétary
+{Glaçon} Quel chanteur a rendu « White Christmas » célèbre ? | Bing Crosby | Frank Sinatra | Dean Martin | Elvis Presley | Nat King Cole
+Dans quelle langue sont les couplets de « Feliz Navidad » ? | En espagnol et en anglais | En portugais et en italien | En latin | En français et en espagnol | En catalan
+De quelle couleur est le nez du renne Rudolph ? | Rouge | Bleu | Noir | Vert | Doré
+== noel 1980
+Pour quel pays Band Aid a-t-il chanté en 1984 ? | {Éthiopie} | {Kenya} | {Mali} | {Ghana} | {Nigeria}
+Quel musicien a réuni Band Aid ? | Bob Geldof | Bono | Sting | George Michael | Phil Collins
+== noel 1990
+{Cloche} Quelle chanteuse est surnommée « la reine de Noël » ? | Mariah Carey | Céline Dion | Whitney Houston | Kylie Minogue | Kelly Clarkson
+== noel 2010
+Quel chanteur canadien a sorti l'album « Christmas » en 2011 ? | Michael Bublé | Justin Bieber | Bryan Adams | Drake | Garou
+== eurovision 1970
+Quelle chanteuse a offert à la France sa victoire de 1977 ? | Marie Myriam | Séverine | France Gall | Frida Boccara | Isabelle Aubret
+Pour quel pays France Gall a-t-elle gagné en 1965 ? | {Luxembourg} | {France} | {Belgique} | {Suisse} | {Italie}
+== eurovision 1980
+Pour quel pays Céline Dion a-t-elle gagné en 1988 ? | {Suisse} | {Canada} | {France} | {Belgique} | {Luxembourg}
+Quel âge avait Sandra Kim quand elle a gagné pour la Belgique en 1986 ? | 13 ans | 15 ans | 16 ans | 18 ans | 20 ans
+Quel chanteur a gagné deux fois l'Eurovision comme interprète, en 1980 et 1987 ? | Johnny Logan | Cliff Richard | Toto Cutugno | Alexander Rybak | Domenico Modugno
+== eurovision 1990
+Quel pays a gagné trois fois de suite, de 1992 à 1994 ? | {Irlande} | {Suède} | {Royaume-Uni} | {Norvège} | {Italie}
+== eurovision 2000
+{Violon} Pour quel pays Alexander Rybak a-t-il gagné avec son violon en 2009 ? | {Norvège} | {Suède} | {Islande} | {Finlande} | {Danemark}
+{Diable} Quel groupe déguisé en monstres a gagné en 2006 ? | Lordi | Rammstein | Gwar | Kiss | Slipknot
+De quel pays vient Lordi ? | {Finlande} | {Suède} | {Norvège} | {Estonie} | {Islande}
+== eurovision 2010
+Quel pays a gagné avec Conchita Wurst en 2014 ? | {Autriche} | {Allemagne} | {Suisse} | {Pays-Bas} | {Suède}
+Quel pays a gagné avec Salvador Sobral en 2017 ? | {Portugal} | {Espagne} | {Brésil} | {Italie} | {Croatie}
+== eurovision 2020
+Quelle chanteuse a gagné l'Eurovision deux fois, en 2012 et 2023 ? | Loreen | Lena | Netta | Ruslana | Carola
+Pour quel pays Nemo a-t-il gagné en 2024 ? | {Suisse} | {Autriche} | {Suède} | {Allemagne} | {Pays-Bas}
+Quelle est la note la plus haute donnée par un pays à l'Eurovision ? | 12 points | 10 points | 15 points | 20 points | 100 points
+== jeu 1980
+Quel compositeur a écrit les musiques de Super Mario et de Zelda ? | Koji Kondo | Nobuo Uematsu | Junichi Masuda | Joe Hisaishi | Yoko Shimomura
+{Russie} De quel pays vient l'air traditionnel de Tetris ? | {Russie} | {Pologne} | {Japon} | {Grèce} | {Égypte}
+== jeu 1990
+Quel compositeur est célèbre pour les Final Fantasy ? | Nobuo Uematsu | Koji Kondo | Hans Zimmer | Akira Yamaoka | Jeremy Soule
+De quel instrument Link joue-t-il dans un Zelda de 1998 ? | L'ocarina | La harpe | La guitare | Le tambour | Le violon
+Quel thème de Street Fighter II est réputé « aller avec tout » ? | Celui de Guile | Celui de Ryu | Celui de Ken | Celui de Blanka | Celui de Chun-Li
+== jeu 2000
+Quelle récompense « Baba Yetu », de Civilization IV, a-t-elle été la première musique de jeu à gagner ? | Un Grammy Award | Un Oscar | Une Victoire de la musique | Un Emmy Award | Un Golden Globe
+{Guitare} Quel jeu se joue avec une fausse guitare en plastique ? | Guitar Hero | Just Dance | SingStar | Beat Saber | Dance Dance Revolution
+== jeu 2010
+Quel compositeur a écrit les musiques douces de Minecraft ? | C418 | Toby Fox | Daft Punk | Kevin MacLeod | Jesper Kyd
+Qui a créé Undertale et composé « Megalovania » ? | Toby Fox | C418 | Notch | Jonathan Blow | Hideo Kojima
+== jeu 2020
+Quel studio français a créé « Clair Obscur : Expedition 33 » ? | Sandfall Interactive | Ubisoft | Arkane | Quantic Dream | Dontnod
+== comedie 1970
+Qui a composé la musique de « Starmania » ? | Michel Berger | Luc Plamondon | Jean-Jacques Goldman | Michel Legrand | Richard Cocciante // Luc Plamondon en a écrit les paroles.
+Quel animal est au centre de l'histoire d'« Émilie Jolie », dans la chanson d'Henri Salvador ? | Un hérisson | Un lapin | Un raton laveur | Une autruche | Un chat
+== comedie 1980
+D'après quel écrivain a-t-on créé « Les Misérables » ? | Victor Hugo | Émile Zola | Alexandre Dumas | Honoré de Balzac | Gaston Leroux
+Quelle comédie musicale se passe sous l'opéra Garnier ? | Le Fantôme de l'Opéra | Cats | Notre-Dame de Paris | Chicago | Hair
+== comedie 1990
+Qui jouait Quasimodo dans « Notre-Dame de Paris » en 1998 ? | Garou | Bruno Pelletier | Patrick Fiori | Daniel Lavoie | Luck Mervil
+Qui jouait Esmeralda dans « Notre-Dame de Paris » en 1998 ? | Hélène Ségara | Julie Zenatti | Lara Fabian | Natasha St-Pier | Hélène Rollès
+== comedie 2000
+Qui jouait Louis XIV dans « Le Roi Soleil » ? | Emmanuel Moire | Christophe Maé | Merwan Rim | Damien Sargue | Florent Mothe
+== comedie 2010
+Quel personnage historique raconte la comédie musicale « Hamilton » ? | Un père fondateur des États-Unis | Un pilote de Formule 1 | Un roi d'Angleterre | Un président français | Un explorateur
+== rebus 1960
+{Bague}{Feu} Quelle chanson se cache dans ces images ? | Ring of Fire | Jolene | Suzanne | Wild World | Santiano
 `;
 
 /* Numéros Deezer vérifiés (facultatif : sans numéro, le jeu cherche la chanson par son nom). */
 window.CHANSONS_ID = {};
 
-window.QCM_IMAGES = {"Accordéon": "accordeon", "Afrique du Sud": "afrique-du-sud", "Algérie": "algerie", "Allemagne": "allemagne", "Argentine": "argentine", "Australie": "australie", "Autriche": "autriche", "Ballon gonflable": "ballon-gonflable", "Banane": "banane", "Belgique": "belgique", "Boisson chaude": "boisson-chaude", "Bonbon": "bonbon", "Bouche": "bouche", "Bougie": "bougie", "Brique": "brique", "Brésil": "bresil", "Bébé": "bebe", "Cameroun": "cameroun", "Canada": "canada", "Casque audio": "casque-audio", "Chameau": "chameau", "Chaussure": "chaussure", "Chauve-souris": "chauve-souris", "Chine": "chine", "Citrouille d'Halloween": "citrouille-d-halloween", "Cloche": "cloche", "Colombie": "colombie", "Corée du Sud": "coree-du-sud", "Couronne": "couronne", "Croatie": "croatie", "Cuba": "cuba", "Côte d'Ivoire": "cote-d-ivoire", "Cœur rouge": "coeur-rouge", "Cœur violet": "coeur-violet", "Danemark": "danemark", "Danse": "danse", "Diable": "diable", "Dynamite": "dynamite", "Escarpin": "escarpin", "Espagne": "espagne", "Estonie": "estonie", "Femme": "femme", "Feu": "feu", "Finlande": "finlande", "Fleur de cerisier": "fleur-de-cerisier", "France": "france", "Fumée": "fumee", "Gant de boxe": "gant-de-boxe", "Ghana": "ghana", "Glace": "glace", "Glaçon": "glacon", "Grèce": "grece", "Guitare": "guitare", "Haut-de-forme": "haut-de-forme", "Haut-parleur": "haut-parleur", "Homme": "homme", "Horloge": "horloge", "Hôtel": "hotel", "Irlande": "irlande", "Islande": "islande", "Italie": "italie", "Jamaïque": "jamaique", "Japon": "japon", "Joker": "joker", "Kenya": "kenya", "Liban": "liban", "Lion": "lion", "Lunettes de soleil": "lunettes-de-soleil", "Luxembourg": "luxembourg", "Mali": "mali", "Maroc": "maroc", "Mexique": "mexique", "Nigeria": "nigeria", "Norvège": "norvege", "Note de musique": "note-de-musique", "Nouvelle-Zélande": "nouvelle-zelande", "Nuage": "nuage", "Orage": "orage", "Papillon": "papillon", "Paquebot": "paquebot", "Parapluie": "parapluie", "Pays-Bas": "pays-bas", "Permis": "permis", "Piano": "piano", "Planète Terre": "planete-terre", "Pleine lune": "pleine-lune", "Pluie": "pluie", "Point d'interrogation": "point-d-interrogation", "Pologne": "pologne", "Pop-corn": "pop-corn", "Portugal": "portugal", "Poupées": "poupees", "Radioactif": "radioactif", "Reine": "reine", "Robot": "robot", "Rose": "rose", "Royaume-Uni": "royaume-uni", "Russie": "russie", "Saxophone": "saxophone", "Sel": "sel", "Smartphone": "smartphone", "Soleil": "soleil", "Sourire": "sourire", "Suisse": "suisse", "Suède": "suede", "Sénégal": "senegal", "Tablette de chocolat": "tablette-de-chocolat", "Tambour": "tambour", "Taxi": "taxi", "Tente": "tente", "Thaïlande": "thailande", "Tigre": "tigre", "Tour Eiffel": "tour-eiffel", "Tournesol": "tournesol", "Trompette": "trompette", "Téléphone": "telephone", "Vague": "vague", "Vent": "vent", "Violon": "violon", "Visage": "visage", "Viêt Nam": "viet-nam", "Voiture": "voiture", "Zombie": "zombie", "Échelle": "echelle", "Éclair": "eclair", "École": "ecole", "Écosse": "ecosse", "Église": "eglise", "Égypte": "egypte", "États-Unis": "etats-unis", "Éthiopie": "ethiopie", "Œil": "oeil"};
+window.QCM_IMAGES = {"Accordéon": "accordeon", "Afrique du Sud": "afrique-du-sud", "Algérie": "algerie", "Allemagne": "allemagne", "Argentine": "argentine", "Australie": "australie", "Autriche": "autriche", "Ballon gonflable": "ballon-gonflable", "Banane": "banane", "Belgique": "belgique", "Boisson chaude": "boisson-chaude", "Bonbon": "bonbon", "Bouche": "bouche", "Bougie": "bougie", "Brique": "brique", "Brésil": "bresil", "Bébé": "bebe", "Cameroun": "cameroun", "Canada": "canada", "Casque audio": "casque-audio", "Chameau": "chameau", "Chaussure": "chaussure", "Chauve-souris": "chauve-souris", "Chine": "chine", "Citrouille d'Halloween": "citrouille-d-halloween", "Cloche": "cloche", "Colombie": "colombie", "Corée du Sud": "coree-du-sud", "Couronne": "couronne", "Croatie": "croatie", "Cuba": "cuba", "Côte d'Ivoire": "cote-d-ivoire", "Cœur rouge": "coeur-rouge", "Cœur violet": "coeur-violet", "Danemark": "danemark", "Danse": "danse", "Diable": "diable", "Dynamite": "dynamite", "Escarpin": "escarpin", "Espagne": "espagne", "Estonie": "estonie", "Femme": "femme", "Feu": "feu", "Finlande": "finlande", "Fleur de cerisier": "fleur-de-cerisier", "France": "france", "Fumée": "fumee", "Gant de boxe": "gant-de-boxe", "Ghana": "ghana", "Glace": "glace", "Glaçon": "glacon", "Grèce": "grece", "Guitare": "guitare", "Haut-de-forme": "haut-de-forme", "Haut-parleur": "haut-parleur", "Homme": "homme", "Horloge": "horloge", "Hôtel": "hotel", "Irlande": "irlande", "Islande": "islande", "Italie": "italie", "Jamaïque": "jamaique", "Japon": "japon", "Joker": "joker", "Kenya": "kenya", "Liban": "liban", "Lion": "lion", "Lunettes de soleil": "lunettes-de-soleil", "Luxembourg": "luxembourg", "Mali": "mali", "Maroc": "maroc", "Mexique": "mexique", "Nigeria": "nigeria", "Norvège": "norvege", "Note de musique": "note-de-musique", "Nouvelle-Zélande": "nouvelle-zelande", "Nuage": "nuage", "Orage": "orage", "Papillon": "papillon", "Paquebot": "paquebot", "Parapluie": "parapluie", "Pays-Bas": "pays-bas", "Permis": "permis", "Piano": "piano", "Planète Terre": "planete-terre", "Pleine lune": "pleine-lune", "Pluie": "pluie", "Point d'interrogation": "point-d-interrogation", "Pologne": "pologne", "Pop-corn": "pop-corn", "Portugal": "portugal", "Poupées": "poupees", "Radioactif": "radioactif", "Reine": "reine", "Robot": "robot", "Rose": "rose", "Royaume-Uni": "royaume-uni", "Russie": "russie", "Saxophone": "saxophone", "Sel": "sel", "Smartphone": "smartphone", "Soleil": "soleil", "Sourire": "sourire", "Suisse": "suisse", "Suède": "suede", "Sénégal": "senegal", "Tablette de chocolat": "tablette-de-chocolat", "Tambour": "tambour", "Taxi": "taxi", "Tente": "tente", "Thaïlande": "thailande", "Tigre": "tigre", "Tour Eiffel": "tour-eiffel", "Tournesol": "tournesol", "Trompette": "trompette", "Téléphone": "telephone", "Vague": "vague", "Vent": "vent", "Violon": "violon", "Visage": "visage", "Viêt Nam": "viet-nam", "Voiture": "voiture", "Zombie": "zombie", "Échelle": "echelle", "Éclair": "eclair", "École": "ecole", "Écosse": "ecosse", "Église": "eglise", "Égypte": "egypte", "États-Unis": "etats-unis", "Éthiopie": "ethiopie", "Œil": "oeil", "Bague": "bague"};
