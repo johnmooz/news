@@ -14,6 +14,7 @@ window.PIANOLA_LIB=[
 ["bach-clavier-bien-tempere-i-prelude-no-1-en-","Clavier bien tempéré I – Prélude no 1 en do majeur","Johann Sebastian Bach",["tubes","baroque"],2,140,"BWV 846","domaine public","Mutopia Project, Tobias Erbsland"],
 ["chopin-nocturne-op-9-no-2","Nocturne op. 9 no 2","Frédéric Chopin",["tubes","romantique","jeu"],4,202,"op. 9, no 2","CC BY-SA 4.0","Mutopia Project, Renato Biolcati Rinaldi","Eternal Sonata, BioShock Infinite, Mega Man Legends"],
 ["russie-korobeiniki","Korobeïniki","Traditionnel (Russie)",["folk","tubes","jeu"],2,40,"","domaine public","arrangement facile Pianola","Tetris"],
+["haendel-passacaille-en-sol-mineur","Passacaille en sol mineur (version Pianola)","Georg Friedrich Haendel",["tubes","baroque"],3,99,"d’après HWV 432","domaine public","variations écrites pour Pianola"],
 ["bach-menuet-en-sol-petit-livre-danna-magdale","Menuet en sol (Petit livre d’Anna Magdalena)","Johann Sebastian Bach",["tubes","debut","danse","baroque"],2,41,"BWV Anh. 114","domaine public","Mutopia Project, Allen Garvin"],
 ["fils-le-beau-danube-bleu-theme","Le Beau Danube bleu (thème)","Johann Strauss fils",["tubes","danse","romantique","film","serie"],2,39,"op. 314","CC BY-SA 4.0","Mutopia Project, Nikos Kouremenos","2001, l’Odyssée de l’espace, la série Squid Game"],
 ["chopin-prelude-no-4","Prélude no 4","Frédéric Chopin",["tubes","romantique","film"],2,108,"op. 28","domaine public","Mutopia Project, Magnus Lewis-Smith","Cinq pièces faciles"],
