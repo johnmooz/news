@@ -97,5 +97,6 @@ public class Principal extends Activity {
     }
     private class Pont { @JavascriptInterface public void demarrer() { piano.demarrer(); }
         @JavascriptInterface public boolean sortie() { return piano.sortie(); }
-        @JavascriptInterface public void envoyer(int a, int b, int v) { piano.envoyer(a, b, v); } }
+        @JavascriptInterface public void envoyer(int a, int b, int v) { piano.envoyer(a, b, v); }
+        @JavascriptInterface public void octets(String t) { String[] x = t.split(" "); byte[] d = new byte[x.length]; for (int i = 0; i < d.length; i++) d[i] = (byte) Integer.parseInt(x[i]); piano.longMessage(d); } }
 }

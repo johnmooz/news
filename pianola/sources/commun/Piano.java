@@ -32,6 +32,11 @@ public class Piano{
  /** Envoie un message court (note enfoncée ou relâchée) au piano. */
  public synchronized void envoyer(int a,int b,int v){byte[] d={(byte)a,(byte)b,(byte)v};for(MidiInputPort q:sorties.values())try{q.send(d,0,3);}catch(IOException x){}
   UsbDeviceConnection q=prise;UsbEndpoint y=vers;if(sorties.isEmpty()&&q!=null&&y!=null)q.bulkTransfer(y,new byte[]{(byte)((a&255)>>4),d[0],d[1],d[2]},4,100);}
+ /** Envoie un message réservé (F0 … F7), par exemple pour les voyants du piano. */
+ public synchronized void longMessage(byte[] d){for(MidiInputPort q:sorties.values())try{q.send(d,0,d.length);}catch(IOException x){}
+  UsbDeviceConnection q=prise;UsbEndpoint y=vers;if(!sorties.isEmpty()||q==null||y==null)return;
+  byte[] b=new byte[(d.length+2)/3*4];for(int i=0,j=0;i<d.length;i+=3,j+=4){int r=d.length-i;b[j]=(byte)(r>3?4:4+r);for(int k=0;k<3&&k<r;k++)b[j+1+k]=d[i+k];}
+  q.bulkTransfer(y,b,b.length,200);}
  public void arreter(){fini=true;for(MidiInputPort q:sorties.values())try{q.close();}catch(IOException x){}sorties.clear();for(MidiDevice d:ouverts.values())try{d.close();}catch(IOException x){}ouverts.clear();}
  static String js(List<String> n){StringBuilder s=new StringBuilder("[");for(String x:n)s.append(s.length()>1?",":"").append(org.json.JSONObject.quote(x));return s.append("]").toString();}
  static String js(byte[] d,int o,int n){StringBuilder s=new StringBuilder("[");for(int i=0;i<n;i++)s.append(i>0?",":"").append(d[o+i]&255);return s.append("]").toString();}
