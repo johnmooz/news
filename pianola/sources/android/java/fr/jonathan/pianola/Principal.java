@@ -95,5 +95,7 @@ public class Principal extends Activity {
             public void onReceiveValue(String r) { if ("0".equals(r)) finish(); }
         });
     }
-    private class Pont { @JavascriptInterface public void demarrer() { piano.demarrer(); } }
+    private class Pont { @JavascriptInterface public void demarrer() { piano.demarrer(); }
+        @JavascriptInterface public boolean sortie() { return piano.sortie(); }
+        @JavascriptInterface public void envoyer(int a, int b, int v) { piano.envoyer(a, b, v); } }
 }
