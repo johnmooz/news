@@ -2,7 +2,7 @@
 const $=i=>document.getElementById(i),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('pianola.'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('pianola.'+k,JSON.stringify(v))}catch(e){}}};
-const prefs=Object.assign({noms:'fr',vue:'auto',vol:80,transp:0,metro:false,haut:3.2,echo:false,num:true,sortie:'auto',voyants:'deux'},LS.get('prefs',{}));
+const prefs=Object.assign({noms:'fr',vue:'auto',vol:80,transp:0,metro:false,haut:3.2,echo:false,num:true,sortie:'auto',voyants:'deux',mains:false},LS.get('prefs',{}));
 let favs=new Set(LS.get('favs',[])),recent=LS.get('recent',[]);
 const mmss=s=>{s=Math.max(0,Math.round(s));return(s/60|0)+':'+String(s%60).padStart(2,'0')};
 
@@ -103,7 +103,7 @@ function rr(c,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.round
 /* v : {off,nb} = première touche blanche visible et nombre de touches blanches */
 function dessine(cv,S,pos,o){
   const[W,H,dp]=taille(cv);if(!W||!H)return null;const c=cv.getContext('2d');c.setTransform(dp,0,0,dp,0,0);
-  const w=W/o.nb,kh=Math.min(H*.36,Math.max(74,Math.min(w*5.4,H*.3))),ky=H-kh,bw=w*.6,bh=kh*.62;
+  const w=W/o.nb,kh=Math.min(H*.36,Math.max(74,Math.min(w*5.4,H*.3))),ky=H-kh-(o.mains?Math.min(H*.17,kh*.62):0),bw=w*.6,bh=kh*.62;
   const X=p=>(wpos(p)-o.off)*w,rect=p=>NOIR[p%12]?[X(p)+w/2-bw/2+DEC[p%12]*w,bw]:[X(p),w];
   const pps=(ky)/o.haut,p0=Math.max(0,Math.floor(o.off/7)*12-12),p1=Math.min(127,p0+Math.ceil(o.nb/7+3)*12);
   c.fillStyle='#3b0a18';c.fillRect(0,0,W,ky);
@@ -129,7 +129,7 @@ function dessine(cv,S,pos,o){
   const press=o.press||{},want=o.want||null,pul=.55+.45*Math.sin(performance.now()/170);
   const col=p=>press[p]!==undefined?press[p]:on[p]!==undefined?COL[on[p]][0]:null;
   const k0=p=>p>=21&&p<=108,fn=cl(w*.4,9,14),fc=cl(w*.42,8.5,15),deux=!prefs.num||kh-bh-14>=fn+fc+2; // place pour nom et numéro sous les touches noires ?
-  c.fillStyle='#180409';c.fillRect(0,ky,W,kh);
+  c.fillStyle='#180409';c.fillRect(0,ky,W,H-ky);
   for(let p=p0;p<=p1;p++)if(!NOIR[p%12]){const x=X(p);if(x>W||x+w<0)continue;const k=(p>=21&&p<=108)?col(p):null;
     c.fillStyle=k||(p>=21&&p<=108?'#fbf4e6':'#cbb9a4');rr(c,x+.6,ky+3,w-1.2,kh-6+(k?2:0),Math.min(5,w/4));c.fill();c.fillRect(x+.6,ky+3,w-1.2,6);
     if(!k){c.fillStyle='#e0cfb8';c.fillRect(x+1.5,ky+kh-9,w-3,5)}
@@ -140,6 +140,7 @@ function dessine(cv,S,pos,o){
     c.fillStyle='#180409';rr(c,x-1,ky,b+2,bh+2,3);c.fill();c.fillStyle=k||'#33141d';rr(c,x+1,ky,b-2,bh-(k?1:3),3);c.fill();
     if(want&&want.has(p)&&!k){c.globalAlpha=pul;c.fillStyle=COL[want.get(p)][1];rr(c,x+1,ky+bh*.35,b-2,bh*.65-3,3);c.fill();c.globalAlpha=1}}
   c.fillStyle='#b3203f';c.fillRect(0,ky-2,W,6); // feutre rouge
+  if(o.mains)MAINS.dessiner(c,{S,t:pos,X:x=>(x-o.off)*w,rect,w,ky,kh,bh,H,W,dp,col:[COL[0][0],COL[1][0]],actives:o.mains});
   return{W,H,ky,kh,w,bh,bw,rect,pps}}
 function bs(a,t){let i=0,j=a.length;while(i<j){const m=i+j>>1;a[m].t<t?i=m+1:j=m}return i}
 const cadre=(lo,hi)=>({off:wpos(lo),nb:wpos(hi)-wpos(lo)+1});
@@ -194,11 +195,11 @@ $('lv').onchange=$('sort').onchange=()=>{etat.n=40;liste()};
 $('more').onclick=()=>{etat.n+=80;liste()};
 
 /* ───────── Imports (gardés dans ce navigateur) ───────── */
-const CATS=[['','Mes imports seulement'],['film','Films'],['anime','Dessins animés'],['serie','Séries télé'],['jeu','Jeux vidéo'],['moderne','Styles modernes'],['enfants','Chansons d’enfance'],['noel','Noël et fêtes']];
+const CATS=[['','Mes imports seulement'],['film','Films'],['anime','Dessins animés'],['serie','Séries télé'],['jeu','Jeux vidéo'],['moderne','Styles modernes'],['enfants','Chansons d’enfance'],['noel','Noël et fêtes'],['baroque','Baroque'],['classique','Époque classique'],['romantique','Romantique'],['impression','Impressionnistes et modernes'],['jazz','Ragtime et blues']];
 const mem=new Map();let dbp;
 const db=()=>dbp??=new Promise((r,j)=>{try{const q=indexedDB.open('pianola',1);q.onupgradeneeded=()=>q.result.createObjectStore('midi',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)}catch(e){j(e)}});
 async function tx(mode,f){const d=await db();return new Promise((r,j)=>{const t=d.transaction('midi',mode),q=f(t.objectStore('midi'));t.oncomplete=()=>r(q.result);t.onerror=()=>j(t.error)})}
-const fiche=x=>({id:x.id,t:x.t,c:'Fichier importé',th:thDe(x.cat),lv:x.lv,d:x.d,mine:1});
+const fiche=x=>({id:x.id,t:x.t,c:x.a||'Fichier importé',th:thDe(x.cat),lv:x.lv,d:x.d,mine:1});
 function difficulte(S){const n=S.notes.filter(n=>n.h<2);const r=n.length/Math.max(5,S.dur);return r<3.2?1:r<7?2:3}
 function dire(t){$('msg').hidden=!t;$('msg').textContent=t||'';$('msg2').hidden=!t;$('msg2').textContent=t||''}
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)};
@@ -206,9 +207,12 @@ let rang=0;
 const nomDossier=(t,par)=>{t=String(t||'').replace(/\s+/g,' ').trim().slice(0,60);return t?'d:'+(CATS.some(x=>x[0]===par)?par:'')+'/'+t:''};
 const bonneCat=c=>typeof c!=='string'?'':c.startsWith('d:')?nomDossier(libelle(c),parent(c)):CATS.some(x=>x[0]===c)?c:'';
 const choixCats=()=>[...CATS,...dossiers().map(d=>[d,(parent(d)?libelle(parent(d))+' › ':'')+libelle(d)])];
-function ajouter(t,bytes,cat,fav){ // renvoie la fiche, ou null si ce fichier est déjà là
-  const u=new Uint8Array(bytes);for(const x of mem.values())if(x.t===t&&x.bytes.byteLength===u.length&&new Uint8Array(x.bytes).every((v,i)=>v===u[i])){if(cat&&!x.cat)classer([x.id],cat);return null}
-  const m=lireMidi(bytes);repartir(m.tracks);const S=assembler(m),x={id:'i'+Date.now().toString(36)+String(++rang).padStart(5,'0')+Math.random().toString(36).slice(2,5),t,bytes,lv:difficulte(S),d:S.dur,cat:cat||''};
+/* mains choisies pour chaque piste d'un import, gardées avec lui */
+const bonnesMains=m=>Array.isArray(m)&&m.length&&m.every(h=>Number.isInteger(h)&&h>=0&&h<5)?m:null;
+function poser(tr,m){repartir(tr);if(m&&m.length===tr.length)tr.forEach((t,i)=>t.h=m[i])}
+function ajouter(t,bytes,cat,fav,m0,a){ // renvoie la fiche, ou null si ce fichier est déjà là
+  const u=new Uint8Array(bytes);for(const x of mem.values())if(x.t===t&&x.bytes.byteLength===u.length&&new Uint8Array(x.bytes).every((v,i)=>v===u[i])){if(cat&&!x.cat)classer([x.id],cat);if(m0&&!x.m){x.m=m0;tx('readwrite',s=>s.put(x)).catch(()=>{})}return null}
+  const m=lireMidi(bytes);poser(m.tracks,m0);const S=assembler(m),x={id:'i'+Date.now().toString(36)+String(++rang).padStart(5,'0')+Math.random().toString(36).slice(2,5),t,bytes,lv:difficulte(S),d:S.dur,cat:cat||''};if(m0)x.m=m0;if(a)x.a=a;
   mem.set(x.id,x);tx('readwrite',s=>s.put(x)).catch(()=>{});const k=fiche(x);mine.unshift(k);byId.set(k.id,k);if(fav){favs.add(k.id);LS.set('favs',[...favs])}return k}
 function classer(ids,cat){for(const id of ids){const x=mem.get(id),k=byId.get(id);if(!x||!k)continue;x.cat=cat;k.th=thDe(cat);delete k.k;tx('readwrite',s=>s.put(x)).catch(()=>{})}}
 async function importer(files){
@@ -216,7 +220,7 @@ async function importer(files){
   for(const f of files){try{const bytes=await f.arrayBuffer();
       if(new Uint8Array(bytes,0,Math.min(1,bytes.byteLength))[0]===123){ // une sauvegarde de Pianola
         const o=JSON.parse(new TextDecoder().decode(bytes));if(o.pianola!==1||!Array.isArray(o.morceaux))throw Error('ce n’est pas une sauvegarde de Pianola.');
-        for(const x of o.morceaux.slice().reverse())try{const c=bonneCat(x.cat);cats.add(c);ajouter(String(x.t).slice(0,200),Uint8Array.from(atob(x.b),c=>c.charCodeAt(0)).buffer,c,!!x.fav)?restaure++:deja++}catch(e){bad.push(String(x.t))}
+        for(const x of o.morceaux.slice().reverse())try{const c=bonneCat(x.cat);cats.add(c);ajouter(String(x.t).slice(0,200),Uint8Array.from(atob(x.b),c=>c.charCodeAt(0)).buffer,c,!!x.fav,bonnesMains(x.m),typeof x.a==='string'?x.a.slice(0,80):'')?restaure++:deja++}catch(e){bad.push(String(x.t))}
         continue}
       const k=ajouter(f.name.replace(/(\.(midi?|kar|rmi))+$/i,'').replace(/_+/g,' ').trim()||'Sans titre',bytes);k?neufs.push(k.id):deja++}catch(e){bad.push(f.name+' : '+e.message)}}
   rafr();const pl=(n,m)=>n+' morceau'+(n>1?'x':'')+' '+m+(n>1?'s':'');
@@ -230,7 +234,7 @@ function ranger(ids){$('sh').textContent='Ranger '+(ids.length>1?'ces '+ids.leng
   $('ndok').onclick=()=>{const c=nomDossier($('nd').value,$('ndp').value);if(!c)return $('nd').focus();classer(ids,c);fermeR();etat.th=c;rafr();$('find').scrollIntoView()};$('nd').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')$('ndok').click()};
   $('sheet').hidden=false;$('sx').focus();$('sb').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const c=b.dataset.c;classer(ids,c);fermeR();if(c)etat.th=c;rafr();$('find').scrollIntoView()})}
 /* sauvegarde de tous les imports dans un fichier */
-function sauver(){const o={pianola:1,date:new Date().toISOString(),morceaux:[...mem.values()].map(x=>({t:x.t,cat:x.cat||'',fav:favs.has(x.id)?1:0,b:b64(new Uint8Array(x.bytes))}))};
+function sauver(){const o={pianola:1,date:new Date().toISOString(),morceaux:[...mem.values()].map(x=>({t:x.t,cat:x.cat||'',fav:favs.has(x.id)?1:0,...(x.m&&{m:x.m}),...(x.a&&{a:x.a}),b:b64(new Uint8Array(x.bytes))}))};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='Pianola_mes_musiques.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);dire('')}
 $('sauve').onclick=sauver;$('trie').onclick=()=>ranger([...mem.values()].filter(x=>!x.cat).map(x=>x.id));
 $('imp').onclick=()=>{audio();$('file').click()};
@@ -257,7 +261,7 @@ function ui(){
   $('play').innerHTML=playing?P('M6 4h4v16H6zM14 4h4v16h-4z'):P('M7 4l13 8-13 8z');$('play').setAttribute('aria-label',playing?'Pause':'Lecture');
   $('sp').textContent=Math.round(speed*100)+' %';$('mE').setAttribute('aria-pressed',mode==='E');$('mP').setAttribute('aria-pressed',mode==='P');
   $('hr').setAttribute('aria-pressed',mains[0]);$('hl').setAttribute('aria-pressed',mains[1]);
-  $('loop').setAttribute('aria-pressed',!!loop);$('loopz').hidden=!loop;
+  $('hm').setAttribute('aria-pressed',!!prefs.mains);$('loop').setAttribute('aria-pressed',!!loop);$('loopz').hidden=!loop;
   if(loop&&S){const b=loop.b??S.dur;$('loopz').style.left=loop.a/S.dur*100+'%';$('loopz').style.width=(b-loop.a)/S.dur*100+'%'}}
 let tipT;function tip(t,ms=3200){clearTimeout(tipT);$('tip').hidden=!t;$('tip').textContent=t||'';if(t&&ms)tipT=setTimeout(()=>$('tip').hidden=true,ms)}
 function portes(){gates=[];if(mode==='P')for(const n of S.notes){if(!moi(n))continue;const g=gates[gates.length-1];if(g&&n.t-g.t<.045)g.need.set(n.p+prefs.transp,n.h);else gates.push({t:n.t,need:new Map([[n.p+prefs.transp,n.h]]),hit:new Set()})}caler()}
@@ -333,7 +337,7 @@ let demo=null,dt0=0;
 function frame(){requestAnimationFrame(frame);
   if(!$('player').hidden&&S){const t=now();cadrer();
     const want=mode==='P'&&playing&&gi<gates.length&&(wait||gates[gi].t-t<.05)?new Map([...gates[gi].need].filter(([p])=>!gates[gi].hit.has(p))):null;
-    geo=dessine(cv,S,t,{...vue,tr:prefs.transp,haut:prefs.haut,press,want,dim:n=>n.h<2&&!mains[n.h]});
+    geo=dessine(cv,S,t,{...vue,tr:prefs.transp,haut:prefs.haut,press,want,dim:n=>n.h<2&&!mains[n.h],mains:prefs.mains&&mains});
     if(document.activeElement!==$('seek')||playing)$('seek').value=cl(t/S.dur,0,1)*1000;$('t0').textContent=mmss(cl(t,0,S.dur));
   }else if(demo&&$('demo').getBoundingClientRect().bottom>0){const still=matchMedia('(prefers-reduced-motion:reduce)').matches;const t=still?6:((performance.now()-dt0)/1000)%Math.min(demo.dur,60);
     const W=$('demo').clientWidth;let lo=demo.et[0],hi=demo.et[1];dessine($('demo'),demo,t,{...cadre(lo,hi),tr:0,haut:3,sansNoms:true})}}
@@ -342,7 +346,7 @@ async function ouvrir(id){
   audio();const f=byId.get(id);if(!f)return;const j=++jeton;cur=f;playing=false;silence();S=null;
   $('player').hidden=false;document.body.style.overflow='hidden';$('pt').textContent=f.t;$('pc').textContent=f.c+(f.op?' · '+f.op:'');$('end').hidden=true;$('choix').hidden=true;tip('Ouverture…',0);
   if(location.hash!=='#jouer')try{history.pushState(null,'','#jouer')}catch(e){location.hash='jouer'}
-  try{M=await charge(id);if(j!==jeton)return;repartir(M.tracks);prepare()}catch(e){if(j===jeton)tip('Ce morceau n’a pas pu s’ouvrir. '+(e.message||''),0);console.error(e);return}
+  try{M=await charge(id);if(j!==jeton)return;poser(M.tracks,mem.get(id)?.m);prepare()}catch(e){if(j===jeton)tip('Ce morceau n’a pas pu s’ouvrir. '+(e.message||''),0);console.error(e);return}
   speed=1;loop=null;mains=[true,true];pos=0;score={ok:0,ko:0};cible=null;$('t1').textContent=mmss(S.dur);portes();cadrer(true);ui();tip('');
   if(window.__ra)window.__ra.chanson?.();
   recent=[id,...recent.filter(x=>x!==id)].slice(0,12);LS.set('recent',recent);choix()}
@@ -354,7 +358,7 @@ function etatPiano(){const e=$('cps');if(!e)return;const ok=piano.n||micro.on,io
 function lancer(m){$('choix').hidden=true;if(mode!==m){mode=m;portes()}score={ok:0,ko:0};pos=0;ui();jouer()}
 $('cE').onclick=()=>lancer('E');$('cP').onclick=()=>lancer('P');
 $('cusb').onclick=async()=>{audio();await piano.connecte()};$('cmic').onclick=()=>micro.demarre();
-function prepare(){S=assembler(M);S.et=etendue(S.notes,prefs.transp)}
+function prepare(){S=assembler(M);S.et=etendue(S.notes,prefs.transp);MAINS.doigter(S,prefs.transp)}
 function quitter(){jeton++;pause();silence();$('player').hidden=true;$('sheet').hidden=true;document.body.style.overflow='';S=null;if(location.hash==='#jouer')try{history.replaceState(null,'','#')}catch(e){}rafr()}
 addEventListener('popstate',()=>{if(location.hash!=='#jouer'&&!$('player').hidden)quitter()});
 if(location.hash==='#jouer')try{history.replaceState(null,'','#')}catch(e){}
@@ -368,6 +372,7 @@ $('mE').onclick=()=>{suivre.non=true;mod('E')};$('mP').onclick=()=>mod('P');
 const main=h=>{if(!S)return;pos=now();mains[h]=!mains[h];if(mode==='P'&&!mains[0]&&!mains[1])mains[1-h]=true;silence();portes();ui()};
 $('hr').onclick=()=>main(0);$('hl').onclick=()=>main(1);
 $('seek').oninput=()=>{if(S)aller($('seek').value/1000*S.dur)};
+$('hm').onclick=()=>{prefs.mains=!prefs.mains;LS.set('prefs',prefs);ui();tip(prefs.mains?'Mains affichées. Les chiffres sont les doigts : 1 pour le pouce, 5 pour le petit doigt.':'Mains masquées.',4200)};
 $('loop').onclick=()=>{if(!S)return;const B=S.beats.filter(b=>b.bar),t=Math.max(0,now());
   if(!loop){const a=[...B].reverse().find(b=>b.t<=t+.05);loop={a:a?a.t:t};tip('Début de la boucle placé. Touche encore ↻ à la fin du passage.',5000)}
   else if(!loop.b){const b=B.find(b=>b.t>t+.05&&b.t>loop.a+.3);loop.b=b?b.t:S.dur;if(loop.b<=loop.a+.3)loop=null;else{tip('La boucle tourne. Touche ↻ pour l’enlever.');aller(loop.a);if(!playing)jouer()}}
@@ -396,7 +401,7 @@ function reglages(){$('sh').textContent='Réglages';
   const t=[];for(let i=-12;i<=12;i++)t.push([i,i?(i>0?'+':'')+i+' demi-ton'+(Math.abs(i)>1?'s':''):'D’origine']);
   $('sb').innerHTML=sel('r_vue','Clavier affiché',prefs.vue,[['auto','Adapté au morceau'],['gros','Gros plan qui suit'],['88','88 touches']])+
     sel('r_noms','Nom des notes',prefs.noms,[['fr','Do, ré, mi'],['en','C, D, E'],['non','Masqué']])+
-    chk('r_num','Numéros sur les touches (do central = 08)',prefs.num)+rng('r_haut','Notes visibles à l’avance',prefs.haut,1.5,7,.1)+rng('r_vol','Volume',prefs.vol,0,100,1)+sel('r_transp','Transposer',prefs.transp,t)+chk('r_metro','Métronome',prefs.metro)+
+    chk('r_mains','Afficher les mains et les doigts',prefs.mains)+chk('r_num','Numéros sur les touches (do central = 08)',prefs.num)+rng('r_haut','Notes visibles à l’avance',prefs.haut,1.5,7,.1)+rng('r_vol','Volume',prefs.vol,0,100,1)+sel('r_transp','Transposer',prefs.transp,t)+chk('r_metro','Métronome',prefs.metro)+
     '<h3>Mon piano</h3><p id="ps"></p>'+(IOS&&!USB()?'<p><a href="../Pianola_iPhone.ipa">Télécharger l’application iPhone</a></p>':'')+(IOS&&!USB()?'':'<button class="btn" id="r_usb">Relier en USB</button> ')+'<button class="btn'+(IOS&&!USB()?'':' alt')+'" id="r_mic"></button><p id="ms"></p>'+chk('r_echo','Faire aussi sonner mes notes ici',prefs.echo)+
     sel('r_sortie','Son de la musique',prefs.sortie,[['auto','Automatique'],['piano','Joué par le piano relié'],['ici','Joué par cet appareil']])+sel('r_voy','Voyants du piano en mode Jouer',prefs.voyants,[['deux','Note à jouer, et suite qui clignote'],['un','Note à jouer seulement'],['non','Éteints']])+'<button class="btn alt" id="r_tv">Tester les voyants</button>'+
     '<h3>Tester la connexion</h3><p>Joue une note : le compteur doit monter.</p><pre id="dg"></pre><button class="btn alt" id="r_cop">Copier le diagnostic</button>'+
@@ -405,13 +410,13 @@ function reglages(){$('sh').textContent='Réglages';
     `<p>${cur.mine?'Fichier importé, gardé sur cet appareil.':esc([cur.vu&&'Entendu dans '+cur.vu,cur.lic&&'Licence '+cur.lic,cur.ed&&'édition : '+cur.ed].filter(Boolean).join(', '))}</p>`+(cur.mine?'<button class="btn alt" id="r_del">Supprimer cet import</button>':''):'');
   piano.dire();micro.dire();$('sheet').hidden=false;$('sx').focus();
   const on=(i,f,ev='onchange')=>{if($(i))$(i)[ev]=f},sv=()=>LS.set('prefs',prefs);
-  on('r_vue',e=>{prefs.vue=e.target.value;cible=null;sv();if(S)cadrer()});on('r_noms',e=>{prefs.noms=e.target.value;sv()});on('r_num',e=>{prefs.num=e.target.checked;sv()});on('r_haut',e=>{prefs.haut=+e.target.value;sv()},'oninput');
+  on('r_vue',e=>{prefs.vue=e.target.value;cible=null;sv();if(S)cadrer()});on('r_noms',e=>{prefs.noms=e.target.value;sv()});on('r_mains',e=>{prefs.mains=e.target.checked;sv();ui()});on('r_num',e=>{prefs.num=e.target.checked;sv()});on('r_haut',e=>{prefs.haut=+e.target.value;sv()},'oninput');
   on('r_voy',e=>{prefs.voyants=e.target.value;sv()});on('r_tv',e=>voyants.tester(e.target),'onclick');on('r_sortie',e=>{silence();prefs.sortie=e.target.value;sv();diag()});on('r_vol',e=>{prefs.vol=+e.target.value;volume();sv()},'oninput');on('r_metro',e=>{prefs.metro=e.target.checked;sv()});on('r_echo',e=>{prefs.echo=e.target.checked;sv()});
-  on('r_transp',e=>{prefs.transp=+e.target.value;sv();if(S){pos=now();S.et=etendue(S.notes,prefs.transp);silence();portes()}});
+  on('r_transp',e=>{prefs.transp=+e.target.value;sv();if(S){pos=now();S.et=etendue(S.notes,prefs.transp);MAINS.doigter(S,prefs.transp);silence();portes()}});
   on('r_exp',()=>exporter().catch(()=>{}),'onclick');on('r_usb',()=>piano.connecte(),'onclick');on('r_mic',()=>micro.on?micro.arrete():micro.demarre(),'onclick');
   on('r_cop',e=>navigator.clipboard.writeText(texteDiag()).then(()=>e.target.textContent='Copié',()=>e.target.textContent='Copie impossible'),'onclick');
   on('r_del',()=>{const i=cur.id;tx('readwrite',s=>s.delete(i)).catch(()=>{});mem.delete(i);byId.delete(i);favs.delete(i);mine=mine.filter(x=>x.id!==i);recent=recent.filter(x=>x!==i);LS.set('recent',recent);LS.set('favs',[...favs]);quitter()},'onclick');
-  if(S&&M)M.tracks.forEach((k,i)=>on('tk'+i,e=>{k.h=+e.target.value;pos=now();prepare();silence();portes()}))}
+  if(S&&M)M.tracks.forEach((k,i)=>on('tk'+i,e=>{k.h=+e.target.value;const x=mem.get(cur.id);if(x){x.m=M.tracks.map(t=>t.h);tx('readwrite',s=>s.put(x)).catch(()=>{})}pos=now();prepare();silence();portes()}))}
 const fermeR=()=>{$('sheet').hidden=true};
 $('set').onclick=()=>{pause();reglages()};$('sx').onclick=fermeR;$('sheet').onclick=e=>{if(e.target===$('sheet'))fermeR()};
 
@@ -489,7 +494,7 @@ const micro={on:false,vu:0,etat:'',niv:-99,refs:new Map(),flux:null,
 
 /* ───────── Diagnostic à copier ───────── */
 function texteDiag(){const v=(navigator.userAgent.match(/(CriOS|FxiOS|EdgA?|SamsungBrowser|Firefox|Chrome|Version)\/[\d.]+/)||['?'])[0],sy=IOS?'iPhone/iPad':(navigator.userAgent.match(/Android [\d.]+|Windows NT [\d.]+|Mac OS X|Linux/)||['?'])[0];
-  return['Pianola 1.7'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
+  return['Pianola 1.8'+(window.PIANOLA_APPLI?' (application)':''),sy+', '+v,'USB possible : '+(USB()?'oui':'non'),'Pianos détectés : '+(piano.n?piano.nomsI.join(', '):'aucun'),'Notes reçues en USB : '+piano.recus+(piano.vu?' (dernière : '+dit(piano.vu)+')':''),'Son : '+(sortie.actif()?'joué par le piano':'joué par cet appareil')+(sortie.port?'':', sortie piano absente'),'Moteur du son : '+(ac?ac.state+', '+(fige()?'FIGÉ':'avance')+', '+ac.sampleRate+' Hz, relances '+horl.essais:'pas démarré'),'Micro : '+(micro.on?'actif, niveau '+Math.round(micro.niv)+' dB':'arrêté'),'Mode : '+(mode==='P'?'Pratique':'Écoute')].join('\n')}
 function diag(){const e=$('dg');if(e)e.textContent=texteDiag()}
 setInterval(()=>{if(!$('sheet').hidden&&$('dg'))diag()},700);
 if(window.PIANOLA_APPLI)piano.connecte(true);
