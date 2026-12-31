@@ -497,11 +497,9 @@ Scooter | How Much Is the Fish? | 1998 | G e | electro fete
 Scooter | Nessaja | 2002 | G e | electro
 Bodyrox | Yeah Yeah | 2006 | G e | electro
 D-Block & S-te-Fan | Ghost Stories | 2020 | G e
-Sefa | Going Under | 2019 | I e
 Brennan Heart | Imaginary | 2012 | I e
 Wildstylez | Year of Summer | 2012 | I e
 Zany | Pillz | 2002 | I e
-Pat B | Jumpstyle | 2007 | I e
 Black Flag | TV Party | 1981 | G e
 Bad Religion | American Jesus | 1993 | G e | rock
 Rancid | Time Bomb | 1995 | G e | rock
@@ -511,7 +509,6 @@ Discharge | Hear Nothing See Nothing Say Nothing | 1982 | G e
 Converge | Concubine | 2001 | G e | metal
 Rise Against | Savior | 2008 | G e | rock
 Parkway Drive | Vice Grip | 2015 | G e | metal
-Les $heriff | Pan ! dans la lune ! | 1988 | G f
 == rap
 The Sugarhill Gang | Rapper's Delight | 1979 | G e
 Run-DMC | It's Tricky | 1986 | G e
@@ -665,7 +662,7 @@ The Pointer Sisters | I'm So Excited | 1982 | G e | pop
 Cameo | Word Up! | 1986 | G e
 Tina Turner | The Best | 1989 | F e | rock
 Janet Jackson | Rhythm Nation | 1989 | F e
-Terence Trent D'Arby | Wishing Well | 1987 | H e
+Terence Trent D'Arby (Sananda Maitreya) | Wishing Well | 1987 | H e | | | sananda maitreya wishing well |
 Seal | Kiss from a Rose | 1994 | H e | pop
 Des'ree | You Gotta Be | 1994 | F e
 Jamiroquai | Cosmic Girl | 1996 | G e
@@ -674,8 +671,7 @@ Macy Gray | I Try | 1999 | F e
 Alicia Keys | No One | 2007 | F e
 Ne-Yo | So Sick | 2005 | H e
 Ben l'Oncle Soul | Soulman | 2010 | H f
-Tribal Jam | Remise de peine | 2001 | G f
-Matt Pokora | Juste un instant | 2008 | H f | pop
+M. Pokora | Juste un instant | 2008 | H f | pop
 Bruno Mars | That's What I Like | 2016 | H e | pop
 Childish Gambino | Redbone | 2016 | H e
 Khalid | Location | 2016 | H e
@@ -869,7 +865,6 @@ Inner Circle | Sweat (A La La La La Long) | 1992 | G e | pop
 Ini Kamoze | Here Comes the Hotstepper | 1994 | H e | rap
 Big Mountain | Baby, I Love Your Way | 1994 | G e | pop
 Pierpoljak | Je sais pas jouer | 1998 | H f
-Tonton David | Chacun sa route | 1994 | H f
 Mory Kanté | Yéké yéké | 1987 | H x | electro
 Youssou N'Dour | 7 Seconds | 1994 | H e | pop | Neneh Cherry
 Santana | Smooth | 1999 | G e | rock | Rob Thomas
@@ -1023,7 +1018,6 @@ Nancy Sinatra | These Boots Are Made for Walkin' | 1966 | F e | pop
 Shania Twain | Man! I Feel Like a Woman! | 1997 | F e | pop
 Shania Twain | That Don't Impress Me Much | 1997 | F e | pop
 Billy Ray Cyrus | Achy Breaky Heart | 1992 | H e
-Garth Brooks | Friends in Low Places | 1990 | H e
 Rednex | Cotton Eye Joe | 1994 | G e | electro fete
 Tracy Chapman | Fast Car | 1988 | F e | pop
 Tracy Chapman | Talkin' Bout a Revolution | 1988 | F e | pop
@@ -1054,7 +1048,6 @@ Maxime Le Forestier | San Francisco | 1972 | H f | variete
 == kpop
 Kyu Sakamoto | Sukiyaki | 1961 | H x
 Pink Lady | UFO | 1977 | G x
-Seo Taiji and Boys | I Know | 1992 | G x
 Hikaru Utada | First Love | 1999 | F x
 Hikaru Utada | Automatic | 1998 | F x
 X Japan | Endless Rain | 1989 | G x | rock
@@ -1104,9 +1097,9 @@ ILLIT | Magnetic | 2024 | G x
 FIFTY FIFTY | Cupid | 2023 | G x
 SEVENTEEN | Super | 2023 | G x
 YOASOBI | Idol | 2023 | G x
-YOASOBI | Racing into the Night | 2019 | G x
+YOASOBI | Yoru ni kakeru | 2019 | G x
 Kenshi Yonezu | Lemon | 2018 | H x
-Kyary Pamyu Pamyu | Pon Pon Pon | 2011 | F x
+Kyary Pamyu Pamyu | PONPONPON | 2011 | F x
 Perfume | Polyrhythm | 2007 | G x | electro
 Ado | Usseewa | 2020 | F x
 Creepy Nuts | Bling-Bang-Bang-Born | 2024 | G x
@@ -1121,9 +1114,9 @@ Patrick Sébastien | Le Petit Bonhomme en mousse | 2000 | H f | variete
 Patrick Sébastien | Tourner les serviettes | 2000 | H f | variete
 Annie Cordy | Tata Yoyo | 1980 | F f | variete
 Annie Cordy | La Bonne du curé | 1974 | F f | variete
-Bézu | À la queue leu leu | 1987 | H f | variete
+Bézu | À la queuleuleu | 1987 | H f | variete
 Licence IV | Viens boire un p'tit coup à la maison | 1986 | G f | variete
-Émile et Images | Jusqu'au bout de la nuit | 1999 | G f | variete
+Émile & Images | Jusqu'au bout de la nuit | 1999 | G f | variete
 La Compagnie Créole | Le Bal masqué | 1984 | G f | monde variete
 La Compagnie Créole | Ça fait rire les oiseaux | 1986 | G f | monde variete
 Zouk Machine | Maldòn | 1989 | G x | monde
@@ -1165,11 +1158,9 @@ Naps | La Kiffance | 2021 | H f | rap
 Soolking | Suavemente | 2022 | H f | rap
 Helmut Fritz | Ça m'énerve | 2009 | H f | electro
 Sheila | L'École est finie | 1963 | F f | variete
-Richard Anthony | Les Vendanges de l'amour | 1963 | H f | variete
 Marie Laforêt | Viens, viens | 1973 | F f | variete
 Billy Crawford | Trackin' | 2001 | H e | pop
-Yannick | Ces soirées-là | 2000 | H f | rap
-Michaël Youn | Le Frunkp | 2003 | H f | soul
+Alphonse Brown | Le Frunkp | 2003 | H f | soul
 K-Maro | Femme Like U | 2004 | H f | rap
 Ilona Mitrecey | Un monde parfait | 2005 | F f | electro
 Pinocchio | T'es pas cap Pinocchio | 2005 | I f | electro
@@ -1207,7 +1198,7 @@ Barbara | Joyeux Noël | 1968 | F f | variete
 Jacques Dutronc | La Fille du Père Noël | 1966 | H f | variete
 East 17 | Stay Another Day | 1994 | G e | pop
 Trans-Siberian Orchestra | Christmas Eve / Sarajevo 12/24 | 1996 | I | rock
-Céline Dion | Oh Holy Night | 1998 | F e | pop
+Céline Dion | O Holy Night | 1998 | F e | pop
 *NSYNC | Merry Christmas, Happy Holidays | 1998 | G e | pop
 Destiny's Child | 8 Days of Christmas | 2001 | G e | soul
 Britney Spears | My Only Wish (This Year) | 2000 | F e | pop
@@ -1247,7 +1238,7 @@ Céline Dion | Ne partez pas sans moi | 1988 | F f | variete
 Joëlle Ursull | White and Black Blues | 1990 | F f | monde
 Toto Cutugno | Insieme: 1992 | 1990 | H x | variete
 Carola | Fångad av en stormvind | 1991 | F x | pop
-Amina | C'est le dernier qui a parlé qui a raison | 1991 | F f | monde
+Amina | Le Dernier qui a parlé | 1991 | F f | monde
 Secret Garden | Nocturne | 1995 | G x
 Gina G | Ooh Aah... Just a Little Bit | 1996 | F e | electro
 Katrina & the Waves | Love Shine a Light | 1997 | G e | pop
@@ -1548,13 +1539,11 @@ Mozart, l'opéra rock | Tatoue-moi | 2009 | T i | | Mikelangelo Loconte | mikela
 Cléopâtre | Femme d'aujourd'hui | 2008 | T i | | Sofia Essaïdi | sofia essaidi femme d'aujourd'hui | *femme daujourdhui
 Dracula, l'amour plus fort que la mort | 1, 2, 3 | 2011 | T i | | Anaïs Delva | dracula l'amour plus fort que la mort 1 2 3 | *1 2 3
 1789 : Les Amants de la Bastille | Ça ira mon amour | 2012 | T i | | Rod Janois | rod janois ca ira mon amour | *ca ira mon amour
-Robin des Bois | Un monde à changer | 2013 | T i | | M. Pokora | m pokora robin des bois un monde a changer | *monde a changer
 Résiste | Résiste | 2015 | T i | | France Gall | france gall resiste | resiste
 Molière, l'opéra urbain | Rêver j'en ai l'habitude | 2023 | T i | | PETiTOM | moliere l'opera urbain rever | *rever
 Émilie Jolie | La Chanson du hérisson | 1979 | T i | | Henri Salvador | emilie jolie chanson du herisson | *herisson
-Le Soldat rose | Love, love, love | 2006 | T i | | Vanessa Paradis | le soldat rose love love love | *love love love
 Les Misérables | I Dreamed a Dream (J'avais rêvé) | 1980 | T i | | Patti LuPone | les miserables i dreamed a dream | *dreamed a dream
-Le Fantôme de l'Opéra | The Phantom of the Opera | 1986 | T i | | Sarah Brightman et Michael Crawford | the phantom of the opera sarah brightman | *phantom of the opera
+Le Fantôme de l'Opéra | The Phantom of the Opera | 1986 | T i | | Sarah Brightman et Michael Crawford | phantom of the opera original london cast michael crawford andrew lloyd webber | *phantom of the opera
 Cats | Memory | 1981 | T i | | Elaine Paige | elaine paige memory cats | *memory
 Evita | Don't Cry for Me Argentina | 1978 | T i | | Julie Covington | julie covington don't cry for me argentina | *cry for me argentina
 Jésus-Christ Superstar | Superstar | 1970 | T i | | Murray Head | murray head superstar | *superstar
@@ -1584,11 +1573,10 @@ Annie | Tomorrow | 1977 | T i | | Andrea McArdle | annie tomorrow andrea mcardle
 Descendants | Rotten to the Core | 2015 | T i | | Dove Cameron | descendants rotten to the core | *rotten to the core
 == jeu
 Super Mario Bros. | Ground Theme | 1985 | T c | | Koji Kondo | super mario bros theme | *super mario bros
-The Legend of Zelda : Ocarina of Time | Lost Woods (Saria's Song) | 1998 | T c | | Koji Kondo | lost woods zelda ocarina of time | *lost woods
+The Legend of Zelda : Ocarina of Time | Lost Woods (Saria's Song) | 1998 | T c | | Koji Kondo | zelda ocarina of time lost woods | *lost woods
 The Legend of Zelda | Main Theme | 1986 | T c | | Koji Kondo | the legend of zelda main theme | *legend zelda theme
 Tetris | Korobeiniki (Type A) | 1984 | T x | | | tetris theme korobeiniki | *tetris
 Pac-Man | Pac-Man Theme | 1980 | T x | | | pac-man theme | *pac man
-Donkey Kong Country | Aquatic Ambiance | 1994 | T c | | David Wise | aquatic ambiance donkey kong country | *aquatic ambia
 Sonic the Hedgehog | Green Hill Zone | 1991 | T c | | Masato Nakamura | green hill zone sonic | *green hill
 Street Fighter II | Guile's Theme | 1991 | T c | | Yoko Shimomura | guile's theme street fighter ii | *guiles theme
 Mortal Kombat | Techno Syndrome | 1992 | T i | | The Immortals | the immortals techno syndrome mortal kombat | *techno syndrome
@@ -1637,9 +1625,8 @@ Final Fantasy XVI | Away | 2023 | T c | | Masayoshi Soken | final fantasy xvi aw
 Elden Ring | Elden Ring | 2022 | T c | | Tsukasa Saitoh | elden ring main theme | *elden ring
 Among Us | Among Us Theme | 2018 | T x | | | among us main theme | *among us
 Clair Obscur : Expedition 33 | Lumière | 2025 | T c | | Lorien Testard | lorien testard lumiere clair obscur | *lumiere
-It Takes Two | It Takes Two | 2021 | T c | | Gustaf Grefberg | it takes two soundtrack gustaf grefberg | it takes two
 Beyond Good & Evil | Home Sweet Home | 2003 | T c | | Christophe Héral | christophe heral beyond good and evil home sweet home | home sweet home
-Rayman Origins | The Lums of the Water | 2011 | T c | | Christophe Héral | christophe heral rayman origins | *lums
+Rayman Legends | 20,000 Lums Under the Sea | 2013 | T c | | Christophe Héral | christophe heral 20,000 lums under the sea | *lums
 `;
 
 /* QUESTIONS : Question | bonne réponse | faux | faux | faux | faux // petite explication (facultative)
