@@ -1,0 +1,6 @@
+// Tambarok : jeu disponible sans internet (sauf réseau et records)
+const V='tambarok-1',F=['./','img/ep-autruche.webp','img/ep-banquise.webp','img/ep-croco.webp','img/ep-elephant.webp','img/ep-grotte.webp','img/ep-jardin.webp','img/ep-rapace.webp','img/ep-rhino.webp','img/ep-singe.webp','img/ep-volcan.webp','img/icone-180.png','img/icone-192.png','img/icone-512.png','img/pion-axolotl.webp','img/pion-baleine.webp','img/pion-belier.webp','img/pion-hibou.webp','img/pion-renard.webp','img/pion-tortue.webp','index.html','jeu.js','lib/bricolage-500.woff2','lib/bricolage-700.woff2','lib/caprasimo.woff2','lib/peerjs.min.js','manifest.webmanifest','modeles.bin','style.css','../../scores.js','../../quitter-vr.js'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>self.skipWaiting()));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('tambarok')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim()));});
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
+ e.respondWith(fetch(e.request).then(r=>{if(r.ok&&u.pathname.includes('/tambarok/jeu/')){const c=r.clone();caches.open(V).then(x=>x.put(e.request,c));}return r;}).catch(()=>caches.match(e.request,{ignoreSearch:true})));});
