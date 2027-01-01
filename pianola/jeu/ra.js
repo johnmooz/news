@@ -79,7 +79,7 @@ const themes=()=>[['tubes','Grands classiques'],...Object.entries(P.TH).filter((
 const liste=()=>{const[k]=themes()[themeI]||themes()[0];return k==='*'?P.mines():[...P.mines(),...P.LIB].filter(s=>s.th.includes(k))};
 let zones=[];
 function dessinerPanneau(){
-  const s=P.s,L=vuePan==='liste'?liste():[],cl=[etape,erreur,vuePan,page,themeI,s.playing,s.wait,s.mode,s.mains.join(),s.S&&Math.floor(Math.max(0,s.pos)),P.cur()?.id,P.vitesse,s.score.ok,s.score.ko,P.piano.n,P.piano.vu,P.micro.on,P.micro.vu,Math.round((stable.t||0)*20),erreur].join('|');
+  const s=P.s,L=vuePan==='liste'?liste():[],cl=[etape,erreur,vuePan,page,themeI,s.playing,s.wait,s.mode,P.version(),s.mains.join(),s.S&&Math.floor(Math.max(0,s.pos)),P.cur()?.id,P.vitesse,s.score.ok,s.score.ko,P.piano.n,P.piano.vu,P.micro.on,P.micro.vu,Math.round((stable.t||0)*20),erreur].join('|');
   if(cl===dess)return;dess=cl;zones=[];const c=ctx;c.clearRect(0,0,1280,560);c.fillStyle='#fbf4e6';c.beginPath();c.roundRect?c.roundRect(0,0,1280,560,36):c.rect(0,0,1280,560);c.fill();c.textBaseline='middle';
   const T=(t,x,y,f,w,a='left',col='#2a0c14')=>{c.fillStyle=col;c.font=f;c.textAlign=a;c.fillText(t,x,y,w)};
   const B=(id,t,x,y,w,h,on,col='#e9d9bf')=>{c.fillStyle=on?'#f2b632':col;c.beginPath();c.roundRect?c.roundRect(x,y,w,h,18):c.rect(x,y,w,h);c.fill();T(t,x+w/2,y+h/2+2,'600 34px Figtree,sans-serif',w-16,'center');zones.push([id,x,y,w,h])};
@@ -94,7 +94,7 @@ function dessinerPanneau(){
     B('mode',s.mode==='P'?'La musique m’attend':'Le morceau joue seul',40,240,430,100,s.mode==='P');B('g','Gauche',490,240,230,100,false,s.mains[1]?'#6fc7bd':'#e9d9bf');B('d','Droite',740,240,230,100,s.mains[0]);B('regler','Régler',990,240,250,100);
     const u=P.piano.n?'Piano relié'+(P.piano.vu?', dernière note '+P.nom(P.piano.vu)+' '+P.numero(P.piano.vu):''):P.micro.on?'Le micro écoute ton piano':'Pour que la musique t’attende :';T(u,40,400,'500 34px Figtree,sans-serif',P.piano.n||P.micro.on?800:540);
     if(!P.piano.n&&!P.micro.on){B('micro','Activer le micro',600,360,340,80);B('usb','Piano en USB',960,360,280,80)}
-    if(s.mode==='P'&&s.score.ok)T(`${s.score.ok} bonnes notes, ${s.score.ko} à côté`,40,490,'600 34px Figtree,sans-serif',760);B('quitter','Quitter',990,450,250,90)}
+    if(s.mode==='P'&&s.score.ok)T(`${s.score.ok} bonnes notes, ${s.score.ko} à côté`,40,490,'600 34px Figtree,sans-serif',500);if(s.S)B('ver',P.NOMSV[P.version()],570,450,400,90);B('quitter','Quitter',990,450,250,90)}
   else if(vuePan==='liste'){const[,n]=themes()[themeI]||['',''];const pg=Math.max(1,Math.ceil(L.length/5));page=Math.min(page,pg-1);
     B('t-','‹',40,20,100,80);T(n,640,60,'700 42px Figtree,sans-serif',900,'center');B('t+','›',1140,20,100,80);
     L.slice(page*5,page*5+5).forEach((x,i)=>{const y=115+i*68;c.fillStyle=i%2?'#f5e8d0':'#fff';c.fillRect(40,y,1200,64);T(x.t,60,y+34,'600 32px Figtree,sans-serif',740);T(x.c,1220,y+34,'500 28px Figtree,sans-serif',380,'right','#74525a');zones.push(['s:'+x.id,40,y,1200,64])});
@@ -107,7 +107,7 @@ function dessinerPanneau(){
 function agir(id){const s=P.s;dess='';
   if(id.startsWith('s:')){P.ouvrir(id.slice(2));vuePan='jeu';return}
   ({play:()=>{if(!s.S){vuePan='liste';return}$('choix').hidden=true;s.playing?P.pause():P.jouer()},debut:()=>s.S&&P.aller(0),moins:()=>s.S&&P.vit(-.1),plus:()=>s.S&&P.vit(.1),liste:()=>{vuePan='liste'},jeu:()=>{vuePan='jeu'},regler:()=>{vuePan='regler'},
-    mode:()=>P.mod(s.mode==='P'?'E':'P'),g:()=>P.main(1),d:()=>P.main(0),micro:()=>P.micro.demarre().then(()=>{if(P.micro.on)P.mod('P')}),usb:()=>P.piano.connecte(true).then(()=>{if(P.piano.n)P.mod('P')}),quitter:()=>ses&&ses.end(),
+    mode:()=>P.mod(s.mode==='P'?'E':'P'),ver:()=>P.changeV((P.version()+1)%3),g:()=>P.main(1),d:()=>P.main(0),micro:()=>P.micro.demarre().then(()=>{if(P.micro.on)P.mod('P')}),usb:()=>P.piano.connecte(true).then(()=>{if(P.piano.n)P.mod('P')}),quitter:()=>ses&&ses.end(),
     't-':()=>{themeI=(themeI+themes().length-1)%themes().length;page=0},'t+':()=>{themeI=(themeI+1)%themes().length;page=0},'p-':()=>{page=Math.max(0,page-1)},'p+':()=>{page++},
     'x-':()=>bouger(-.004,0,0),'x+':()=>bouger(.004,0,0),'y+':()=>bouger(0,.004,0),'y-':()=>bouger(0,-.004,0),'z-':()=>bouger(0,0,-.005),'z+':()=>bouger(0,0,.005),'l-':()=>bouger(0,0,0,-.004),'l+':()=>bouger(0,0,0,.004),
     i:()=>{incl=incl>.9?0:incl+.22;batir()},recal:()=>{etape='gauche';pts=[];stable=[];piano.visible=false}}[id]||(()=>{}))()}
