@@ -1,0 +1,2 @@
+// node outils/construire.mjs [essai] : assemble src/ en jeu/jeu.js
+import { build } from 'esbuild'; const e = process.argv[2]; await build({ entryPoints: [e ? `src/${e}.js` : 'src/main.js'], outfile: e ? `/tmp/${e}.js` : 'jeu/jeu.js', bundle: true, format: 'esm', minify: !e, target: 'es2022', legalComments: 'none', logLevel: 'warning', nodePaths: [new URL('../node_modules', import.meta.url).pathname] });
